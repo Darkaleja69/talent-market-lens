@@ -371,3 +371,15 @@ al menos un despertar.
   el desglose de la parte clásica.
 - Confirmar qué genera `PREMIUM_JOBS_SERVERLESS_COMPUTE` (~1 $/semana): si todos
   los runs son clásicos, ese SKU no debería aparecer.
+
+## Especificación 014: despertar nocturno (2026-12-13)
+
+Sin coste de plataforma: la 014 no añade ningún recurso (el despertar y la
+suspensión son locales, con biblioteca estándar de Windows). Su motivación es
+operativa y económica: sustituye "portátil encendido toda la noche" por
+"portátil suspendido que se despierta solo a las 23:00". La máquina pasa de
+~12 h/día encendida (de 23:00 a ~11:00 en el peor caso de LinkedIn) a
+**~6–8 h de trabajo efectivo y el resto en S3 (<1 W)**, unos **1,5–2 €/mes de
+electricidad** en lugar de dejarla a plena potencia toda la noche. No toca el
+job de Databricks ni el informe; el primer run nocturno con el flag
+(`-SuspendWhenDone`) es el de la 013 del 2026-12-13.
