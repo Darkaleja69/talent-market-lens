@@ -53,7 +53,7 @@
 
 ## 1. Factibilidad y contrato
 
-- [ ] **T-01 — Factibilidad, corpus y línea base (coste ≤ 0,05 €)**
+- [x] **T-01 — Factibilidad, corpus y línea base (coste ≤ 0,05 €)**
   - **Objetivo:** sustituir supuestos por datos comprobados antes de escribir
     código: endpoints, precios, corpus, volumen, límite de tiempo y coste real
     del modelo barato. Sin clúster ni SQL warehouse.
@@ -61,8 +61,9 @@
     - `databricks serving-endpoints list` y una llamada mínima al endpoint
       `databricks-gpt-oss-20b` con una descripción sintética (1 fila, sin PII)
       para confirmar sintaxis, `response_format`, `max_tokens` y latencia.
-    - Modelos disponibles y precio por DBU en la región Azure; comparar
-      GPT-OSS-20B, Llama 3.3 70B y Llama 3.1 8B. Confirmar que DeepSeek no está.
+    - Modelos disponibles y precio de lista **por token** en la región Azure;
+      comparar GPT-OSS-20B, Llama 3.3 70B y Llama 3.1 8B. La tarifa DBU real
+      queda `[NO VERIFICADO]`. Confirmar que DeepSeek no está.
     - Corpus reproducible: `evidence/t01-corpus.md` con el comando y la salida de
       longitudes, únicas y cobertura de campos. No se presenta una cifra sin
       script.
@@ -72,7 +73,8 @@
       medición real de 100 filas se hace en T-04. Estimar el run total y si cabe
       en 1.800 s.
     - Comprobar si el export de Power BI acepta columnas nuevas: test local de
-      contrato y, si es posible, refresh real; si no, `[NO VERIFICADO]`.
+      contrato y, si es posible, refresh real; si no, `[NO VERIFICADO]` (se
+      cierra en T-07/T-12).
     - Si `ai_query` no está disponible, comprobar la clave de OpenCode Go y el
       secret scope; no crear credenciales sin aprobación. **Azure OpenAI no está
       aprobado.**
@@ -80,9 +82,10 @@
     una llamada real? ¿cuántas descripciones nuevas hay de verdad? ¿la IA cabe en
     el job o hay que pedir aprobación para separarla?
   - **Hecho cuando:** `evidence/t01-feasibility.md` y `t01-corpus.md` recogen
-    endpoints, modelos, precios, corpus, volumen, latencia, límite de tiempo y
-    decisión de ejecución; los desconocidos quedan `[NO VERIFICADO]`; no se ha
-    implementado nada.
+    endpoints, modelos, precios, corpus, latencia, límite de tiempo y decisión
+    de ejecución; los desconocidos (`ai_query` real, volumen de 4 fuentes,
+    Power BI, DBU) quedan `[NO VERIFICADO]` y se cierran en T-04/T-08/T-07/T-12;
+    no se ha implementado nada.
   - **Evidencia:** salidas saneadas de CLI/API y fila en `evidence.md`.
     **Coste: ≤ 0,05 € (sin clúster ni SQL).**
   - **Estimación:** 3–4 h; diff documental ~150–250 líneas.
@@ -103,15 +106,18 @@
       y coste.
     - `thresholds_v1.json` con **todos** los umbrales; decisión congelada
       `prompt_v1`, `schema_v1`, `model_v1`.
-  - **Comprobación:** `cli.py eval --gold <dev> --thresholds thresholds_v1.json`
-    reproduce la tabla del bake-off; `test` solo se usa para el informe final,
-    no para elegir.
+  - **Comprobación:** `cli.py eval --gold <dev> --thresholds
+    databricks_notebooks/ai_extraction/thresholds_v1.json` reproduce la tabla
+    del bake-off; `test` solo se usa para el informe final, no para elegir.
+    **T-03 se implementa antes de ejecutar este bake-off** porque aporta
+    `cli.py eval`, `eval.py` y `thresholds_v1.json`.
   - **Hecho cuando:** la combinación elegida cumple los umbrales provisionales o
     se ha aprobado el escalado a Llama 3.3 70B/OpenCode Go; el coste del bake-off
     está registrado; `prompt_v1`, `schema_v1` y `thresholds_v1.json` están
     versionados.
   - **Evidencia:** `t02-goldset.md`, `t02-labeling-guide.md`, `t02-bakeoff.md`,
-    `t02-metrics.json`, `thresholds_v1.json`. **Coste: 1–2 €.**
+    `t02-metrics.json`, `databricks_notebooks/ai_extraction/thresholds_v1.json`.
+    **Coste: 1–2 €.**
   - **Estimación:** 6–8 h (incluye 3–5 h de etiquetado); diff ~300–450 líneas.
     **Punto de parada y revisión del grupo.**
 
@@ -241,7 +247,8 @@
     `Publish_Run_Summary`; vista `gold.v_ai_review_sample` (muestra determinista
     por hash) y tabla `ops.ai_review`; documentación de la revisión.
   - **Tests:** una fila por run; tokens/coste/latencia; `degraded` visible; la
-    muestra es determinista y no expone PII.
+    muestra es determinista y no expone email/teléfono; los nombres propios
+    quedan a revisión humana (`[NO VERIFICADO]`).
   - **Comando:** `python -m pytest databricks_notebooks/tests/test_ai_metrics.py -q`
     y `python databricks_notebooks/ai_extraction/cli.py metrics --last`
   - **Hecho cuando:** la métrica se escribe, el check se ve en el resumen y la
@@ -287,13 +294,14 @@
 - [ ] **T-12 — Comprobación real y cierre**
   - **Objetivo:** demostrar que la extracción funciona en el run programado y no
     rompe nada.
-  - **Comprobaciones:** run programado con la tarea; tareas de negocio en verde;
-    `ops.ai_extraction_runs` con `status=ok` o `degraded` justificado;
-    reconciliación con cola; **refresh completo de Power BI** con 50 columnas y
-    warehouse `STOPPED` antes y después; dashboard web publicado con `data_date`
-    esperada; coste registrado; sin regresión de conteos.
-  - **Comando:** `databricks jobs get-run <id>` + refresh de Power BI + workflow
-    del dashboard + `docs/costs.md`.
+  - **Comprobaciones:** run programado con la tarea; `cli.py eval` sobre el lote
+    real con `databricks_notebooks/ai_extraction/thresholds_v1.json`; tareas de
+    negocio en verde; `ops.ai_extraction_runs` con `status=ok` o `degraded`
+    justificado; reconciliación con cola; **refresh completo de Power BI** con 50
+    columnas y warehouse `STOPPED` antes y después; dashboard web publicado con
+    `data_date` esperada; coste registrado; sin regresión de conteos.
+  - **Comando:** `databricks jobs get-run <id>` + `cli.py eval ...` + refresh de
+    Power BI + workflow del dashboard + `docs/costs.md`.
   - **Hecho cuando:** la comprobación real está en verde y la persona aprueba el
     merge; si falla, se corrige en esta spec y se repite.
   - **Evidencia:** `evidence/t12-prod-run.txt`. **Coste: run ordinario de
@@ -304,7 +312,7 @@
   - **Objetivo:** que otra persona pueda mantener y repetir el proceso.
   - **Entregable:** `docs/ai/governance.md` con contrato, coste, evaluación,
     errores reales y protocolo; actualización de `docs/databricks-de/roadmap.md`
-    y `docs/es/ROADMAP.md`; `docs/costs.md`, `RUNBOOK.md` y `AGENTS.md` con
+    y `docs/es/ROADMAP.md`; `docs/costs.md`, `docs/RUNBOOK.md` y `AGENTS.md` con
     **50 columnas, 6 Parquet** y la política de push/merge/tag; enlaces a
     evidencias.
   - **Comprobación:** `python -m pytest databricks_notebooks/tests/test_ai_docs.py -q`
@@ -318,11 +326,12 @@
 ## 6. Dependencias y orden
 
 ```
-T-01 ─> T-02 ─> T-03 ─> T-04 ─> T-05 ─> T-06 ─> T-07 ─> T-08 ─> T-09 ─> T-10 ─> T-11 ─> T-12 ─> T-13
+T-01 ─> T-03 ─> T-02 ─> T-04 ─> T-05 ─> T-06 ─> T-07 ─> T-08 ─> T-09 ─> T-10 ─> T-11 ─> T-12 ─> T-13
 ```
 
-- T-02 depende de T-01 (modelo/precio/volumen/corpus).
-- T-03 depende de T-02 (prompt, esquema y umbrales congelados).
+- **T-03 se implementa antes de ejecutar T-02** porque aporta `cli.py eval`,
+  `eval.py` y `thresholds_v1.json`; el bake-off de T-02 usa ese núcleo.
+- T-02 congela `prompt_v1`, `schema_v1` y `model_v1` con los datos de `dev`.
 - T-04/T-05 pueden ir en paralelo si el contrato está estable, pero se commitean
   por separado.
 - T-06/T-07 dependen de T-05; T-08 de T-06/T-07.

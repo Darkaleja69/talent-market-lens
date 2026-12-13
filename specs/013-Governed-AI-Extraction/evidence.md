@@ -14,6 +14,8 @@
 | 2026-12-13 | — | Corrección de bloqueantes: export, caché, escalares, cola, refresh, comandos | Corregida | spec/plan/tasks v2 | 0 € |
 | 2026-12-13 | T-01 | Endpoints, modelos, tokens y coste medidos con el perfil `vs_code` | OK | smoke GPT-OSS-20B/120B, Llama 8B/70B | ~0,01 € |
 | 2026-12-13 | T-02 | Muestra de 150 ofertas (120 LinkedIn + 30 Multi-site), 90/60 | OK | manifiesto `t02-goldset.jsonl` | 0 € |
+| 2026-12-13 | T-02 | Guía de etiquetado, cuaderno local y plan de bake-off | OK | `t02-labeling-guide.md`, `t02-bakeoff-plan.md` | 0 € |
+| 2026-12-13 | — | Verificación independiente de la spec (ronda 2) | APTA CON CAMBIOS: 8 mayores | `verifier-spec-02.md` | 0 € |
 
 ## T-01 — Factibilidad, corpus y línea base
 
@@ -21,17 +23,25 @@
   `llama-3.3-70b` en `READY`; no hay DeepSeek V4.1 Flash.
 - GPT-OSS-20B con JSON Schema estricto y `reasoning_effort=low`: 1.707 tokens
   de entrada + 688 de salida; sin schema inventa claves. Llama 3.3 70B es la
-  referencia de calidad (~4,17 €/mes a 1.000/sem); Llama 3.1 8B no es fiable.
+  referencia de calidad (~8,82 €/mes a 1.000/sem); Llama 3.1 8B no es fiable.
 - Con el contrato completo, 1 €/mes cubre ~700–850 nuevas/semana; el resto
   queda en cola. Detalle en `evidence/t01-feasibility.md` y
   `evidence/t01-corpus.md`.
+- Cerrada con `[NO VERIFICADO]` en la ejecución real de `ai_query`, el volumen
+  de las 4 fuentes y Power BI; se cierran en T-04/T-08/T-07/T-12.
 
 ## T-02 — Gold set y bake-off
 
 - Muestra: 150 ofertas (120 LinkedIn + 30 Multi-site), 90 `dev` / 60 `test`,
   107 EN / 43 ES; manifiesto en `evidence/t02-goldset.md` y
   `evidence/t02-goldset.jsonl` (sin textos ni PII).
-- Etiquetado, `thresholds_v1.json` y bake-off pendientes.
+- Guía de etiquetado: `evidence/t02-labeling-guide.md`.
+- Cuaderno local de etiquetas: `make_labeling_worksheet.py` genera 150 filas con
+  texto y pre-etiquetas; el fichero con descripciones vive fuera del repo.
+- Plan del bake-off: `evidence/t02-bakeoff-plan.md` (3 prompts × 2 modelos,
+  piloto de 10 y bake-off de 90, coste estimado ≈0,61 €).
+- `databricks_notebooks/ai_extraction/thresholds_v1.json`, etiquetas y bake-off
+  pendientes; T-03 se implementa antes de ejecutar el bake-off.
 
 ## T-03 — Contrato y validación
 

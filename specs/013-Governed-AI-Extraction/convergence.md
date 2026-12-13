@@ -32,4 +32,5 @@
 | Fecha | Alcance | Verificador | Hallazgos | Resultado | Evidencia |
 |---|---|---|---|---|---|
 | 2026-12-13 | Spec/plan/tareas v1 | `verifier` contexto fresco | 6 BLOQUEANTE, 11 MAYOR, 7 MENOR | **NO APTA** | `verifier-spec-01.md` |
-| 2026-12-13 | Spec/plan/tareas v2 | `verifier` contexto fresco | Pendiente de ronda 2 | — | — |
+| 2026-12-13 | Spec/plan/tareas v2 | `verifier` contexto fresco | 0 BLOQUEANTE, 8 MAYOR, 10 MENOR | **APTA CON CAMBIOS** | `verifier-spec-02.md` |
+| 2026-12-13 | Correcciones de la ronda 2 | Orquestador | 8 MAYOR y 6 MENOR cerrados | **APTA** | spec/plan/tasks v3 |

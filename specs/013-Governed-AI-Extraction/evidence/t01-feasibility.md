@@ -40,14 +40,16 @@ Lectura: el modelo barato **necesita structured outputs**; sin schema, o con
 `reasoning_effort=low` sin schema, inventa claves. Con JSON Schema estricto
 cumple el contrato y reduce completion a ~688 tokens. GPT-OSS-120B necesita
 más presupuesto de salida y no es competitivo en coste. Llama 3.1 8B no es
-fiable para JSON; Llama 3.3 70B sí, pero es ~3× más caro.
+fiable para JSON; Llama 3.3 70B sí, pero es ~6× más caro.
 
 ## 3. Coste medido y cobertura del techo
 
 Supuesto medido: GPT-OSS-20B structured + `reasoning_effort=low`.
 Para una descripción media real (4.496 caracteres ≈ 1.124 tokens), estimación
 de **~2.300 tokens de entrada** (descripción + schema/reglas) y **~700 de
-salida** por oferta. Precios de lista: $0,07/M entrada y $0,30/M salida.
+salida** por oferta. Precios de lista **por token**: $0,07/M entrada y $0,30/M
+salida. La tarifa DBU real de la región queda `[NO VERIFICADO]`; T-01 no la
+confirma.
 
 | Nuevas/semana | Coste/mes sin caching | Coste/mes con caching del schema |
 |---:|---:|---:|
@@ -63,8 +65,9 @@ dejará cola visible. Para cobertura completa habría que subir el techo a
 ~1,5–2 €/mes; se propone mantener 1 €/mes (decisión del usuario) y medir el
 schema lean en T-02. No se cambia el techo sin aprobación.
 
-Comparativa a 1.000/semana: Llama 3.3 70B ~4,17 €/mes; Llama 3.1 8B ~1,44 €/mes
-pero JSON no fiable. GPT-OSS-20B es la mejor relación coste/calidad.
+Comparativa a 1.000/semana con 2.300 in + 700 out: Llama 3.3 70B ~8,82 €/mes;
+Llama 3.1 8B ~2,65 €/mes pero JSON no fiable. GPT-OSS-20B (~1,48 €/mes) es la
+mejor relación coste/calidad.
 
 ## 4. `ai_query` y structured outputs
 

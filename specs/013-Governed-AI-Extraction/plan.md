@@ -29,7 +29,7 @@ producción de la 009; el gasto de tokens se registra aparte en `docs/costs.md`.
 
 | Decisión | Elección | Motivo |
 |---|---|---|
-| Proveedor primario | `ai_query` sobre Foundation Model API de Databricks | Sin secretos nuevos, permisos y facturación en la misma cuenta, runtime 17.3 compatible. T-01 confirma disponibilidad y precio. |
+| Proveedor primario | `ai_query` sobre Foundation Model API de Databricks | Sin secretos nuevos, permisos y facturación en la misma cuenta, runtime 17.3 compatible. T-01 confirma disponibilidad; el precio real por DBU queda `[NO VERIFICADO]` y se usa el precio de lista por token. |
 | Modelo | **Barato primero**: GPT-OSS-20B; Llama 3.3 70B solo si el bake-off lo justifica | El techo es 1 €/mes; con structured outputs GPT-OSS-20B cubre ~700–850 descripciones nuevas/semana y el resto queda en cola. |
 | Escalado | GPT-OSS-20B → Llama 3.3 70B → clave de OpenCode Go en secret scope, con aprobación | No se reduce el alcance de campos sin aprobación; Azure OpenAI no está aprobado. |
 | Structured outputs | `response_format` JSON Schema `strict: true` y `failOnError=false`; si el endpoint no lo soporta, validador propio | El modelo barato sin schema inventa claves; el schema estricto baja completion a ~688 tokens y aísla errores por fila. |
@@ -219,19 +219,21 @@ aprobación explícita y actualizar spec, plan y tareas. No se maquilla el umbra
   (≈1.124 tokens), mediana 4.177, p90 7.375, p99 11.018, máximo 21.597;
   reproducible en `evidence/t01-corpus.md`.
 - Nuevas únicas/semana: ~500–1.000 en LinkedIn; ~1.000–1.500 en las 4 fuentes
-  (estimación que T-01 confirma).
+  (estimación que T-04/T-08 confirman con los conteos reales).
 - **Medición real (2026-12-13, GPT-OSS-20B, JSON Schema estricto,
   `reasoning_effort=low`):** 1.707 tokens de entrada + 688 de salida para una
   descripción de ~1.900 caracteres; con la media real (4.496 caracteres) se
   estiman ~2.300 de entrada + ~700 de salida por oferta. Precios de lista de
-  Databricks (DBU a ~0,07 USD), 1,08 USD/EUR, 4,33 semanas.
+  Databricks **por token** (USD/M: GPT-OSS-20B 0,07/0,30; Llama 3.3 70B
+  0,50/1,50; Llama 3.1 8B 0,15/0,45), 1,08 USD/EUR, 4,33 semanas. La tarifa DBU
+  real y los descuentos de la región quedan `[NO VERIFICADO]`.
 
 | Modelo | 500 nuevas/sem | 1.000 nuevas/sem | 1.500 nuevas/sem |
 |---|---:|---:|---:|
 | GPT-OSS-20B structured, sin caching | 0,74 € | **1,48 €** | 2,22 € |
 | GPT-OSS-20B structured, con caching del schema | 0,60 € | 1,20 € | 1,80 € |
-| Llama 3.3 70B (referencia de calidad) | 2,09 € | 4,17 € | 6,26 € |
-| Llama 3.1 8B (JSON no fiable) | 0,72 € | 1,44 € | 2,16 € |
+| Llama 3.3 70B (referencia de calidad) | 4,41 € | 8,82 € | 13,23 € |
+| Llama 3.1 8B (JSON no fiable) | 1,32 € | 2,65 € | 3,97 € |
 
 **Lectura:** con el contrato completo, 1 €/mes cubre ~700–850 nuevas/semana;
 un schema lean y el caching pueden acercarlo a ~1.000. Si el volumen real es
@@ -377,7 +379,7 @@ spec**; quedan disponibles para una spec de BI posterior.
 - No se rediseñan visuales; el modelo semántico solo necesitará añadir las
   columnas cuando la persona quiera verlas.
 - La aceptación se valida con un **refresh completo** del informe y el warehouse
-  `STOPPED` antes y después, según el RUNBOOK. Un test de Parquet no basta; si no
+  `STOPPED` antes y después, según `docs/RUNBOOK.md`. Un test de Parquet no basta; si no
   se puede ejecutar sin la persona, queda `[NO VERIFICADO]`.
 - El export público/web no se toca.
 
@@ -466,7 +468,7 @@ Se presentará este diff antes de aplicarlo:
 
 - `evidence/t01-feasibility.md`, `evidence/t01-corpus.md`.
 - `evidence/t02-goldset.md`, `t02-labeling-guide.md`, `t02-bakeoff.md`,
-  `t02-metrics.json`, `thresholds_v1.json`.
+  `t02-metrics.json`, `databricks_notebooks/ai_extraction/thresholds_v1.json`.
 - `evidence/t03-contract.md`, `evidence/t03-security.md`.
 - `evidence/t04-runner.md`.
 - `evidence/t05-idempotency.txt`.
@@ -476,15 +478,19 @@ Se presentará este diff antes de aplicarlo:
 - `evidence/t12-prod-run.txt`, `t13-docs.md`.
 - `convergence.md`, `verifier-T-XX.md`.
 
-## 14. Decisiones abiertas que T-01 debe cerrar
+## 14. Decisiones abiertas y estado
 
-1. ¿`ai_query` está disponible en la región Azure y con qué modelos/precios?
-2. ¿Cuál es el volumen real de descripciones nuevas/cambiadas por semana en las
-   4 fuentes?
-3. ¿El modelo barato pasa los umbrales o hay que subir a Llama 3.3 70B?
-4. ¿La tarea cabe en el job de 1.800 s o hay que pedir aprobación para separarla?
-5. ¿Power BI acepta las 50 columnas con un refresh real y el warehouse `STOPPED`?
-6. ¿Se necesita la clave de OpenCode Go como fallback o basta Databricks?
+1. **`ai_query` y modelos:** T-01 confirmó endpoints `READY` (GPT-OSS-20B/120B,
+   Llama 3.1 8B/3.3 70B); la sintaxis de `ai_query` con `responseFormat` y
+   `reasoning_effort` se prueba en T-04. El precio real por DBU queda
+   `[NO VERIFICADO]`.
+2. **Volumen de las 4 fuentes:** pendiente de T-04/T-08 con los conteos reales de
+   bronce/silver.
+3. **Modelo barato vs umbrales:** pendiente de T-02 (bake-off).
+4. **Encaje en el job:** pendiente de T-08; un job aparte exige aprobación.
+5. **Power BI:** pendiente de T-07/T-12 con refresh real y warehouse `STOPPED`.
+6. **Clave de OpenCode Go:** solo si T-02 demuestra que GPT-OSS-20B y Llama 3.3
+   70B no cumplen; requiere aprobación.
 
-Cada respuesta se registrará en `evidence/t01-feasibility.md` y, si cambia una
+Cada respuesta se registrará en la evidencia de su tarea y, si cambia una
 decisión de este plan, se actualizarán spec, plan y tareas antes de seguir.

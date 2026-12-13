@@ -27,9 +27,9 @@ cuatro fuentes se estiman **1.000–1.500 nuevas por semana**. El último run
 programado procesó **11.710 filas** de bronce. Un backfill completo del histórico
 no entra en el presupuesto de esta spec.
 
-El proyecto no tiene hoy ningún LLM ni endpoint configurado, y el job semanal
-tiene 9 tareas, 1.800 s de timeout y un clúster `D4ds_v4` single node con runtime
-17.3. La IA debe entrar **sin romper** ese contrato: sin bloquear el job, sin
+El proyecto no tiene hoy un LLM integrado en el bundle; el workspace ya ofrece
+endpoints Foundation Model (T-01), y el job semanal tiene 9 tareas, 1.800 s de
+timeout y un clúster `D4ds_v4` single node con runtime 17.3. La IA debe entrar **sin romper** ese contrato: sin bloquear el job, sin
 duplicar coste en reprocesos, sin inventar datos y sin convertir el pipeline en
 una caja negra.
 
@@ -279,15 +279,16 @@ excepción documentada.
 `description_clean`— y añadir las **19 columnas escalares de IA** (31→50); las
 tablas puente se quedan en gold y **no se exportan** en esta spec; `meta.json` y
 las 6 tablas actuales conservan su contrato. `Prepare_PBI_Export.py` y sus tests
-se actualizarán, y **no** se rediseñarán visuales ni el modelo semántico. La
+se actualizarán, y **no** se rediseñarán visuales; el modelo semántico solo
+añadirá las columnas cuando la persona quiera verlas, fuera de esta spec. La
 aceptación del informe se validará con un **refresh completo** y el warehouse
-`STOPPED` antes y después, según el RUNBOOK; si no puede ejecutarse sin la
+`STOPPED` antes y después, según `docs/RUNBOOK.md`; si no puede ejecutarse sin la
 persona, quedará `[NO VERIFICADO]` y no se afirmará que el informe funciona. El
 export público/web no se toca.
 
 **Comando verificable:**
 `python -m pytest databricks_notebooks/tests/test_pbi_export.py -q` y el
-procedimiento de refresh del RUNBOOK con evidencia de `warehouse STOPPED` y sin
+procedimiento de refresh de `docs/RUNBOOK.md` con evidencia de `warehouse STOPPED` y sin
 consultas en la ventana.
 
 **Evidencia:** test, lista de 50 columnas, refresh documentado y
@@ -301,7 +302,9 @@ pendientes/ok/error/omitidas/en cola, ofertas mapeadas, tokens de entrada/salida
 coste estimado, latencia p50/p95, aciertos de caché y estado; además, deberá
 seleccionar una **muestra determinista por hash** (pseudoaleatoria reproducible)
 de ofertas extraídas para revisión humana, con una vista o tabla que permita ver
-valor, evidencia y confianza. Un fallo o un porcentaje de error por encima del
+valor, evidencia y confianza. La muestra no debe exponer email ni teléfono; la
+detección fiable de nombres propios queda `[NO VERIFICADO]` y se cubre con
+revisión humana. Un fallo o un porcentaje de error por encima del
 umbral deberá ser visible en el resumen del run, sin bloquear las tareas de
 negocio.
 
@@ -355,7 +358,7 @@ y los informes `verifier-T-XX.md`; no hay merge automático.
 `docs/ai/governance.md` que explique el contrato, las decisiones de coste, la
 evaluación, los errores reales y el protocolo de agentes; `docs/databricks-de/roadmap.md`
 y `docs/es/ROADMAP.md` deberán reflejar lo aprendido; `docs/costs.md`,
-`RUNBOOK.md` y `AGENTS.md` deberán actualizarse (31→50 columnas, 6 Parquet,
+`docs/RUNBOOK.md` y `AGENTS.md` deberán actualizarse (31→50 columnas, 6 Parquet,
 protocolo de 7 pasos y política de push/merge/tag solo con petición explícita),
 previa presentación del diff y aprobación de la persona para `AGENTS.md`.
 
@@ -441,8 +444,8 @@ evidencia en `evidence/t12-prod-run.txt`.
   términos de uso.
 - Extracción en streaming o tiempo real.
 - Crear un service principal, un IdP o una infraestructura de secretos nueva;
-  si se usa la clave de OpenCode Go, se reutiliza el secret scope existente o se
-  crea uno mínimo con aprobación.
+  si se usa la clave de OpenCode Go, se reutiliza el secret scope existente o,
+  con aprobación, se crea uno mínimo.
 - Azure OpenAI como proveedor; no está aprobado. Si se necesita un fallback
   externo, se evalúa la clave de OpenCode Go con aprobación.
 

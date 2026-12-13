@@ -7,9 +7,11 @@
 > ejecutar el bake-off.
 >
 > Semilla: `20261213`. Población local: 14.198 descripciones únicas de LinkedIn
-> y 503 de Multi-site (tras deduplicar por hash y fuente). La selección es
-> estratificada por fuente, idioma, longitud y señal de IA; el split `test` no
-> se usa para elegir prompt ni modelo.
+> y 503 de Multi-site (tras deduplicar por hash y fuente). La diferencia con las
+> 14.228 del corpus sin sanear es el saneado de URLs/email/teléfono y el colapso
+> de espacios (30 descripciones). La selección es estratificada por fuente,
+> idioma, longitud y señal de IA; el split `test` no se usa para elegir prompt ni
+> modelo.
 
 ## Distribución
 
