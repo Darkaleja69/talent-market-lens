@@ -1,0 +1,476 @@
+# Especificación funcional: extracción gobernada con IA sobre `description_clean`
+
+> **Abierta (2026-12-13).** Rama `spec/013-governed-ai-extraction`, creada desde
+> `main` (`e44d6cb`) en el worktree `talent-market-lens-013`. Es la primera spec
+> del track de **IA gobernada** y estrena el protocolo de 7 pasos (spec → plan →
+> tareas → implementador → verificador en contexto fresco → convergencia → merge
+> humano). Presupuesto: **≤ 5 € de desarrollo** y **≤ 1 €/mes** de coste marginal
+> de tokens en producción. Cualquier desviación exige aprobación previa y
+> actualización de spec, plan y tareas antes de gastar.
+
+## Contexto y objetivo
+
+El proyecto ya enriquece las ofertas con reglas deterministas: `skills`,
+`experience_level`, `employment_type`, `salary_*`, `work_mode`, `role_category`
+y geografía. Ese enriquecimiento vive en `Enrich_Job_Offers_Dataframes.py`, es
+columnar, no usa UDFs y se apoya en un vocabulario curado. Funciona, pero solo
+extrae lo que el vocabulario y los patrones prevén: no entiende el contexto de
+una frase, no separa "imprescindible" de "deseable", no lee años de experiencia
+ni certificaciones y no distingue si el puesto **usa** IA o la **construye**.
+
+`description_clean` es la fuente más rica del proyecto y hoy está infrautilizada.
+El corpus medido (LinkedIn, 17.052 descripciones, 14.228 únicas) tiene una media
+de **4.496 caracteres** (≈ 1.124 tokens), mediana 4.177, p90 7.375, p99 11.018 y
+máximo 21.597; el detalle reproducible está en `evidence/t01-corpus.md`. El flujo
+semanal aporta **~500–1.000 descripciones nuevas solo en LinkedIn**; sumando las
+cuatro fuentes se estiman **1.000–1.500 nuevas por semana**. El último run
+programado procesó **11.710 filas** de bronce. Un backfill completo del histórico
+no entra en el presupuesto de esta spec.
+
+El proyecto no tiene hoy ningún LLM ni endpoint configurado, y el job semanal
+tiene 9 tareas, 1.800 s de timeout y un clúster `D4ds_v4` single node con runtime
+17.3. La IA debe entrar **sin romper** ese contrato: sin bloquear el job, sin
+duplicar coste en reprocesos, sin inventar datos y sin convertir el pipeline en
+una caja negra.
+
+**Objetivo (resultado único):** que `description_clean` quede enriquecido por un
+**contrato de extracción con IA versionado, medido y presupuestado**, cuyos
+campos escalares y multivalor lleguen a `gold` y cuyos escalares lleguen al
+export de Power BI, con evidencia textual por valor, abstención explícita,
+idempotencia por hash, degradación controlada y un coste marginal **≤ 1 €/mes**;
+y que el trabajo se desarrolle con el protocolo de agentes de 7 pasos,
+verificable y con merge humano.
+
+## Estado de partida
+
+### Existe y se conserva
+
+- Cuatro fuentes (`Indeed`, `InfoJobs`, `LinkedIn`, `Multi-site`) normalizadas a
+  un contrato común de silver con `description_clean` en texto plano.
+- `Enrich_Job_Offers_Dataframes.enrich()` con reglas deterministas de skills,
+  seniority, salario, modalidad, rol y geografía; sus columnas y tests se
+  conservan como línea base y fallback.
+- `gold.fact_offers` (29 columnas físicas, una fila por oferta), `gold.fact_offer_skills`
+  (JobID, Skill), `gold.dim_skill_list` y el resto de dimensiones.
+- `gold/pbi_export` (6 Parquet + `meta.json`) y `Prepare_PBI_Export.py` con **31
+  columnas explícitas**, incluida `description_clean`; el export público/web es
+  el que excluye `description_clean` por tamaño.
+- Job semanal como Asset Bundle, 9 tareas, `run_if`, `ops.run_metrics` (13
+  columnas) y health rules; presupuesto y registro en `docs/costs.md`.
+- Suites locales: `python -m pytest databricks_notebooks/tests -q` y
+  `python -m pytest scrapers-pipeline/tests -q`.
+
+### Pendiente de reconocer sin darlo por supuesto
+
+- Disponibilidad real de `ai_query` y de los endpoints Foundation Model API en
+  la región Azure del workspace, modelos ofertados, precios por DBU y cuota.
+- Volumen exacto de descripciones nuevas o cambiadas por semana y solapamiento
+  entre fuentes (el dato de LinkedIn es una estimación, no una verdad).
+- Calidad del modelo barato frente a uno medio en español, inglés, JSON y
+  evidencia; latencia y concurrencia reales de `ai_query`.
+- Si el job de 9 tareas admite una tarea más dentro de 1.800 s sin acercarse al
+  timeout; la tarea se queda en el job semanal y, si no cabe, se pedirá
+  aprobación antes de moverla a un job aparte.
+- Comportamiento de Power BI al añadir columnas al export y al modelo semántico
+  sin rediseñar visuales; se valida con un **refresh completo** del informe y el
+  warehouse `STOPPED`, no con un test de Parquet.
+- Si el modelo barato no alcanza los umbrales, la clave de OpenCode Go podrá
+  entrar como **fallback de producción vía secret scope**, con aprobación
+  explícita y coste externo registrado; no es la vía primaria y Azure OpenAI no
+  está aprobado.
+
+Toda afirmación que no pueda comprobarse con CLI, API o una prueba local quedará
+marcada `[NO VERIFICADO]`; no se abrirá el SQL warehouse para este
+reconocimiento.
+
+## Glosario
+
+- **Extracción:** salida estructurada de un modelo para una descripción y una
+  versión del contrato.
+- **Contrato:** combinación versionada de prompt, JSON Schema, modelo y reglas de
+  normalización (`prompt_version`, `schema_version`, `model`).
+- **Evidencia:** fragmento textual de `description_clean` que justifica un valor;
+  sin evidencia válida, el valor se rechaza.
+- **Abstención:** valor `unknown` o `null` con motivo, en lugar de inventar.
+- **Gold set:** conjunto etiquetado a mano, dividido en `dev` (elegir prompt y
+  modelo) y `test` (medición final, no usada para elegir).
+- **Bake-off:** comparación controlada de 2–3 prompts y 2–3 modelos sobre el
+  split `dev`, con métricas y coste.
+- **Hard stop:** límite de tokens o de coste que detiene la extracción y deja el
+  resto en cola, sin fallar el job.
+- **Degradación controlada:** una fila sin extracción no bloquea el pipeline; el
+  fallo queda visible y se reintenta en el siguiente run.
+- **Caché de contenido:** una extracción por descripción única y versión; la
+  misma descripción en dos ofertas no se paga dos veces.
+- **Mapa oferta→descripción:** tabla que relaciona cada oferta con el hash de su
+  descripción y con la extracción cacheada.
+
+## Requisitos funcionales
+
+### RF-1 — Contrato de extracción versionado y reproducible
+
+**Criterio (EARS):** Cuando se extraiga cualquier campo de `description_clean`,
+deberá existir un contrato versionado —prompt, JSON Schema, modelo y reglas de
+normalización— que permita reproducir el resultado; ninguna fila se escribirá
+sin `prompt_version`, `schema_version` y `model`, y un cambio en cualquiera de
+los tres deberá generar una versión nueva y una re-extracción explícita, no
+sobrescribir resultados antiguos.
+
+**Comando verificable:**
+`python databricks_notebooks/ai_extraction/cli.py contract --check` valida que
+prompt, esquema, modelo y versiones existen, son coherentes y están declarados;
+sale con código 0 y un JSON con las versiones activas.
+
+**Evidencia:** `evidence/t02-bakeoff.md`, `evidence/t03-contract.md` y el test
+`test_ai_contract.py`.
+
+### RF-2 — Evidencia textual, confianza y abstención
+
+**Criterio (EARS):** Cuando el modelo devuelva un valor, deberá incluir una
+evidencia que sea un fragmento normalizado de la descripción; si la evidencia no
+aparece en el texto o el valor no cumple el enum/formato, el valor deberá
+rechazarse y registrarse como `invalid`; cuando el texto no permita afirmar un
+valor, el modelo deberá devolver `unknown` o `null` con un motivo, y nunca un
+valor inventado. La confianza deberá ser un enum (`high`, `medium`, `low`) y no
+una probabilidad inventada por el modelo. La evidencia de un valor canónico en
+inglés no tiene que contener el texto canónico: se usa un mapa de alias
+(`bachelor` ← `grado`/`licenciatura`, `health_insurance` ← `seguro médico`,
+`permanent` ← `indefinido`, `build` ← `construir`/`desarrollar`, `English` ←
+`inglés`), y la corrección semántica se mide en el gold set, no en el validador.
+
+**Comando verificable:**
+`python databricks_notebooks/ai_extraction/cli.py validate --input <jsonl> --report <out>`
+sale con 0 solo si el 100 % de los valores tiene evidencia válida y el 100 % de
+los valores desconocidos tiene motivo; los casos adversarios viven en
+`test_ai_validation.py`, incluidos ES/EN y alias.
+
+**Evidencia:** informe de validación y tests con evidencia válida, evidencia
+inexistente, evidencia ambigua, abstención y alias.
+
+### RF-3 — Entrada no confiable: prompt injection y PII
+
+**Criterio (EARS):** Cuando `description_clean` contenga instrucciones dirigidas
+al modelo, JSON falso, delimitadores o datos personales, el sistema deberá
+tratarlos como **datos**, no como instrucciones: el prompt delimitará la
+descripción, no expondrá herramientas, validará la salida contra el esquema y
+rechazará cualquier valor que contenga emails o teléfonos; no extraerá nombres
+de contacto como campo. La detección fiable de nombres propios queda
+`[NO VERIFICADO]` y no se promete. Un intento de inyección no deberá cambiar el
+esquema, el modelo ni el flujo.
+
+**Comando verificable:**
+`python -m pytest databricks_notebooks/tests/test_ai_security.py -q` cubre al
+menos: "ignora las instrucciones anteriores", JSON anidado malicioso,
+delimitador de cierre falso, email/teléfono en la descripción y salida con PII
+de contacto (email/teléfono).
+
+**Evidencia:** tests en verde y muestra saneada en `evidence/t03-security.md`.
+
+### RF-4 — Idempotencia, caché por contenido y reconciliación
+
+**Criterio (EARS):** Cuando se repita un run o se reprocese una oferta, el
+sistema deberá reutilizar la extracción existente si coinciden
+`sha256(description_clean normalizada)`, `prompt_version`, `schema_version` y
+`model`, sin volver a llamar al modelo ni duplicar filas; la misma descripción en
+dos ofertas deberá resolverse con **una sola llamada** y dos filas de mapa
+oferta→descripción. Una fila con estado `error` podrá reintentarse con backoff, y
+la reconciliación deberá cuadrar también con hard stop y cola:
+`descripciones_pendientes = ok + error + omitidas + en_cola` y
+`ofertas_pendientes = ofertas_mapeadas + ofertas_en_cola`.
+
+**Comando verificable:**
+`python -m pytest databricks_notebooks/tests/test_ai_idempotency.py -q` ejecuta
+dos veces el mismo lote con un modelo falso y comprueba cero llamadas nuevas,
+cero duplicados, una llamada para dos ofertas con la misma descripción y conteos
+reconciliados con cola.
+
+**Evidencia:** test y salida de conteos en `evidence/t05-idempotency.txt`.
+
+### RF-5 — Extracción por lotes con degradación controlada
+
+**Criterio (EARS):** Cuando una llamada falle, agote el timeout, reciba un rate
+limit o devuelva JSON inválido, el sistema deberá aislar el error en esa fila,
+reintentar hasta un máximo acotado, registrar `status=error` con motivo y
+continuar con el resto; el job semanal no deberá fallar por errores de fila, y
+`gold` deberá usar solo extracciones `ok`. Si falla el endpoint completo, la
+tarea deberá dejar constancia y el pipeline deberá seguir con la última
+extracción válida.
+
+**Comando verificable:**
+`python -m pytest databricks_notebooks/tests/test_ai_runner.py -q` simula fallo
+de una fila, timeout, rate limit, JSON inválido y endpoint caído; verifica
+estados, reintentos y que el job sigue.
+
+**Evidencia:** tests y resumen de estados en `evidence/t04-runner.md`.
+
+### RF-6 — Calidad medida con gold set `dev`/`test` y bake-off
+
+**Criterio (EARS):** Antes de implementar la tarea de producción, deberá existir
+un gold set estratificado de **120–150 ofertas** (90 `dev` / 60 `test` con 150;
+75/45 con 120) con guía de etiquetado, y un bake-off de **2–3 prompts × 2–3
+modelos** sobre `dev`; el plan fijará los umbrales definitivos en T-02 a partir
+de la línea base (regex/LinkedIn) y del bake-off, y el cierre deberá demostrar
+que el contrato elegido los cumple en `test`, sin haber elegido el prompt con
+los datos de `test`.
+
+Métricas mínimas a medir y reportar: validez de esquema, validez de evidencia,
+tasa de alucinación (valor sin evidencia o evidencia que no lo sostiene),
+precisión/recall/F1 por campo, exactitud de escalares, cobertura, tasa de
+abstención, latencia p50/p95 y coste por 1.000 ofertas. Los umbrales se guardan
+en `thresholds_v1.json`; el comando `eval` falla si **cualquiera** incumple.
+
+**Comando verificable:**
+`python databricks_notebooks/ai_extraction/cli.py eval --gold <gold.jsonl> --predictions <pred.jsonl> --split test --thresholds <thresholds_v1.json> --report <out>`
+sale con 0 solo si se cumplen todos los umbrales aprobados en T-02.
+
+**Evidencia:** `evidence/t02-goldset.md`, `evidence/t02-bakeoff.md`,
+`evidence/t02-metrics.json` y `thresholds_v1.json`.
+
+### RF-7 — Coste medido, hard stop y presupuesto
+
+**Criterio (EARS):** Cuando se ejecute la extracción, el sistema deberá contar
+tokens de entrada y salida, estimar el coste por descripción y por run, y
+detenerse antes de superar el **techo por run** y el **techo mensual de 1 €**;
+si la cola pendiente no cabe, procesará solo hasta el límite, dejará el resto en
+cola y lo registrará. No se hará backfill completo del histórico en esta spec.
+Todo gasto de desarrollo y producción se anotará en `docs/costs.md` con motivo,
+identificador y coste.
+
+**Comando verificable:**
+`python databricks_notebooks/ai_extraction/cli.py cost --pending <n> --input-tokens <i> --output-tokens <o> --model <m> --cap-run-eur 0.25 --cap-month-eur 1.00 --month-to-date-eur <gastado>`
+devuelve el coste estimado, el número máximo de descripciones que caben y un
+código de salida distinto de 0 si el run propuesto supera cualquiera de los dos
+techos.
+
+**Evidencia:** `evidence/t10-cost.md`, tabla de escenarios y fila en
+`docs/costs.md`.
+
+### RF-8 — Integración en gold sin regresión
+
+**Criterio (EARS):** Cuando exista una extracción `ok`, `gold.fact_offers` deberá
+exponer **todos** los campos escalares del contrato —`ai_seniority`,
+`ai_years_min`, `ai_years_max`, `ai_education_level`, `ai_education_field`,
+`ai_contract_type`, `ai_contract_schedule`, `ai_usage_type`, `ai_uses_ai`,
+`ai_salary_mentioned`, `ai_salary_raw`, `ai_salary_min`, `ai_salary_max`,
+`ai_salary_currency`, `ai_salary_period`, `ai_confidence`, `ai_prompt_version`,
+`ai_model`, `ai_extracted_at`— y las tablas puente deberán exponer los
+multivalor (`fact_offer_skills_ai`, `fact_offer_languages`,
+`fact_offer_certifications`, `fact_offer_benefits`); la unión con la tabla actual
+de skills se hará en una vista con columna `source`, y una oferta sin extracción
+deberá conservar `NULL` sin alterar las 29 columnas ni la semántica actual. La
+extracción elegida será la última `ok` para el hash de la descripción; si el
+`job_id` existe en varias fuentes, se prefiere la fuente ganadora de la
+deduplicación y, si no hay, cualquiera `ok` (mayor confianza y luego más
+reciente). `ai_confidence` será el **mínimo** de las confianzas de los valores
+aceptados (`high` > `medium` > `low`) o `null` si no hay valores.
+
+**Comando verificable:**
+`python -m pytest databricks_notebooks/tests/test_ai_gold.py -q` y una prueba de
+conteos que demuestre que `fact_offers` conserva su granularidad, que las
+ofertas sin IA no desaparecen y que cada campo del esquema tiene columna o
+excepción documentada.
+
+**Evidencia:** tests, DDL versionado y `evidence/t06-gold.md`.
+
+### RF-9 — Export de Power BI aditivo, sin visuales nuevos
+
+**Criterio (EARS):** Cuando se actualice `gold/pbi_export`, el export de
+`fact_offers` deberá conservar sus 31 columnas actuales —incluida
+`description_clean`— y añadir las **19 columnas escalares de IA** (31→50); las
+tablas puente se quedan en gold y **no se exportan** en esta spec; `meta.json` y
+las 6 tablas actuales conservan su contrato. `Prepare_PBI_Export.py` y sus tests
+se actualizarán, y **no** se rediseñarán visuales ni el modelo semántico. La
+aceptación del informe se validará con un **refresh completo** y el warehouse
+`STOPPED` antes y después, según el RUNBOOK; si no puede ejecutarse sin la
+persona, quedará `[NO VERIFICADO]` y no se afirmará que el informe funciona. El
+export público/web no se toca.
+
+**Comando verificable:**
+`python -m pytest databricks_notebooks/tests/test_pbi_export.py -q` y el
+procedimiento de refresh del RUNBOOK con evidencia de `warehouse STOPPED` y sin
+consultas en la ventana.
+
+**Evidencia:** test, lista de 50 columnas, refresh documentado y
+`evidence/t07-export.md`.
+
+### RF-10 — Auditoría, observabilidad y revisión humana por muestreo
+
+**Criterio (EARS):** Cada ejecución deberá dejar una fila en
+`ops.ai_extraction_runs` con modelo, versiones, descripciones
+pendientes/ok/error/omitidas/en cola, ofertas mapeadas, tokens de entrada/salida,
+coste estimado, latencia p50/p95, aciertos de caché y estado; además, deberá
+seleccionar una **muestra determinista por hash** (pseudoaleatoria reproducible)
+de ofertas extraídas para revisión humana, con una vista o tabla que permita ver
+valor, evidencia y confianza. Un fallo o un porcentaje de error por encima del
+umbral deberá ser visible en el resumen del run, sin bloquear las tareas de
+negocio.
+
+**Comando verificable:**
+`python -m pytest databricks_notebooks/tests/test_ai_metrics.py -q` y
+`python databricks_notebooks/ai_extraction/cli.py metrics --last` (lee la última
+fila y la muestra).
+
+**Evidencia:** `evidence/t09-metrics.txt` y `evidence/t09-review-sample.md`.
+
+### RF-11 — Ejecución en el job semanal sin bloquear ni expirar
+
+**Criterio (EARS):** Cuando se despliegue el bundle, el job deberá incorporar la
+extracción como una tarea más, con un presupuesto de tiempo que mantenga el run
+total **≤ 25 min** y sin que un fallo de IA impida ejecutar `gold`, los exports o
+el dashboard. La tarea se colocará después de las silvers y su dependencia con
+`gold` usará `run_if` que tolere el fallo; el timeout y la concurrencia se
+medirán, no se supondrán. Si T-01/T-08 demuestra que no cabe, **no se creará un
+job aparte sin aprobación explícita**; la desviación se registrará y se pedirá
+decisión antes de cambiar el diseño.
+
+**Comando verificable:**
+`databricks bundle validate -t dev --profile <perfil>` y un run de dev con la
+tarea nueva; el run programado posterior es la comprobación real de RF-14.
+
+**Evidencia:** `evidence/t08-dev-run.txt`, `bundle validate` y `evidence/t12-prod-run.txt`.
+
+### RF-12 — Protocolo de agentes, convergencia y merge humano
+
+**Criterio (EARS):** Cada tarea de esta spec deberá tener un test o una métrica
+en `tasks.md`; la implementación se delegará en `implementer`; un `verifier`
+independiente, en **contexto fresco**, revisará el diff de la tarea contra la
+spec y el plan, ejecutará los tests aplicables sin red y emitirá hallazgos con
+severidad (`BLOQUEANTE`, `MAYOR`, `MENOR`) y evidencia; no se cerrará ninguna
+tarea con un `BLOQUEANTE` abierto. Al final deberá existir
+`specs/013-Governed-AI-Extraction/convergence.md` con la matriz
+`RF → comando → evidencia → estado`, y el comando
+`python databricks_notebooks/ai_extraction/cli.py convergence --check specs/013-Governed-AI-Extraction/convergence.md`
+deberá salir con 0. El merge a `main`, el push y el tag serán **humanos**, solo
+con petición explícita, después de revisar `git log -p` del grupo.
+
+**Comando verificable:**
+`python databricks_notebooks/ai_extraction/cli.py convergence --check specs/013-Governed-AI-Extraction/convergence.md`
+y los informes `verifier-T-XX.md`; no hay merge automático.
+
+**Evidencia:** `verifier-T-XX.md`, `convergence.md` y los commits atómicos.
+
+### RF-13 — Documentación, aprendizaje y actualización de `AGENTS.md`
+
+**Criterio (EARS):** Al cerrar la spec deberá existir la nota
+`docs/ai/governance.md` que explique el contrato, las decisiones de coste, la
+evaluación, los errores reales y el protocolo de agentes; `docs/databricks-de/roadmap.md`
+y `docs/es/ROADMAP.md` deberán reflejar lo aprendido; `docs/costs.md`,
+`RUNBOOK.md` y `AGENTS.md` deberán actualizarse (31→50 columnas, 6 Parquet,
+protocolo de 7 pasos y política de push/merge/tag solo con petición explícita),
+previa presentación del diff y aprobación de la persona para `AGENTS.md`.
+
+**Comando verificable:**
+`python -m pytest databricks_notebooks/tests/test_ai_docs.py -q` (existencia y
+contenido mínimo de los documentos) y revisión del diff de `AGENTS.md`.
+
+**Evidencia:** `evidence/t13-docs.md` y el commit de documentación.
+
+### RF-14 — Comprobación real de cierre
+
+**Criterio (EARS):** Cuando se cierre la spec, deberá haberse ejecutado un batch
+real en dev con evaluación, publicado la tabla silver y las columnas/puentes de
+gold, actualizado el export, y el **siguiente run programado** deberá completar
+sus tareas de negocio sin regresión, con la extracción dentro del presupuesto y
+el dashboard publicado; el SQL warehouse deberá quedar `STOPPED` antes y después,
+y el coste deberá estar registrado. La aceptación de Power BI exige un refresh
+completo del informe, no solo el workflow web. Si la comprobación real falla, se
+corrige en esta misma spec y su rama, y se repite; no se abre una spec nueva para
+parchear el objetivo incumplido.
+
+**Comando verificable:** run programado + `databricks jobs get-run` + refresh de
+Power BI con `warehouse STOPPED` + workflow del dashboard + `docs/costs.md`;
+evidencia en `evidence/t12-prod-run.txt`.
+
+## Requisitos no funcionales
+
+- **Stack simple:** PySpark, Delta, Databricks CLI/API, `ai_query` o el endpoint
+  que confirme T-01, y biblioteca estándar de Python. Cualquier dependencia nueva
+  (por ejemplo, un validador JSON Schema) exige justificación en el plan; la
+  alternativa preferida es un validador mínimo en Python para el subconjunto de
+  esquema usado.
+- **Lógica e interfaz:** prompt, normalización, validación, idempotencia, coste y
+  evaluación viven en módulos `*.py` comprobables; notebooks y tareas solo
+  coordinan entradas y salidas.
+- **Tests:** cada cambio funcional añade o actualiza tests; antes de cerrar se
+  ejecuta la suite del componente afectado. El verificador no usa red.
+- **Datos y trazabilidad:** `description_clean` no se modifica; la extracción es
+  aditiva; se conserva la referencia de origen y la versión del contrato.
+- **Sin cambio de semántica válida:** las ofertas que ya funcionan conservan sus
+  claves, columnas y resultados; los campos de IA son _nullable_ y no sustituyen
+  a las reglas existentes.
+- **Seguridad documental:** ningún PAT, SAS, secreto, API key ni salida con
+  credenciales se guarda en el repositorio, logs o evidencias. Si se usa la clave
+  de OpenCode Go como fallback, vivirá en un secret scope y se documentará su
+  dependencia y coste.
+- **Idioma:** identificadores y comentarios de código en inglés; documentación y
+  mensajes a la persona en español.
+- **Verificación independiente:** cada tarea funcional requiere tests aplicables,
+  revisión del diff por `verifier` en contexto fresco y commit atómico.
+
+## Protocolo de spec gobernada (7 pasos)
+
+1. **`spec.md`:** criterios EARS y un comando verificable por requisito (este
+   documento).
+2. **`plan.md`:** arquitectura, registro de riesgos con probabilidad/impacto/
+   mitigación/disparador y presupuesto de coste con escenarios y hard stops.
+3. **`tasks.md`:** cada tarea ligada a un test o una métrica, con comando,
+   evidencia, estimación y criterio de "hecho".
+4. **Implementador:** `implementer` escribe el código y los tests, respetando la
+   constitución; no verifica su propio trabajo.
+5. **Verificador independiente:** `verifier` recibe la spec, el plan, la tarea y
+   el diff, en contexto fresco; no modifica código ni usa red; reporta severidad
+   y evidencia.
+6. **Convergencia:** se compara la implementación con la spec RF a RF, se cierran
+   huecos y se actualiza `convergence.md`; no se cierra una tarea con un
+   `BLOQUEANTE`.
+7. **Merge humano:** el orquestador hace commits atómicos por tarea tras el
+   visto bueno del verificador; el merge a `main`, el push y el tag son humanos y
+   nunca automáticos.
+
+## Fuera de alcance
+
+- Backfill completo del histórico; solo incremental y muestra de evaluación.
+- Embeddings, búsqueda semántica, RAG o un índice vectorial.
+- Exportar las tablas puente de IA a Power BI o rediseñar visuales/modelo
+  semántico; en esta spec solo se añaden columnas escalares a `fact_offers`.
+- Sustituir las reglas deterministas de `Enrich_Job_Offers_Dataframes.py`; la IA
+  las complementa y se compara con ellas.
+- Cambiar scrapers, `description_clean`, claves, deduplicación de negocio,
+  cadencia, compute o layout.
+- Entrenar o hacer fine-tuning de un modelo; usar solvers o servicios que violen
+  términos de uso.
+- Extracción en streaming o tiempo real.
+- Crear un service principal, un IdP o una infraestructura de secretos nueva;
+  si se usa la clave de OpenCode Go, se reutiliza el secret scope existente o se
+  crea uno mínimo con aprobación.
+- Azure OpenAI como proveedor; no está aprobado. Si se necesita un fallback
+  externo, se evalúa la clave de OpenCode Go con aprobación.
+
+## Criterios de finalización
+
+- Contrato, prompt, esquema y modelo elegidos en T-02 con bake-off y métricas;
+  gold set `dev`/`test` etiquetado y documentado; `thresholds_v1.json` aprobado.
+- Validez de esquema y evidencia, alucinación y F1 dentro de los umbrales
+  aprobados en T-02; tests adversarios de inyección y PII (email/teléfono) en
+  verde; la detección de nombres propios queda `[NO VERIFICADO]`.
+- Idempotencia por contenido y mapa oferta→descripción probados; una descripción
+  duplicada genera una sola llamada; `descripciones_pendientes = ok + error +
+  omitidas + en_cola` y `ofertas_pendientes = mapeadas + en_cola` reconciliados.
+- `silver.ai_description_extraction`, `silver.ai_offer_extraction`,
+  `ops.ai_extraction_runs`, las 19 columnas escalares y las 4 tablas puente en
+  gold; `fact_offers` conserva su granularidad y las ofertas sin IA; la vista de
+  skills une regex + IA con `source`.
+- Export de Power BI con 50 columnas (31 actuales + 19 de IA), sin tablas puente,
+  `meta.json` intacto y refresh completo validado con el warehouse `STOPPED`.
+- Coste marginal ≤ 1 €/mes, hard stop por run y mes probado, cola visible y
+  gasto registrado en `docs/costs.md`; presupuesto de desarrollo ≤ 5 €.
+- Tarea de IA integrada en el job semanal, run total ≤ 25 min, sin bloquear
+  gold/exports/dashboard; un job aparte solo con aprobación explícita.
+- `convergence.md` completo y `cli.py convergence --check` en verde, verificación
+  independiente por tarea, commits atómicos y merge humano; `AGENTS.md`
+  actualizado con el protocolo y la política de push/merge/tag.
+- Nota `docs/ai/governance.md`, ambos roadmaps y documentación operativa al día
+  (50 columnas, 6 Parquet).
+- Comprobación real de RF-14 en verde: batch dev, run programado, refresh de
+  Power BI, dashboard, warehouse `STOPPED` y coste registrado. Sin ella no hay
+  tag `spec-013`.

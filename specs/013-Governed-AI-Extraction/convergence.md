@@ -1,0 +1,35 @@
+# Convergencia — extracción gobernada con IA sobre `description_clean`
+
+> Matriz de convergencia de la spec 013. La rellena el **verificador
+> independiente** (contexto fresco) al cerrar cada grupo; el orquestador no
+> declara un RF en verde sin comando, evidencia y revisión del diff.
+>
+> Estados: `Pendiente`, `En curso`, `Verde`, `Desviación aprobada`, `Bloqueado`.
+> Un `Bloqueado` o un hallazgo `BLOQUEANTE` impide el commit de la tarea y el
+> merge. El comando
+> `python databricks_notebooks/ai_extraction/cli.py convergence --check specs/013-Governed-AI-Extraction/convergence.md`
+> debe salir 0 antes del cierre.
+
+| RF | Criterio resumido | Comando / prueba | Evidencia | Estado | Notas |
+|---|---|---|---|---|---|
+| RF-1 | Contrato versionado y reproducible | `cli.py contract --check` | T-02/T-03; `t02-bakeoff.md`, `t03-contract.md` | Pendiente | |
+| RF-2 | Evidencia, confianza, abstención y alias ES/EN | `cli.py validate ...` + tests | T-03; `t03-contract.md` | Pendiente | |
+| RF-3 | Prompt injection y PII email/teléfono | `pytest test_ai_security.py` | T-03/T-10; `t03-security.md` | Pendiente | Nombres propios `[NO VERIFICADO]` |
+| RF-4 | Caché por contenido, mapa e idempotencia | `pytest test_ai_idempotency.py` | T-04/T-05; `t05-idempotency.txt` | Pendiente | Reconciliación con cola |
+| RF-5 | Degradación controlada | `pytest test_ai_runner.py` | T-04; `t04-runner.md` | Pendiente | |
+| RF-6 | Gold set, bake-off y umbrales | `cli.py eval --thresholds ...` | T-02; `t02-metrics.json`, `thresholds_v1.json` | Pendiente | |
+| RF-7 | Coste, hard stop run/mes y cola | `cli.py cost ...` + `docs/costs.md` | T-02/T-10; `t10-cost.md` | Pendiente | |
+| RF-8 | 19 escalares y puentes en gold sin regresión | `pytest test_ai_gold.py` + conteos | T-06; `t06-gold.md` | Pendiente | |
+| RF-9 | Export 31→50, sin puentes, refresh real | `pytest test_pbi_export.py` + refresh | T-07/T-12; `t07-export.md` | Pendiente | Refresh o `[NO VERIFICADO]` |
+| RF-10 | Auditoría, métricas y muestra determinista | `pytest test_ai_metrics.py` + `cli.py metrics --last` | T-09; `t09-metrics.txt` | Pendiente | |
+| RF-11 | Job semanal sin bloquear ni expirar | `bundle validate` + run dev | T-08; `t08-dev-run.txt` | Pendiente | Job aparte solo con aprobación |
+| RF-12 | Protocolo, convergencia y merge humano | `cli.py convergence --check ...` | T-11; `verifier-T-XX.md` | Pendiente | |
+| RF-13 | Documentación y `AGENTS.md` | `pytest test_ai_docs.py` | T-13; `t13-docs.md` | Pendiente | 50 columnas, 6 Parquet |
+| RF-14 | Comprobación real | Run programado + refresh Power BI + dashboard | T-12; `t12-prod-run.txt` | Pendiente | Warehouse `STOPPED` |
+
+## Historial de verificaciones
+
+| Fecha | Alcance | Verificador | Hallazgos | Resultado | Evidencia |
+|---|---|---|---|---|---|
+| 2026-12-13 | Spec/plan/tareas v1 | `verifier` contexto fresco | 6 BLOQUEANTE, 11 MAYOR, 7 MENOR | **NO APTA** | `verifier-spec-01.md` |
+| 2026-12-13 | Spec/plan/tareas v2 | `verifier` contexto fresco | Pendiente de ronda 2 | — | — |

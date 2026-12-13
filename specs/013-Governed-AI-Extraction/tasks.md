@@ -1,0 +1,344 @@
+# Tareas: extracción gobernada con IA sobre `description_clean`
+
+> Abierto el **2026-12-13**. Rama `spec/013-governed-ai-extraction` (desde
+> `main`, `e44d6cb`), worktree `talent-market-lens-013`.
+>
+> **Presupuesto:** ≤ **5 € de desarrollo** y ≤ **1 €/mes** de tokens en
+> producción. El run programado de cierre es ordinario de producción y se imputa
+> aparte. Cualquier gasto adicional exige aprobación previa y actualizar
+> `spec.md`, `plan.md` y `tasks.md`.
+>
+> **Consumido al arrancar:** ~0,01 € (smoke de T-01), 0 runs, 0 sesiones SQL.
+>
+> **Correcciones de la primera verificación incorporadas:** `description_clean`
+> se conserva en el export de Power BI (solo el export web lo excluye); la caché
+> es por hash de contenido y el mapa oferta→descripción es una tabla aparte; los
+> 19 escalares del contrato llegan a gold; la reconciliación incluye `queued`;
+> Power BI se valida con refresh real; `eval` y `cost` verifican todos los
+> umbrales y techos; Azure OpenAI no está aprobado.
+
+## Convención de commits y evidencia
+
+- Un commit atómico por tarea al pasar su comprobación
+  (p. ej. `feat(ai): T-05 caché de contenido y mapa de ofertas`).
+- Suites: `python -m pytest databricks_notebooks/tests -q` y, si se toca el
+  pipeline local, `python -m pytest scrapers-pipeline/tests -q`.
+- Evidencia: una fila por comprobación en `evidence.md` (fecha, tarea, comando,
+  resultado, identificador y coste), sin tokens, SAS, API keys ni datos
+  sensibles.
+- **Parar tras T-02, T-05, T-08 y T-13** para que la persona revise `git log -p`
+  del grupo. No continuar sin petición explícita.
+- Diff funcional previsto ≤ ~400 líneas por tarea; si se supera, se divide antes
+  de continuar (tests y documentación no cuentan como lógica).
+- No hacer push, merge ni tag sin petición. El tag `spec-013` solo llega después
+  de la comprobación real de T-12.
+
+## Mapa tarea → test/métrica
+
+| Tarea | RF | Test o métrica | Comando principal |
+|---|---|---|---|
+| T-01 | RF-1, RF-7, RF-11 | Endpoints, precios, corpus, volumen y coste medidos | CLI/API + `evidence/t01-corpus.md` |
+| T-02 | RF-6, RF-7 | F1/exactitud/evidencia/coste del bake-off; `thresholds_v1.json` | `cli.py eval --thresholds ...` |
+| T-03 | RF-1, RF-2, RF-3 | Tests de contrato, alias ES/EN, evidencia y PII email/teléfono | `pytest test_ai_contract.py test_ai_validation.py test_ai_security.py` |
+| T-04 | RF-4, RF-5 | Tests de idempotencia, dedup, reintentos, timeout y endpoint caído | `pytest test_ai_idempotency.py test_ai_runner.py` |
+| T-05 | RF-4, RF-10 | MERGE por hash + mapa; reconciliación con cola | `pytest test_ai_storage.py` |
+| T-06 | RF-8 | 19 escalares; granularidad; ofertas sin IA; puentes; confianza | `pytest test_ai_gold.py` |
+| T-07 | RF-9 | 31→50 columnas; contrato de las 6 tablas; refresh real | `pytest test_pbi_export.py` + refresh |
+| T-08 | RF-11 | `bundle validate`; duración ≤ 25 min; gold sigue si IA falla | `databricks bundle validate` + run dev |
+| T-09 | RF-10 | Fila en `ops.ai_extraction_runs`; muestra determinista | `pytest test_ai_metrics.py` + `cli.py metrics --last` |
+| T-10 | RF-3, RF-7 | Tests adversarios; hard stop run/mes; PII | `pytest test_ai_security.py test_ai_cost.py` |
+| T-11 | RF-12 | `convergence.md`; `convergence --check`; diff de `AGENTS.md` | `cli.py convergence --check ...` |
+| T-12 | RF-14 | Run programado; refresh Power BI; warehouse `STOPPED`; coste | `jobs get-run` + refresh |
+| T-13 | RF-13 | Nota, roadmaps, RUNBOOK y `AGENTS.md` actualizados | `pytest test_ai_docs.py` |
+
+## 1. Factibilidad y contrato
+
+- [ ] **T-01 — Factibilidad, corpus y línea base (coste ≤ 0,05 €)**
+  - **Objetivo:** sustituir supuestos por datos comprobados antes de escribir
+    código: endpoints, precios, corpus, volumen, límite de tiempo y coste real
+    del modelo barato. Sin clúster ni SQL warehouse.
+  - **Comprobaciones:**
+    - `databricks serving-endpoints list` y una llamada mínima al endpoint
+      `databricks-gpt-oss-20b` con una descripción sintética (1 fila, sin PII)
+      para confirmar sintaxis, `response_format`, `max_tokens` y latencia.
+    - Modelos disponibles y precio por DBU en la región Azure; comparar
+      GPT-OSS-20B, Llama 3.3 70B y Llama 3.1 8B. Confirmar que DeepSeek no está.
+    - Corpus reproducible: `evidence/t01-corpus.md` con el comando y la salida de
+      longitudes, únicas y cobertura de campos. No se presenta una cifra sin
+      script.
+    - Volumen real de descripciones nuevas/cambiadas por semana en las 4 fuentes
+      (bronce/silver por CLI o metadatos; sin abrir el warehouse).
+    - Tiempo de una llamada y estimación de 100 filas con concurrencia 8; la
+      medición real de 100 filas se hace en T-04. Estimar el run total y si cabe
+      en 1.800 s.
+    - Comprobar si el export de Power BI acepta columnas nuevas: test local de
+      contrato y, si es posible, refresh real; si no, `[NO VERIFICADO]`.
+    - Si `ai_query` no está disponible, comprobar la clave de OpenCode Go y el
+      secret scope; no crear credenciales sin aprobación. **Azure OpenAI no está
+      aprobado.**
+  - **Preguntas guía:** ¿qué modelo barato pasa una prueba de humo? ¿cuánto cuesta
+    una llamada real? ¿cuántas descripciones nuevas hay de verdad? ¿la IA cabe en
+    el job o hay que pedir aprobación para separarla?
+  - **Hecho cuando:** `evidence/t01-feasibility.md` y `t01-corpus.md` recogen
+    endpoints, modelos, precios, corpus, volumen, latencia, límite de tiempo y
+    decisión de ejecución; los desconocidos quedan `[NO VERIFICADO]`; no se ha
+    implementado nada.
+  - **Evidencia:** salidas saneadas de CLI/API y fila en `evidence.md`.
+    **Coste: ≤ 0,05 € (sin clúster ni SQL).**
+  - **Estimación:** 3–4 h; diff documental ~150–250 líneas.
+
+- [ ] **T-02 — Gold set, guía de etiquetado y bake-off**
+  - **Objetivo:** elegir prompt, modelo y umbrales con datos, no con intuición, y
+    evitar overfitting con un split `dev`/`test`.
+  - **Entregable:**
+    - 150 ofertas: **120 LinkedIn + 30 Multi-site**, split **90 `dev` / 60
+      `test`**, estratificadas por idioma, longitud, seniority y señal de IA.
+      Pre-etiquetas de LinkedIn donde existan; `responsibilities` solo contexto.
+    - `evidence/t02-goldset.md` y manifiesto sin textos ni PII; copia local con
+      descripciones fuera del repo.
+    - `evidence/t02-labeling-guide.md` con definiciones, must/nice, evidencia,
+      alias, niveles de idioma, salario y abstención.
+    - 2–3 prompts × 2–3 modelos sobre `dev`; tabla de validez de esquema,
+      evidencia, alucinación, P/R/F1, exactitud, cobertura, abstención, latencia
+      y coste.
+    - `thresholds_v1.json` con **todos** los umbrales; decisión congelada
+      `prompt_v1`, `schema_v1`, `model_v1`.
+  - **Comprobación:** `cli.py eval --gold <dev> --thresholds thresholds_v1.json`
+    reproduce la tabla del bake-off; `test` solo se usa para el informe final,
+    no para elegir.
+  - **Hecho cuando:** la combinación elegida cumple los umbrales provisionales o
+    se ha aprobado el escalado a Llama 3.3 70B/OpenCode Go; el coste del bake-off
+    está registrado; `prompt_v1`, `schema_v1` y `thresholds_v1.json` están
+    versionados.
+  - **Evidencia:** `t02-goldset.md`, `t02-labeling-guide.md`, `t02-bakeoff.md`,
+    `t02-metrics.json`, `thresholds_v1.json`. **Coste: 1–2 €.**
+  - **Estimación:** 6–8 h (incluye 3–5 h de etiquetado); diff ~300–450 líneas.
+    **Punto de parada y revisión del grupo.**
+
+## 2. Núcleo de extracción
+
+- [ ] **T-03 — Contrato, prompt, normalización y validación puros**
+  - **Objetivo:** implementar la lógica comprobable sin Spark ni red: construir
+    el prompt, validar el JSON, normalizar enums/skills, comprobar evidencia con
+    alias ES/EN y rechazar PII de contacto (email/teléfono).
+  - **Entregable:** paquete `databricks_notebooks/ai_extraction/` con
+    `contract.py`, `prompt.py`, `normalize.py`, `validate.py`, `schema_v1.json`,
+    `prompt_v1.md`, `thresholds_v1.json` y `cli.py` (`contract`, `validate`,
+    `eval`, `cost`, `metrics`, `convergence`, `docs`).
+  - **Tests:** contrato coherente; enums; skills conocidas/desconocidas; years
+    `min/max`; evidencia válida/inexistente/ambigua; alias ES/EN; PII
+    email/teléfono; JSON inválido; campos extra; abstención con motivo;
+    normalización de idiomas y beneficios; `ai_confidence` mínimo.
+  - **Comando:** `python -m pytest databricks_notebooks/tests/test_ai_contract.py databricks_notebooks/tests/test_ai_validation.py databricks_notebooks/tests/test_ai_security.py -q`
+  - **Hecho cuando:** los tests pasan, el contrato se valida con
+    `cli.py contract --check` y no hay dependencias nuevas sin justificar.
+  - **Evidencia:** `evidence/t03-contract.md`, `evidence/t03-security.md`.
+    **Coste: 0 €.**
+  - **Estimación:** 5–7 h; diff ~350–450 líneas (se puede dividir en T-03a
+    contrato/normalización y T-03b validación/seguridad si supera 400).
+
+- [ ] **T-04 — Runner de extracción por lotes, dedup y fail-soft**
+  - **Objetivo:** ejecutar el contrato sobre un DataFrame, deduplicar
+    descripciones por hash, aislar errores por fila, reintentar con backoff,
+    medir latencia y no bloquear el job.
+  - **Entregable:** `runner.py` con una interfaz inyectable del modelo (real o
+    falso); lotes, concurrencia, timeout, reintentos, estados
+    `ok/error/skipped/queued`, tokens y coste; una llamada para dos ofertas con
+    la misma descripción; notebook/tarea que lo invoca.
+  - **Tests:** doble ejecución sin llamadas nuevas; misma descripción en dos
+    `job_id` → una llamada y dos mapas; fallo de una fila; timeout; rate limit;
+    JSON inválido; endpoint caído; lote vacío; hard stop con cola; conteos.
+  - **Comando:** `python -m pytest databricks_notebooks/tests/test_ai_idempotency.py databricks_notebooks/tests/test_ai_runner.py -q`
+  - **Hecho cuando:** los tests pasan con un modelo falso y una prueba de humo
+    real de 100 filas devuelve estados y métricas coherentes.
+  - **Evidencia:** `evidence/t04-runner.md`. **Coste: ≤ 0,05 €.**
+  - **Estimación:** 5–7 h; diff ~300–400 líneas.
+
+- [ ] **T-05 — Caché de contenido, mapa de ofertas y métricas de ejecución**
+  - **Objetivo:** persistir extracciones y mapas sin duplicar ni re-cobrar.
+  - **Entregable:** DDL de `silver.ai_description_extraction` (clave
+    `description_hash, prompt_version, schema_version, model`) y
+    `silver.ai_offer_extraction` (clave `source_scraper, job_id`); MERGEs
+    idempotentes; `ops.ai_extraction_runs`; estados y conteos; tests puros y,
+    si hay entorno, test Spark.
+  - **Tests:** doble MERGE no duplica; misma descripción en dos ofertas → una
+    fila de extracción y dos de mapa; cambia la descripción → fila nueva; cambia
+    la versión → fila nueva; `error` se reintenta; reconciliación
+    `descripciones_pendientes = ok + error + omitidas + en_cola` y
+    `ofertas_pendientes = mapeadas + en_cola`.
+  - **Comando:** `python -m pytest databricks_notebooks/tests/test_ai_storage.py -q`
+  - **Hecho cuando:** los MERGE son idempotentes, los conteos cuadran con cola y
+    la tabla conserva el JSON crudo, la evidencia y las versiones. Si Spark no
+    está disponible, los tests puros cubren clave/reconciliación y el test de
+    integración queda `[NO VERIFICADO]`.
+  - **Evidencia:** `evidence/t05-idempotency.txt`. **Coste: 0 €.**
+  - **Estimación:** 4–6 h; diff ~250–350 líneas. **Punto de parada y revisión
+    del grupo.**
+
+## 3. Integración en gold y BI
+
+- [ ] **T-06 — 19 escalares y puentes en gold sin regresión**
+  - **Objetivo:** llevar la última extracción `ok` a `gold.fact_offers` y a las
+    tablas puente, sin cambiar la granularidad ni la semántica actual.
+  - **Entregable:** DDL de las 19 columnas `ai_*`; `fact_offer_skills_ai`,
+    `fact_offer_languages`, `fact_offer_certifications`, `fact_offer_benefits`;
+    vista `v_fact_offer_skills_all`; regla de elección de la última extracción y
+    `ai_confidence` mínimo.
+  - **Tests:** oferta sin IA conserva `NULL` y sigue en `fact_offers`; oferta con
+    dos extracciones elige la última `ok`; skills regex + IA se unen con
+    `source`; no se duplican ofertas; `ai_confidence` es el mínimo; cada campo
+    del esquema tiene columna o excepción documentada.
+  - **Comando:** `python -m pytest databricks_notebooks/tests/test_ai_gold.py -q`
+    y `python -m pytest databricks_notebooks/tests -q`.
+  - **Hecho cuando:** la suite completa pasa y una consulta de conteos demuestra
+    que `fact_offers` conserva su granularidad y que las ofertas sin IA no
+    desaparecen.
+  - **Evidencia:** `evidence/t06-gold.md`. **Coste: 0 €.**
+  - **Estimación:** 5–7 h; diff ~300–400 líneas.
+
+- [ ] **T-07 — Export de Power BI aditivo (31→50)**
+  - **Objetivo:** incluir las 19 columnas escalares en `gold/pbi_export` sin
+    tocar las 31 actuales, sin tablas puente y sin visuales.
+  - **Entregable:** `PBI_FACT_OFFERS_COLUMNS` y tests actualizados a 50 columnas;
+    `description_clean` se conserva; las 6 tablas y `meta.json` intactos; no se
+    añaden Parquet de puentes.
+  - **Tests:** las 31 columnas actuales siguen; las 19 nuevas aparecen; el
+    export no elimina `description_clean` (el export web sí lo excluye); el
+    tamaño no se dispara.
+  - **Comando:** `python -m pytest databricks_notebooks/tests/test_pbi_export.py -q`
+  - **Hecho cuando:** el test pasa, el export local se genera y la persona puede
+    hacer un **refresh completo** con el warehouse `STOPPED`; si no se puede
+    ejecutar sin ella, queda `[NO VERIFICADO]` y no se afirma que el informe
+    funciona.
+  - **Evidencia:** `evidence/t07-export.md`. **Coste: 0 € + refresh ordinario.**
+  - **Estimación:** 3–5 h; diff ~200–300 líneas.
+
+- [ ] **T-08 — Tarea en el job y run de dev**
+  - **Objetivo:** integrar la extracción en el bundle con el grafo y el timeout
+    correctos, y medir el run real.
+  - **Entregable:** `resources/elt.job.yml` con `AI_Description_Extraction`,
+    dependencias, `run_if`, timeout y parámetros; `bundle validate` en dev; run
+    de dev con lote pequeño; medición de duración y coste.
+  - **Tests/métricas:** `bundle validate` 0; run ≤ 25 min; gold y exports siguen
+    si la IA falla (simulación); la tarea no duplica filas; coste del run.
+  - **Restricción:** si no cabe, **no se crea un job aparte sin aprobación**; se
+    registra la desviación y se pide decisión.
+  - **Comando:** `databricks bundle validate -t dev --profile <perfil>` y
+    `databricks jobs run-now ...` (run autorizado).
+  - **Hecho cuando:** el run de dev cierra con las tareas de negocio en verde, la
+    IA dentro del presupuesto y el grafo tolera su fallo; se registra el coste.
+  - **Evidencia:** `evidence/t08-dev-run.txt`. **Coste: ~0,30 €.**
+  - **Estimación:** 4–6 h; diff ~150–250 líneas. **Punto de parada y revisión
+    del grupo.**
+
+## 4. Endurecimiento y observabilidad
+
+- [ ] **T-09 — Auditoría, métricas y revisión humana**
+  - **Objetivo:** hacer visible lo que hizo la IA y permitir una revisión humana
+    pequeña por run.
+  - **Entregable:** escritura de `ops.ai_extraction_runs` con ofertas,
+    descripciones, cola, tokens, coste y latencia; check en
+    `Publish_Run_Summary`; vista `gold.v_ai_review_sample` (muestra determinista
+    por hash) y tabla `ops.ai_review`; documentación de la revisión.
+  - **Tests:** una fila por run; tokens/coste/latencia; `degraded` visible; la
+    muestra es determinista y no expone PII.
+  - **Comando:** `python -m pytest databricks_notebooks/tests/test_ai_metrics.py -q`
+    y `python databricks_notebooks/ai_extraction/cli.py metrics --last`
+  - **Hecho cuando:** la métrica se escribe, el check se ve en el resumen y la
+    persona puede revisar 10–20 ofertas con evidencia.
+  - **Evidencia:** `evidence/t09-metrics.txt`, `t09-review-sample.md`.
+    **Coste: 0 €.**
+  - **Estimación:** 3–5 h; diff ~200–300 líneas.
+
+- [ ] **T-10 — Seguridad, adversarios y hard stop de coste**
+  - **Objetivo:** demostrar que la descripción no puede cambiar el contrato y que
+    el coste no se desborda.
+  - **Entregable:** tests adversarios de inyección, delimitadores, JSON malicioso,
+    PII email/teléfono y salida con campos extra; prueba del hard stop por run y
+    por mes con `month_to_date`; documentación de límites y fallback. La
+    detección de nombres propios queda `[NO VERIFICADO]`.
+  - **Tests:** inyección no altera esquema; PII se rechaza; coste > techo de run
+    o de mes detiene y deja `queued`; un `degraded` no rompe gold; la
+    reconciliación con cola cuadra.
+  - **Comando:** `python -m pytest databricks_notebooks/tests/test_ai_security.py databricks_notebooks/tests/test_ai_cost.py -q`
+  - **Hecho cuando:** los tests pasan y el informe de seguridad no tiene
+    `BLOQUEANTE`.
+  - **Evidencia:** `evidence/t03-security.md`, `t10-cost.md`. **Coste: 0 €.**
+  - **Estimación:** 4–6 h; diff ~200–300 líneas.
+
+- [ ] **T-11 — Protocolo de agentes, convergencia y `AGENTS.md`**
+  - **Objetivo:** dejar el método reproducible para las specs siguientes.
+  - **Entregable:** `convergence.md` con la matriz RF → comando → evidencia →
+    estado; `cli.py convergence --check`; checklist de verificación; diff
+    propuesto de `AGENTS.md` con el protocolo de 7 pasos y la política de
+    push/merge/tag solo con petición; plantilla de informe `verifier-T-XX.md`.
+  - **Comprobación:** `python databricks_notebooks/ai_extraction/cli.py
+    convergence --check specs/013-Governed-AI-Extraction/convergence.md` sale 0;
+    todas las RF tienen comando y evidencia; el diff de `AGENTS.md` se presenta
+    antes de aplicarlo.
+  - **Hecho cuando:** el protocolo está escrito, aprobado y aplicado en
+    `AGENTS.md`; la matriz de convergencia está al día.
+  - **Evidencia:** `convergence.md`, `verifier-T-XX.md`, commit de `AGENTS.md`.
+    **Coste: 0 €.**
+  - **Estimación:** 3–4 h; diff documental ~200–300 líneas.
+
+## 5. Cierre
+
+- [ ] **T-12 — Comprobación real y cierre**
+  - **Objetivo:** demostrar que la extracción funciona en el run programado y no
+    rompe nada.
+  - **Comprobaciones:** run programado con la tarea; tareas de negocio en verde;
+    `ops.ai_extraction_runs` con `status=ok` o `degraded` justificado;
+    reconciliación con cola; **refresh completo de Power BI** con 50 columnas y
+    warehouse `STOPPED` antes y después; dashboard web publicado con `data_date`
+    esperada; coste registrado; sin regresión de conteos.
+  - **Comando:** `databricks jobs get-run <id>` + refresh de Power BI + workflow
+    del dashboard + `docs/costs.md`.
+  - **Hecho cuando:** la comprobación real está en verde y la persona aprueba el
+    merge; si falla, se corrige en esta spec y se repite.
+  - **Evidencia:** `evidence/t12-prod-run.txt`. **Coste: run ordinario de
+    producción + tokens ≤ 1 €/mes + refresh ordinario.**
+  - **Estimación:** 2–3 h; diff ~100–200 líneas.
+
+- [ ] **T-13 — Documentación, aprendizaje y roadmap**
+  - **Objetivo:** que otra persona pueda mantener y repetir el proceso.
+  - **Entregable:** `docs/ai/governance.md` con contrato, coste, evaluación,
+    errores reales y protocolo; actualización de `docs/databricks-de/roadmap.md`
+    y `docs/es/ROADMAP.md`; `docs/costs.md`, `RUNBOOK.md` y `AGENTS.md` con
+    **50 columnas, 6 Parquet** y la política de push/merge/tag; enlaces a
+    evidencias.
+  - **Comprobación:** `python -m pytest databricks_notebooks/tests/test_ai_docs.py -q`
+    y revisión del diff; la nota explica por qué se eligió el modelo, cuánto
+    cuesta, cómo se mide y qué se haría si falla; no hay secretos ni PII.
+  - **Hecho cuando:** la documentación está publicada y enlazada desde la spec.
+  - **Evidencia:** `evidence/t13-docs.md`. **Coste: 0 €.**
+  - **Estimación:** 3–4 h; diff documental ~250–350 líneas. **Punto de parada y
+    revisión final del grupo.**
+
+## 6. Dependencias y orden
+
+```
+T-01 ─> T-02 ─> T-03 ─> T-04 ─> T-05 ─> T-06 ─> T-07 ─> T-08 ─> T-09 ─> T-10 ─> T-11 ─> T-12 ─> T-13
+```
+
+- T-02 depende de T-01 (modelo/precio/volumen/corpus).
+- T-03 depende de T-02 (prompt, esquema y umbrales congelados).
+- T-04/T-05 pueden ir en paralelo si el contrato está estable, pero se commitean
+  por separado.
+- T-06/T-07 dependen de T-05; T-08 de T-06/T-07.
+- T-12 no se ejecuta hasta que T-11 esté cerrada y la persona lo autorice.
+
+## 7. Presupuesto acumulado
+
+| Fase | Coste esperado | Techo |
+|---|---:|---:|
+| T-01 | ~0,01 € | 0,05 € |
+| T-02 | 1–2 € | 2,00 € |
+| T-03–T-05 | ≤ 0,05 € | 0,10 € |
+| T-06–T-08 | ~0,30 € | 1,00 € |
+| T-09–T-11 | 0 € | 0 € |
+| T-12 | run ordinario + tokens + refresh | 1 €/mes |
+| **Desarrollo** | **≤ 3 €** | **5 €** |
+
+Si el bake-off o el run de dev superan el techo, se para y se aprueba antes de
+seguir. Todo gasto se anota en `docs/costs.md` con motivo, identificador y coste.

@@ -1,0 +1,93 @@
+# Evidencia — extracción gobernada con IA sobre `description_clean`
+
+> Registro único de comprobaciones de la spec 013. Una fila por comprobación:
+> fecha, tarea, comando o prueba, resultado, identificador y coste. Sin tokens,
+> SAS, API keys, secretos ni datos personales. Los ficheros grandes o capturas
+> viven en `evidence/` y se enlazan desde aquí.
+
+## Registro
+
+| Fecha | Tarea | Comprobación | Resultado | ID | Coste |
+|---|---|---|---|---|---|
+| 2026-12-13 | — | Spec, plan y tareas creados en la rama `spec/013-governed-ai-extraction` | Abierta | — | 0 € |
+| 2026-12-13 | — | Verificación independiente de la spec (ronda 1) | NO APTA: 6 bloqueantes | `verifier-spec-01.md` | 0 € |
+| 2026-12-13 | — | Corrección de bloqueantes: export, caché, escalares, cola, refresh, comandos | Corregida | spec/plan/tasks v2 | 0 € |
+| 2026-12-13 | T-01 | Endpoints, modelos, tokens y coste medidos con el perfil `vs_code` | OK | smoke GPT-OSS-20B/120B, Llama 8B/70B | ~0,01 € |
+| 2026-12-13 | T-02 | Muestra de 150 ofertas (120 LinkedIn + 30 Multi-site), 90/60 | OK | manifiesto `t02-goldset.jsonl` | 0 € |
+
+## T-01 — Factibilidad, corpus y línea base
+
+- Endpoints `databricks-gpt-oss-20b`, `gpt-oss-120b`, `llama-3.1-8b`,
+  `llama-3.3-70b` en `READY`; no hay DeepSeek V4.1 Flash.
+- GPT-OSS-20B con JSON Schema estricto y `reasoning_effort=low`: 1.707 tokens
+  de entrada + 688 de salida; sin schema inventa claves. Llama 3.3 70B es la
+  referencia de calidad (~4,17 €/mes a 1.000/sem); Llama 3.1 8B no es fiable.
+- Con el contrato completo, 1 €/mes cubre ~700–850 nuevas/semana; el resto
+  queda en cola. Detalle en `evidence/t01-feasibility.md` y
+  `evidence/t01-corpus.md`.
+
+## T-02 — Gold set y bake-off
+
+- Muestra: 150 ofertas (120 LinkedIn + 30 Multi-site), 90 `dev` / 60 `test`,
+  107 EN / 43 ES; manifiesto en `evidence/t02-goldset.md` y
+  `evidence/t02-goldset.jsonl` (sin textos ni PII).
+- Etiquetado, `thresholds_v1.json` y bake-off pendientes.
+
+## T-03 — Contrato y validación
+
+- Pendiente. Ver `evidence/t03-contract.md` y `evidence/t03-security.md`.
+
+## T-04 — Runner fail-soft
+
+- Pendiente. Ver `evidence/t04-runner.md`.
+
+## T-05 — Caché de contenido y mapa de ofertas
+
+- Pendiente. Ver `evidence/t05-idempotency.txt`.
+
+## T-06 — Gold
+
+- Pendiente. Ver `evidence/t06-gold.md`.
+
+## T-07 — Export
+
+- Pendiente. Ver `evidence/t07-export.md`. Incluye refresh real de Power BI o
+  `[NO VERIFICADO]` si no se puede ejecutar sin la persona.
+
+## T-08 — Job y run de dev
+
+- Pendiente. Ver `evidence/t08-dev-run.txt`.
+
+## T-09 — Observabilidad y revisión
+
+- Pendiente. Ver `evidence/t09-metrics.txt` y `t09-review-sample.md`.
+
+## T-10 — Seguridad y coste
+
+- Pendiente. Ver `evidence/t03-security.md` y `t10-cost.md`.
+
+## T-11 — Protocolo y convergencia
+
+- Pendiente. Ver `convergence.md`, `verifier-T-XX.md` y
+  `verifier-spec-01.md` (ronda 1 de la spec).
+
+## T-12 — Comprobación real
+
+- Pendiente. Ver `evidence/t12-prod-run.txt`; incluye refresh de Power BI y
+  warehouse `STOPPED`.
+
+## T-13 — Documentación
+
+- Pendiente. Ver `evidence/t13-docs.md`.
+
+## Coste acumulado
+
+| Fase | Esperado | Consumido |
+|---|---:|---:|
+| T-01 | ≤ 0,05 € | ~0,01 € |
+| T-02 | 1–2 € | 0 € |
+| T-03–T-05 | ≤ 0,05 € | 0 € |
+| T-06–T-08 | ~0,30 € | 0 € |
+| T-09–T-11 | 0 € | 0 € |
+| T-12 | run ordinario + tokens + refresh | 0 € |
+| **Total desarrollo** | **≤ 3 €** | **~0,01 €** |
