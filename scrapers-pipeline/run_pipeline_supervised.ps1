@@ -21,6 +21,15 @@
 #    powershell.exe -NoProfile -ExecutionPolicy Bypass -File run_pipeline_supervised.ps1
 #    ... -RunDate 2026-10-01 -PipelineScript <path> -LogDir <dir> -StateDir <dir>
 #    ... -ProjectsRoot <dir> -RecoveryScript <path> -WaitHours 6 -PollSeconds 60
+#    ... -SuspendWhenDone   (only the scheduled night task passes it; spec 014)
+#
+#  Night suspend (spec 014; RF-2/RF-3/RF-6): with -SuspendWhenDone the
+#  supervisor records whether the scheduled task woke the suspended laptop
+#  (Kernel-Power sleep/resume events), waits a bounded time for the network
+#  after a wake, and — when the user never came back — sends the machine back
+#  to sleep at exit. A manual run (no flag) never suspends anything. The
+#  decision and its result are written to logs/suspend-<date>.json; a suspend
+#  failure never changes the exit code.
 #
 #  Exit codes:
 #    0   normal closure with exit 0, or anomalous closure recovered by the
@@ -43,7 +52,8 @@ param(
     [string]$ProjectsRoot = "",
     [string]$RecoveryScript = (Join-Path $PSScriptRoot "recover_and_upload.ps1"),
     [double]$WaitHours = 6,
-    [int]$PollSeconds = 60
+    [int]$PollSeconds = 60,
+    [switch]$SuspendWhenDone
 )
 
 $ErrorActionPreference = "Continue"
@@ -57,6 +67,7 @@ if ([string]::IsNullOrWhiteSpace($ProjectsRoot)) { $ProjectsRoot = Split-Path -P
 . (Join-Path $PSScriptRoot "run_state.ps1")
 . (Join-Path $PSScriptRoot "wrapper_locks.ps1")
 . (Join-Path $PSScriptRoot "recovery_support.ps1")
+. (Join-Path $PSScriptRoot "night_sleep.ps1")
 
 $transcript    = Join-Path $LogDir "transcript-$RunDate.log"
 $transcriptErr = Join-Path $LogDir "transcript-$RunDate.err.log"
@@ -69,6 +80,78 @@ function Write-SupervisorLog {
     if ($Level -eq "ERROR") { Write-Host $line -ForegroundColor Red }
     elseif ($Level -eq "WARN") { Write-Host $line -ForegroundColor Yellow }
     else { Write-Host $line }
+}
+
+# --- Night wake/suspend support (spec 014) ------------------------------------
+#  The scheduled task passes -SuspendWhenDone. The wake context is captured
+#  once at startup: only a machine the task just woke (a resume event newer
+#  than the last sleep event) is a candidate for the end-of-run suspend; one
+#  that was already awake is left to the normal power plan. Manual runs pass
+#  no flag, so none of this code has any effect on them.
+$script:NightWake = $null
+
+function Write-SuspendEvidence {
+    param([hashtable]$Payload)
+    try {
+        $evidencePath = Join-Path $LogDir "suspend-$RunDate.json"
+        Write-JsonAtomic -Path $evidencePath -InputObject $Payload | Out-Null
+    } catch {
+        Write-SupervisorLog "No se pudo escribir la evidencia de suspension: $($_.Exception.Message)" -Level WARN
+    }
+}
+
+#  Every terminal exit goes through here (spec 014; RF-2/RF-6): the night
+#  decision is evaluated exactly once per run and on every outcome (normal
+#  closure, pending run, failed recovery, pre-flight failure), a suspend
+#  failure is only logged, and the propagated code is always the pipeline's.
+function Invoke-NightExit {
+    param([int]$Code)
+    if ($SuspendWhenDone) {
+        try {
+            $idleSeconds = Get-UserIdleSeconds
+            $woken = ($null -ne $script:NightWake -and $script:NightWake.woken_by_task)
+            $decision = Test-NightSuspendDecision -SuspendRequested $true -WokenByTask $woken -IdleSeconds $idleSeconds
+            Write-SupervisorLog ("Decision de suspension: {0} ({1})" -f `
+                $(if ($decision.should_suspend) { "suspender" } else { "no suspender" }), $decision.reason)
+            $result = @{ suspended = $false; simulated = $false; error = $null }
+            if ($decision.should_suspend) {
+                $result = Invoke-NightSuspend -Logger { param($m) Write-SupervisorLog $m }
+            }
+            Write-SuspendEvidence -Payload @{
+                schema_version    = 1
+                run_date          = $RunDate
+                detected_at       = (Get-Date).ToString("o")
+                suspend_requested = $true
+                woken_by_task     = $woken
+                wake_note         = $(if ($null -ne $script:NightWake) { [string]$script:NightWake.note } else { "" })
+                idle_seconds      = $idleSeconds
+                should_suspend    = [bool]$decision.should_suspend
+                reason            = [string]$decision.reason
+                suspended         = [bool]$result.suspended
+                simulated         = [bool]$result.simulated
+                error             = $result.error
+                exit_code         = $Code
+            }
+        } catch {
+            Write-SupervisorLog "No se pudo evaluar la suspension nocturna: $($_.Exception.Message)" -Level WARN
+        }
+    }
+    exit $Code
+}
+
+if ($SuspendWhenDone) {
+    # The evidence must survive even a pre-flight failure, so the log dir is
+    # ensured here, before any validation can exit.
+    if (-not (Test-Path -LiteralPath $LogDir)) {
+        New-Item -ItemType Directory -Path $LogDir -Force | Out-Null
+    }
+    $script:NightWake = Get-NightWakeContext -Now (Get-Date)
+    Write-SupervisorLog "Run nocturno: $($script:NightWake.note)"
+    if ($script:NightWake.woken_by_task) {
+        # An S3 wake may need a few seconds before the Wi-Fi is usable; the
+        # wait is bounded and never aborts the run (RF-3).
+        [void](Wait-NightNetwork -TimeoutSeconds 90 -Logger { param($m) Write-SupervisorLog $m })
+    }
 }
 
 # Returns $true when the LAST "Inicio pipeline scrapers" block of the general
@@ -238,11 +321,11 @@ function Get-SystemEvents {
 # --- Launch the child pipeline ------------------------------------------------
 if (-not (Test-Path -LiteralPath $PipelineScript)) {
     Write-SupervisorLog "El script del pipeline no existe: $PipelineScript" -Level ERROR
-    exit 2
+    Invoke-NightExit -Code 2
 }
 if ($PollSeconds -le 0) {
     Write-SupervisorLog "El intervalo de sondeo (-PollSeconds) debe ser mayor que 0 segundos (recibido $PollSeconds)." -Level ERROR
-    exit 2
+    Invoke-NightExit -Code 2
 }
 if (-not (Test-Path -LiteralPath $LogDir)) {
     New-Item -ItemType Directory -Path $LogDir -Force | Out-Null
@@ -267,7 +350,7 @@ try {
     try { $proc.EnableRaisingEvents = $true } catch {}
 } catch {
     Write-SupervisorLog "No se pudo lanzar el pipeline: $($_.Exception.Message)" -Level ERROR
-    exit 2
+    Invoke-NightExit -Code 2
 }
 
 $pipelinePid = $proc.Id
@@ -282,7 +365,7 @@ $closed = Test-PipelineClosed -LogPath $generalLog
 # --- Normal closure: propagate the child's exit code -------------------------
 if ($closed) {
     Write-SupervisorLog "El pipeline cerro con 'Fin pipeline' (exit $exitCode)."
-    exit $exitCode
+    Invoke-NightExit -Code $exitCode
 }
 
 # --- Anomalous closure: write the abort evidence -----------------------------
@@ -349,7 +432,7 @@ try {
     Write-JsonAtomic -Path $abortPath -InputObject $payload | Out-Null
 } catch {
     Write-SupervisorLog "No se pudo escribir la evidencia $abortPath : $($_.Exception.Message)" -Level ERROR
-    exit 2
+    Invoke-NightExit -Code 2
 }
 Write-SupervisorLog "Evidencia escrita en $abortPath" -Level WARN
 
@@ -397,9 +480,9 @@ if ($waitResult.timed_out) {
         Write-JsonAtomic -Path $abortPath -InputObject $payload | Out-Null
     } catch {
         Write-SupervisorLog "No se pudo actualizar $abortPath : $($_.Exception.Message)" -Level ERROR
-        exit 2
+        Invoke-NightExit -Code 2
     }
-    exit 1
+    Invoke-NightExit -Code 1
 }
 
 # --- Recovery executor (T-11 completes -Date/-PlanJson and the closure) ------
@@ -435,12 +518,12 @@ try {
     Write-JsonAtomic -Path $abortPath -InputObject $payload | Out-Null
 } catch {
     Write-SupervisorLog "No se pudo actualizar $abortPath : $($_.Exception.Message)" -Level ERROR
-    exit 2
+    Invoke-NightExit -Code 2
 }
 
 if ($recovery.invoked -and $recovery.exit_code -eq 0) {
     Write-SupervisorLog "Recuperacion completada (exit 0)."
-    exit 0
+    Invoke-NightExit -Code 0
 }
 Write-SupervisorLog "La recuperacion no termino correctamente; el run sigue pendiente." -Level ERROR
-exit 3
+Invoke-NightExit -Code 3
