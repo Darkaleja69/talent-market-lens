@@ -1,0 +1,444 @@
+"""Validation and normalization tests for extraction contract v1.
+
+Covers schema errors, evidence (valid, missing, ambiguous, too long), Spanish
+and English aliases, years and salary normalization, abstention reasons and the
+``ai_confidence`` minimum. No network and no Spark.
+"""
+import json
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+from _ai_fixtures import DESCRIPTION, abstained_extraction, valid_extraction  # noqa: E402
+from ai_extraction import cli, normalize as n, validate as v  # noqa: E402
+
+
+def test_valid_extraction_is_ok():
+    result = v.validate_extraction(valid_extraction(), DESCRIPTION)
+    assert result["status"] == "ok"
+    assert result["errors"] == []
+    assert result["value_count"] == 13
+    assert result["invalid_value_count"] == 0
+    assert result["evidence_check"] == "substring"
+
+
+def test_years_and_salary_normalization():
+    years = n.normalize_extraction(
+        {"years": {"min": "3", "max": 5, "c": "high", "e": "3-5 years", "r": None}}
+    )["years"]
+    assert years["min"] == 3
+    assert years["max"] == 5
+
+    salary = n.normalize_salary(
+        {"mentioned": True, "raw": "40k-55k", "currency": "€", "period": "año"}
+    )
+    assert salary["min"] == 40000
+    assert salary["max"] == 55000
+    assert salary["currency"] == "EUR"
+    assert salary["period"] == "YEAR"
+
+    monthly = n.normalize_salary({"mentioned": True, "raw": "3.000 €/mes"})
+    assert monthly["min"] == monthly["max"] == 3000
+    assert monthly["currency"] == "EUR"
+    assert monthly["period"] == "MONTH"
+
+    inverted = n.normalize_salary({"mentioned": True, "raw": None, "min": 50000, "max": 40000})
+    assert inverted["min"] == 40000
+    assert inverted["max"] == 50000
+
+
+def test_skill_catalogue_known_and_unknown():
+    assert n.normalize_skill("python") == {"name": "Python", "canonical": True}
+    assert n.normalize_skill("PowerBI")["name"] == "Power BI"
+    assert n.normalize_skill("Power BI")["canonical"] is True
+    assert n.normalize_skill("Kubernetes")["name"] == "Kubernetes"
+    assert n.is_known_skill("SQL")
+    unknown = n.normalize_skill("Quantum Basket Weaving")
+    assert unknown == {"name": "Quantum Basket Weaving", "canonical": False}
+    assert not n.is_known_skill("Quantum Basket Weaving")
+
+
+def test_unknown_skill_is_kept_without_canonical_flag():
+    data = n.normalize_extraction(
+        {"skills": [{"name": "Quantum Basket Weaving", "must": None, "c": "low", "e": "x"}]}
+    )
+    assert data["skills"] == [
+        {
+            "name": "Quantum Basket Weaving",
+            "canonical": False,
+            "must": None,
+            "c": "low",
+            "e": "x",
+        }
+    ]
+
+
+def test_evidence_matches_case_accents_and_spaces():
+    extraction = valid_extraction()
+    extraction["education"]["e"] = "grado  en   informatica"
+    description = DESCRIPTION + " Grado en Informática."
+    result = v.validate_extraction(extraction, description)
+    # The canonical English value is not required to appear in the evidence.
+    assert result["status"] == "ok"
+    assert result["errors"] == []
+
+
+def test_evidence_not_in_description_is_rejected():
+    extraction = valid_extraction()
+    extraction["years"]["e"] = "7-9 years of experience"
+    result = v.validate_extraction(extraction, DESCRIPTION)
+    assert result["status"] == "invalid"
+    assert result["invalid_value_count"] == 1
+    assert any(
+        error["path"] == "years" and "evidence_not_in_description" in error["error"]
+        for error in result["errors"]
+    )
+
+
+def test_ambiguous_evidence_passes_the_structural_check():
+    extraction = valid_extraction()
+    extraction["years"]["e"] = "experience"
+    result = v.validate_extraction(extraction, DESCRIPTION)
+    # Ambiguity is resolved in the gold set, not by the substring validator.
+    assert result["status"] == "ok"
+    assert result["errors"] == []
+
+
+def test_evidence_too_long_is_rejected():
+    extraction = valid_extraction()
+    extraction["skills"][0]["e"] = "a" * (v.EVIDENCE_MAX_CHARS + 1)
+    result = v.validate_extraction(extraction, DESCRIPTION)
+    assert result["status"] == "invalid"
+    assert any(
+        "evidence_too_long" in error["error"] or "longer than" in error["error"]
+        for error in result["errors"]
+    )
+
+
+def test_abstained_extraction_is_abstained():
+    result = v.validate_extraction(abstained_extraction(), DESCRIPTION)
+    assert result["status"] == "abstained"
+    assert result["value_count"] == 0
+    assert result["errors"] == []
+    assert len(result["abstained_fields"]) == 10
+
+
+def test_abstention_requires_a_reason():
+    for field in (
+        "seniority",
+        "years",
+        "education",
+        "contract",
+        "ai_usage",
+        "salary_mentioned",
+    ):
+        extraction = abstained_extraction()
+        extraction[field]["r"] = None
+        result = v.validate_extraction(extraction, DESCRIPTION)
+        assert result["status"] == "invalid", field
+        assert any(
+            error["path"] == field and error["error"] == "missing_reason"
+            for error in result["errors"]
+        ), field
+
+
+def test_partial_abstention_requires_a_reason():
+    cases = (
+        ("contract", {"schedule": "unknown"}),
+        ("ai_usage", {"uses": None}),
+        ("salary_mentioned", {"period": "unknown"}),
+    )
+    for field, changes in cases:
+        extraction = valid_extraction()
+        extraction[field].update(changes)
+        extraction[field]["r"] = None
+        result = v.validate_extraction(extraction, DESCRIPTION)
+        assert result["status"] == "invalid", field
+        assert any(
+            error["path"] == field and error["error"] == "missing_reason"
+            for error in result["errors"]
+        ), field
+
+        extraction[field]["r"] = "unknown subfield"
+        result = v.validate_extraction(extraction, DESCRIPTION)
+        assert result["status"] == "ok", (field, result["errors"])
+
+    # A partial unknown type also needs its reason even when the other field is known.
+    extraction = valid_extraction()
+    extraction["contract"]["type"] = "unknown"
+    extraction["contract"]["r"] = None
+    result = v.validate_extraction(extraction, DESCRIPTION)
+    assert result["status"] == "invalid"
+    assert any(
+        error["path"] == "contract" and error["error"] == "missing_reason"
+        for error in result["errors"]
+    )
+
+
+def test_invalid_json_is_rejected():
+    result = v.validate_extraction("{not valid json", DESCRIPTION)
+    assert result["status"] == "invalid"
+    assert result["errors"][0]["error"].startswith("invalid_json")
+
+
+def test_extra_fields_are_rejected():
+    extraction = valid_extraction()
+    extraction["contact"] = "recruiter"
+    result = v.validate_extraction(extraction, DESCRIPTION)
+    assert result["status"] == "invalid"
+    assert any("field not allowed" in error["error"] for error in result["errors"])
+
+    nested = valid_extraction()
+    nested["skills"][0]["source"] = "regex"
+    result = v.validate_extraction(nested, DESCRIPTION)
+    assert result["status"] == "invalid"
+    assert any("field not allowed" in error["error"] for error in result["errors"])
+
+
+def test_years_out_of_range_and_inverted():
+    out_of_range = valid_extraction()
+    out_of_range["years"]["min"] = 41
+    result = v.validate_extraction(out_of_range, DESCRIPTION)
+    assert result["status"] == "invalid"
+    assert any("above maximum" in error["error"] for error in result["errors"])
+
+    inverted = valid_extraction()
+    inverted["years"]["min"] = 6
+    inverted["years"]["max"] = 5
+    result = v.validate_extraction(inverted, DESCRIPTION)
+    assert result["status"] == "invalid"
+    assert any(error["error"] == "years_range_inverted" for error in result["errors"])
+
+
+def test_must_accepts_boolean_or_null():
+    nullable = valid_extraction()
+    nullable["skills"][0]["must"] = None
+    assert v.validate_extraction(nullable, DESCRIPTION)["status"] == "ok"
+
+    invalid = valid_extraction()
+    invalid["skills"][0]["must"] = "yes"
+    result = v.validate_extraction(invalid, DESCRIPTION)
+    assert result["status"] == "invalid"
+    assert any("expected" in error["error"] and "boolean" in error["error"] for error in result["errors"])
+
+
+def test_spanish_and_english_aliases():
+    assert n.normalize_education_level("Grado") == "bachelor"
+    assert n.normalize_education_level("Licenciatura") == "bachelor"
+    assert n.normalize_education_level("Máster") == "master"
+    assert n.normalize_education_level("Doctorado") == "phd"
+    assert n.normalize_education_level("Grado superior") == "vocational"
+    assert n.normalize_contract_type("Indefinido") == "permanent"
+    assert n.normalize_contract_type("contrato fijo") == "permanent"
+    assert n.normalize_contract_type("temporal") == "temporary"
+    assert n.normalize_contract_type("contrato de duración determinada") == "temporary"
+    assert n.normalize_contract_type("autónomo") == "freelance"
+    assert n.normalize_contract_schedule("Jornada completa") == "full_time"
+    assert n.normalize_contract_schedule("40 hours") == "full_time"
+    assert n.normalize_contract_schedule("media jornada") == "part_time"
+    assert n.normalize_contract_schedule("20 hours") == "part_time"
+    assert n.normalize_ai_usage_type("construir") == "build"
+    assert n.normalize_ai_usage_type("utilizar") == "use"
+    assert n.normalize_ai_usage_type("gobernar") == "govern"
+    assert n.normalize_seniority("becario") == "Intern"
+    assert n.normalize_seniority("C-level") == "Executive"
+    assert n.normalize_language_name("inglés") == "English"
+    assert n.normalize_language_name("español") == "Spanish"
+    assert n.normalize_benefit("Seguro médico") == "health_insurance"
+    assert n.normalize_benefit("sanitas") == "health_insurance"
+    assert n.normalize_benefit("adelanto") == "health_insurance"
+    assert n.normalize_benefit("Plan de pensiones") == "pension"
+    assert n.normalize_benefit("certificaciones pagadas") == "training_budget"
+    assert n.normalize_benefit("Ticket restaurante") == "meal_vouchers"
+    assert n.normalize_benefit("ayuda de teletrabajo") == "remote_allowance"
+    assert n.normalize_benefit("compensación remota") == "remote_allowance"
+    assert n.normalize_benefit("ayuda de mudanza") == "relocation"
+    assert n.normalize_benefit("días libres") == "paid_leave"
+    assert n.normalize_benefit("gympass") == "gym"
+    assert n.normalize_benefit("wellhub") == "gym"
+
+
+def test_language_and_benefit_normalization_dedupes():
+    data = n.normalize_extraction(
+        {
+            "languages": [
+                {"name": "inglés", "level": "c1"},
+                {"name": "English", "level": "C1"},
+            ],
+            "benefits": [{"name": "Seguro médico"}, {"name": "health_insurance"}],
+            "skills": [{"name": "python", "must": False}, {"name": "Python", "must": True}],
+        }
+    )
+    assert data["languages"] == [{"name": "English", "level": "C1", "c": None, "e": None}]
+    assert [item["name"] for item in data["benefits"]] == ["health_insurance"]
+    assert data["skills"] == [
+        {"name": "Python", "canonical": True, "must": True, "c": None, "e": None}
+    ]
+
+
+def test_ai_confidence_is_the_minimum():
+    extraction = valid_extraction()
+    extraction["seniority"]["c"] = "high"
+    extraction["years"]["c"] = "low"
+    extraction["skills"][0]["c"] = "medium"
+    assert n.extraction_confidence(extraction) == "low"
+    assert n.extraction_confidence(valid_extraction()) == "medium"
+    assert n.extraction_confidence(abstained_extraction()) is None
+    assert n.aggregate_confidence([]) is None
+    assert n.aggregate_confidence(["high", None, "medium"]) == "medium"
+
+
+def test_validate_cli_writes_a_report(tmp_path, capsys):
+    input_path = tmp_path / "input.jsonl"
+    report_path = tmp_path / "report.json"
+    records = [
+        {"sample_id": "good", "description": DESCRIPTION, "extraction": valid_extraction()},
+        {"sample_id": "no-description", "extraction": valid_extraction()},
+        {"sample_id": "bad-json", "description": DESCRIPTION, "extraction": "{broken"},
+    ]
+    input_path.write_text(
+        "\n".join(json.dumps(record, ensure_ascii=False) for record in records) + "\n",
+        encoding="utf-8",
+    )
+    code = cli.main(["validate", "--input", str(input_path), "--report", str(report_path)])
+    capsys.readouterr()
+    assert code == 1
+    payload = json.loads(report_path.read_text(encoding="utf-8"))
+    assert payload["total"] == 3
+    assert payload["counts"] == {"ok": 1, "abstained": 0, "invalid": 2}
+    errors = {sample["sample_id"]: sample["errors"] for sample in payload["samples"]}
+    assert errors["no-description"][0]["error"] == "missing_description"
+    assert errors["bad-json"][0]["error"].startswith("invalid_json")
+
+
+def test_validate_cli_exits_zero_without_invalid_rows(tmp_path, capsys):
+    input_path = tmp_path / "input.jsonl"
+    report_path = tmp_path / "report.json"
+    input_path.write_text(
+        json.dumps(
+            {"sample_id": "good", "description": DESCRIPTION, "extraction": valid_extraction()}
+        )
+        + "\n",
+        encoding="utf-8",
+    )
+    code = cli.main(["validate", "--input", str(input_path), "--report", str(report_path)])
+    capsys.readouterr()
+    assert code == 0
+    payload = json.loads(report_path.read_text(encoding="utf-8"))
+    assert payload["counts"]["ok"] == 1
+
+
+def test_validate_cli_reads_description_clean(tmp_path, capsys):
+    input_path = tmp_path / "input.jsonl"
+    report_path = tmp_path / "report.json"
+    input_path.write_text(
+        json.dumps(
+            {
+                "sample_id": "good",
+                "description_clean": DESCRIPTION,
+                "extraction": valid_extraction(),
+            }
+        )
+        + "\n",
+        encoding="utf-8",
+    )
+    code = cli.main(["validate", "--input", str(input_path), "--report", str(report_path)])
+    capsys.readouterr()
+    assert code == 0
+    payload = json.loads(report_path.read_text(encoding="utf-8"))
+    assert payload["counts"] == {"ok": 1, "abstained": 0, "invalid": 0}
+
+
+def test_duplicate_json_keys_are_rejected():
+    duplicated = (
+        '{"seniority": {"v": "Senior", "c": "high", "e": "x", "r": null}, '
+        '"seniority": {"v": "Junior", "c": "high", "e": "x", "r": null}}'
+    )
+    result = v.validate_extraction(duplicated, DESCRIPTION)
+    assert result["status"] == "invalid"
+    assert result["errors"][0]["error"].startswith("invalid_json")
+    assert "duplicate" in result["errors"][0]["error"]
+
+
+def test_non_finite_numbers_are_rejected():
+    literal = v.validate_extraction('{"seniority": NaN}', DESCRIPTION)
+    assert literal["status"] == "invalid"
+    assert literal["errors"][0]["error"].startswith("invalid_json")
+
+    extraction = valid_extraction()
+    extraction["salary_mentioned"]["min"] = float("nan")
+    result = v.validate_extraction(extraction, DESCRIPTION)
+    assert result["status"] == "invalid"
+    assert any("finite" in error["error"] for error in result["errors"])
+
+    extraction["salary_mentioned"]["min"] = 40000
+    extraction["salary_mentioned"]["max"] = float("inf")
+    result = v.validate_extraction(extraction, DESCRIPTION)
+    assert result["status"] == "invalid"
+    assert any("finite" in error["error"] for error in result["errors"])
+
+
+def test_salary_mentioned_requires_a_concrete_amount():
+    extraction = valid_extraction()
+    extraction["salary_mentioned"].update(
+        {"raw": "Competitive salary", "min": None, "max": None, "period": "unknown"}
+    )
+    result = v.validate_extraction(extraction, DESCRIPTION)
+    assert result["status"] == "invalid"
+    assert any(error["error"] == "salary_without_amount" for error in result["errors"])
+
+
+def test_competitive_salary_is_not_a_mention_and_needs_a_reason():
+    extraction = abstained_extraction()
+    extraction["salary_mentioned"].update(
+        {"raw": "Competitive salary", "period": "unknown", "r": "no concrete amount"}
+    )
+    result = v.validate_extraction(extraction, DESCRIPTION)
+    assert result["status"] == "abstained"
+
+    extraction["salary_mentioned"]["r"] = None
+    result = v.validate_extraction(extraction, DESCRIPTION)
+    assert result["status"] == "invalid"
+    assert any(
+        error["path"] == "salary_mentioned" and error["error"] == "missing_reason"
+        for error in result["errors"]
+    )
+
+
+def test_salary_amount_without_mention_is_rejected():
+    extraction = valid_extraction()
+    extraction["salary_mentioned"]["mentioned"] = False
+    result = v.validate_extraction(extraction, DESCRIPTION)
+    assert result["status"] == "invalid"
+    assert any(
+        error["error"] == "salary_amount_without_mention" for error in result["errors"]
+    )
+
+
+def test_unknown_benefit_is_preserved_and_not_rewritten_as_other():
+    assert n.normalize_benefit("foo") == "foo"
+    assert n.normalize_benefit(None) is None
+    extraction = valid_extraction()
+    extraction["benefits"][0]["name"] = "unicorn tears"
+    result = v.validate_extraction(extraction, DESCRIPTION)
+    assert result["status"] == "invalid"
+    assert any("enum" in error["error"] for error in result["errors"])
+
+
+def test_fallback_catalogue_is_complete(monkeypatch):
+    try:
+        import Enrich_Job_Offers_Dataframes as enrich
+    except Exception:  # pragma: no cover - pure environment without pyspark
+        enrich = None
+    if enrich is not None:
+        expected_skills = set(enrich.DATA_SKILLS_KEYWORDS) | set(enrich._EXTRA_SKILLS)
+        assert expected_skills <= set(n._FALLBACK_SKILLS)
+        assert enrich.SKILLS_CANONIC.items() <= n._FALLBACK_CANONIC.items()
+
+    monkeypatch.setitem(sys.modules, "Enrich_Job_Offers_Dataframes", None)
+    skills, canonic = n._load_skill_catalogue()
+    for skill in ("Qlik", "Airbyte", "Microsoft Fabric", "Lakehouse", "Forecasting"):
+        assert skill in skills
+    assert canonic["fabric"] == "Microsoft Fabric"
+    assert canonic["powerbi"] == "Power BI"

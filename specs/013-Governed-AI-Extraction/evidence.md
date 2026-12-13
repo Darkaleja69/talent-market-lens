@@ -16,6 +16,9 @@
 | 2026-12-13 | T-02 | Muestra de 150 ofertas (120 LinkedIn + 30 Multi-site), 90/60 | OK | manifiesto `t02-goldset.jsonl` | 0 € |
 | 2026-12-13 | T-02 | Guía de etiquetado, cuaderno local y plan de bake-off | OK | `t02-labeling-guide.md`, `t02-bakeoff-plan.md` | 0 € |
 | 2026-12-13 | — | Verificación independiente de la spec (ronda 2) | APTA CON CAMBIOS: 8 mayores | `verifier-spec-02.md` | 0 € |
+| 2026-12-13 | T-03 | Contrato, normalización, evidencia, PII, coste, eval y CLI | 89 tests; `contract --check` 0 | `t03-contract.md`, `t03-security.md` | 0 € |
+| 2026-12-13 | T-03 | Verificación independiente ronda 1 | NO APTA: 1 bloqueante (PII en currency) | verifier T-03 | 0 € |
+| 2026-12-13 | T-03 | Corrección y verificación ronda 2 | APTA CON CAMBIOS: 0 bloqueantes; residuales R-01/R-02/R-04 | verifier T-03 | 0 € |
 
 ## T-01 — Factibilidad, corpus y línea base
 
@@ -45,7 +48,17 @@
 
 ## T-03 — Contrato y validación
 
-- Pendiente. Ver `evidence/t03-contract.md` y `evidence/t03-security.md`.
+- Paquete `databricks_notebooks/ai_extraction/`: `schema_v1.json`, `prompt_v1.md`,
+  `thresholds_v1.json`, `contract.py`, `prompt.py`, `normalize.py`,
+  `validate.py`, `cost.py`, `eval.py`, `governance.py` y `cli.py`.
+- **89 tests puros** en verde; `contract --check` y `convergence --check` salen 0.
+- PII escaneada sobre la extracción cruda antes de normalizar; `currency` ISO
+  4217; `r` en los seis bloques; `description_clean` aceptado por `validate`;
+  endpoints Llama mapeados; `eval` no da evidencia/alucinación verdes sin
+  descripción; JSON duplicado/`NaN`/`Infinity` rechazados.
+- Ver `evidence/t03-contract.md` y `evidence/t03-security.md`. Residuales
+  R-01/R-02/R-04 cerrados; R-05 (tamaño) es informativo. Verificación final:
+  **APTA** sin bloqueantes (`verifier-T-03.md`).
 
 ## T-04 — Runner fail-soft
 

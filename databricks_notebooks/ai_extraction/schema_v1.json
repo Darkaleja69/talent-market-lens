@@ -1,0 +1,182 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "talent-market-lens/ai_extraction/schema_v1.json",
+  "title": "Governed job offer extraction contract",
+  "description": "Output contract v1 for the governed AI extraction over description_clean. Every object is closed (additionalProperties=false) and every declared field is required; null is used for abstentions.",
+  "schema_version": "v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "seniority",
+    "years",
+    "education",
+    "certifications",
+    "languages",
+    "skills",
+    "benefits",
+    "contract",
+    "ai_usage",
+    "salary_mentioned"
+  ],
+  "properties": {
+    "seniority": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["v", "c", "e", "r"],
+      "properties": {
+        "v": {
+          "type": "string",
+          "enum": ["Intern", "Junior", "Mid-Senior", "Senior", "Executive", "Unknown"]
+        },
+        "c": {"type": "string", "enum": ["high", "medium", "low"]},
+        "e": {"type": ["string", "null"], "maxLength": 120},
+        "r": {"type": ["string", "null"], "maxLength": 240}
+      }
+    },
+    "years": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["min", "max", "c", "e", "r"],
+      "properties": {
+        "min": {"type": ["integer", "null"], "minimum": 0, "maximum": 40},
+        "max": {"type": ["integer", "null"], "minimum": 0, "maximum": 40},
+        "c": {"type": "string", "enum": ["high", "medium", "low"]},
+        "e": {"type": ["string", "null"], "maxLength": 120},
+        "r": {"type": ["string", "null"], "maxLength": 240}
+      }
+    },
+    "education": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["level", "field", "c", "e", "r"],
+      "properties": {
+        "level": {
+          "type": "string",
+          "enum": ["none", "high_school", "vocational", "bachelor", "master", "phd", "unknown"]
+        },
+        "field": {"type": ["string", "null"], "maxLength": 120},
+        "c": {"type": "string", "enum": ["high", "medium", "low"]},
+        "e": {"type": ["string", "null"], "maxLength": 120},
+        "r": {"type": ["string", "null"], "maxLength": 240}
+      }
+    },
+    "certifications": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["name", "c", "e"],
+        "properties": {
+          "name": {"type": "string", "minLength": 1, "maxLength": 120},
+          "c": {"type": "string", "enum": ["high", "medium", "low"]},
+          "e": {"type": "string", "maxLength": 120}
+        }
+      }
+    },
+    "languages": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["name", "level", "c", "e"],
+        "properties": {
+          "name": {"type": "string", "minLength": 1, "maxLength": 60},
+          "level": {
+            "type": "string",
+            "enum": ["A1", "A2", "B1", "B2", "C1", "C2", "native", "fluent", "intermediate", "basic", "unknown"]
+          },
+          "c": {"type": "string", "enum": ["high", "medium", "low"]},
+          "e": {"type": "string", "maxLength": 120}
+        }
+      }
+    },
+    "skills": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["name", "must", "c", "e"],
+        "properties": {
+          "name": {"type": "string", "minLength": 1, "maxLength": 120},
+          "must": {"type": ["boolean", "null"]},
+          "c": {"type": "string", "enum": ["high", "medium", "low"]},
+          "e": {"type": "string", "maxLength": 120}
+        }
+      }
+    },
+    "benefits": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["name", "c", "e"],
+        "properties": {
+          "name": {
+            "type": "string",
+            "enum": [
+              "health_insurance",
+              "pension",
+              "stock_options",
+              "training_budget",
+              "flexible_hours",
+              "remote_allowance",
+              "relocation",
+              "paid_leave",
+              "gym",
+              "meal_vouchers",
+              "other"
+            ]
+          },
+          "c": {"type": "string", "enum": ["high", "medium", "low"]},
+          "e": {"type": "string", "maxLength": 120}
+        }
+      }
+    },
+    "contract": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "schedule", "c", "e", "r"],
+      "properties": {
+        "type": {
+          "type": "string",
+          "enum": ["permanent", "temporary", "freelance", "internship", "unknown"]
+        },
+        "schedule": {"type": "string", "enum": ["full_time", "part_time", "reduced", "unknown"]},
+        "c": {"type": "string", "enum": ["high", "medium", "low"]},
+        "e": {"type": ["string", "null"], "maxLength": 120},
+        "r": {"type": ["string", "null"], "maxLength": 240}
+      }
+    },
+    "ai_usage": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["uses", "type", "c", "e", "r"],
+      "properties": {
+        "uses": {"type": ["boolean", "null"]},
+        "type": {"type": "string", "enum": ["build", "use", "govern", "none", "unknown"]},
+        "c": {"type": "string", "enum": ["high", "medium", "low"]},
+        "e": {"type": ["string", "null"], "maxLength": 120},
+        "r": {"type": ["string", "null"], "maxLength": 240}
+      }
+    },
+    "salary_mentioned": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["mentioned", "raw", "min", "max", "currency", "period", "c", "e", "r"],
+      "properties": {
+        "mentioned": {"type": "boolean"},
+        "raw": {"type": ["string", "null"], "maxLength": 120},
+        "min": {"type": ["number", "null"], "minimum": 0, "maximum": 1000000},
+        "max": {"type": ["number", "null"], "minimum": 0, "maximum": 1000000},
+        "currency": {
+          "type": ["string", "null"],
+          "pattern": "^[A-Z]{3}$"
+        },
+        "period": {"type": "string", "enum": ["YEAR", "MONTH", "WEEK", "DAY", "HOUR", "unknown"]},
+        "c": {"type": "string", "enum": ["high", "medium", "low"]},
+        "e": {"type": ["string", "null"], "maxLength": 120},
+        "r": {"type": ["string", "null"], "maxLength": 240}
+      }
+    }
+  }
+}

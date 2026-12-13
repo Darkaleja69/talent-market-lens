@@ -1,0 +1,21 @@
+{
+  "_meta": {
+    "version": "v1",
+    "status": "provisional",
+    "source": "specs/013-Governed-AI-Extraction/plan.md §5.3",
+    "note": "Provisional objectives until T-02 measures the baseline and the bake-off; T-02 may change the values, not the keys."
+  },
+  "schema_valid_rate": 0.99,
+  "evidence_valid_rate": 0.98,
+  "hallucination_rate": 0.02,
+  "skills_f1": 0.80,
+  "skills_must_f1": 0.75,
+  "seniority_accuracy": 0.85,
+  "years_within_1_accuracy": 0.80,
+  "education_accuracy": 0.85,
+  "languages_f1": 0.80,
+  "benefits_f1": 0.75,
+  "ai_usage_accuracy": 0.85,
+  "salary_accuracy": 0.90,
+  "coverage": 0.70
+}
