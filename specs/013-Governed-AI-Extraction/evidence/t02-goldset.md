@@ -71,9 +71,11 @@
 
 ## Uso
 
-1. Etiquetar `dev` con la guía `t02-labeling-guide.md` (el humano corrige las
-   pre-etiquetas; no ve la salida del modelo).
-2. Ejecutar el bake-off 2–3 prompts × 2–3 modelos sobre `dev` (T-03 aporta
+1. Etiquetar `dev` con la guía `t02-labeling-guide.md` y el generador silver
+   `make_model_labels.py` (DeepSeek V4 Pro vía OpenCode Go, `draft=true`); la
+   persona hace después un spot-check de 12 ofertas. Las pre-etiquetas de
+   LinkedIn no son verdad ni se copian a la etiqueta.
+2. Ejecutar el bake-off 2 prompts × 2 modelos sobre `dev` (T-03 aporta
    `cli.py eval`; T-02 congela el prompt/modelo).
 3. Congelar `prompt_v1`, `schema_v1` y `model_v1`; medir una sola vez en `test`.
 4. Guardar métricas en `t02-metrics.json` y la decisión en `t02-bakeoff.md`.

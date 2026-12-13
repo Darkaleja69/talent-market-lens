@@ -20,7 +20,11 @@
 | 2026-12-13 | T-03 | Verificación independiente ronda 1 | NO APTA: 1 bloqueante (PII en currency) | verifier T-03 | 0 € |
 | 2026-12-13 | T-03 | Corrección y verificación ronda 2 | APTA CON CAMBIOS: 0 bloqueantes; residuales R-01/R-02/R-04 | verifier T-03 | 0 € |
 | 2026-12-13 | T-02 | Piloto de 3 ofertas con GPT-OSS-20B structured | v1+reparación: schema 1.0, evidencia 0.957, alucinación 0.043, skills F1 0.754 | `t02-pilot.md` | céntimos |
-| 2026-12-13 | T-02 | Verificación independiente del piloto | APTA CON CAMBIOS: 0 bloqueantes; PII/coverage cerrados; 113 tests | `t02-metrics.json` | 0 € |
+| 2026-12-13 | T-02 | Verificación independiente del piloto | APTA CON CAMBIOS: 0 bloqueantes; PII/coverage cerrados; 113 tests entonces (132 con T-02a) | `t02-metrics.json` | 0 € |
+| 2026-12-13 | T-02a | Smoke silver de 3 ofertas `dev` con DeepSeek V4 Pro (OpenCode Go, `variant=high`) | 3/3 `ok`; intentos 1/1/2; 68 evidencias ≤120 y subcadenas; 0 PII | `t02-silver-labels.md`, `t02-silver-manifest.jsonl` | 0,019410 USD ≈ 0,018 € |
+| 2026-12-13 | T-02a | Tests de IA | 132 passed (19 nuevos de etiquetado); `contract --check` 0 | `test_ai_labeling.py` | 0 € |
+| 2026-12-13 | T-02a | Suite completa `databricks_notebooks/tests` | 456 passed, 5 skipped, 56m 38s (implementador); el verifier la cortó a 20 min → independiente `[NO VERIFICADO]` | `pytest databricks_notebooks/tests -q` | 0 € |
+| 2026-12-13 | T-02a | Verificación independiente | APTA CON CAMBIOS: 0 bloqueantes; H-01–H-04 mayores y H-05–H-18 menores/info | `verifier-T-02a.md` | 0 € |
 
 ## T-01 — Factibilidad, corpus y línea base
 
@@ -43,21 +47,28 @@
 - Guía de etiquetado: `evidence/t02-labeling-guide.md`.
 - Cuaderno local de etiquetas: `make_labeling_worksheet.py` genera 150 filas con
   texto y pre-etiquetas; el fichero con descripciones vive fuera del repo.
-- Plan del bake-off: `evidence/t02-bakeoff-plan.md` (3 prompts × 2 modelos,
-  piloto de 10 y bake-off de 90, coste estimado ≈0,61 €).
-- Piloto de 3 ofertas: `evidence/t02-pilot.md` y `t02-metrics.json`. Candidatos
-  `prompt_v2/v3/v4` descartados; **v1 + reparación de evidencia** es el
-  candidato (schema 1.0, evidencia 0.957, alucinación 0.043, skills F1 0.754).
-- `databricks_notebooks/ai_extraction/thresholds_v1.json`, las 90 etiquetas
-  humanas y el bake-off completo siguen pendientes; T-02 no está cerrada.
+- Plan del bake-off: `evidence/t02-bakeoff-plan.md` (2 prompts × 2 modelos,
+  piloto de 3 y bake-off de 90, coste estimado ≈0,4 €).
+- Piloto de 3 ofertas: `evidence/t02-pilot.md` y `t02-metrics.json`. v2/v3 se
+  descartan; **v4 (v1 + anexo mínimo) sigue candidato** y v1 + reparación es la
+  referencia (schema 1.0, evidencia 0.957, alucinación 0.043, skills F1 0.754).
+- **T-02a silver:** 3 ofertas `dev` etiquetadas con DeepSeek V4 Pro vía OpenCode
+  Go (`variant=high`, `labeler="model:deepseek-v4-pro"`, `draft=true`); 3/3 `ok`,
+  68 evidencias válidas y sin PII de contacto. Coste 0,019410 USD ≈0,018 €.
+  Manifiesto sin textos en `evidence/t02-silver-manifest.jsonl`; detalle y
+  proyección (~0,8–0,9 € para 150; aprobado ~0,5 €) en
+  `evidence/t02-silver-labels.md`.
+- `databricks_notebooks/ai_extraction/thresholds_v1.json`, las 150 etiquetas
+  silver, el spot-check humano de 12 y el bake-off completo siguen pendientes;
+  T-02 no está cerrada.
 
 ## T-03 — Contrato y validación
 
 - Paquete `databricks_notebooks/ai_extraction/`: `schema_v1.json`, `prompt_v1.md`,
   `thresholds_v1.json`, `contract.py`, `prompt.py`, `normalize.py`,
   `validate.py`, `cost.py`, `eval.py`, `governance.py` y `cli.py`.
-- **89 tests puros** en el commit de T-03; **113** con los tests de T-02
-  (2026-12-13). `contract --check` y `convergence --check` salen 0.
+- **89 tests puros** en el commit de T-03; **132 tests de IA** con los tests de
+  T-02/T-02a (2026-12-13). `contract --check` y `convergence --check` salen 0.
 - PII escaneada sobre la extracción cruda antes de normalizar; `currency` ISO
   4217; `r` en los seis bloques; `description_clean` aceptado por `validate`;
   endpoints Llama mapeados; `eval` no da evidencia/alucinación verdes sin
@@ -118,9 +129,9 @@
 | Fase | Esperado | Consumido |
 |---|---:|---:|
 | T-01 | ≤ 0,05 € | ~0,01 € |
-| T-02 | 1–2 € | 0 € |
+| T-02 | 1–2 € | 0,018 € (smoke silver; bake-off pendiente) |
 | T-03–T-05 | ≤ 0,05 € | 0 € |
 | T-06–T-08 | ~0,30 € | 0 € |
 | T-09–T-11 | 0 € | 0 € |
 | T-12 | run ordinario + tokens + refresh | 0 € |
-| **Total desarrollo** | **≤ 3 €** | **~0,01 €** |
+| **Total desarrollo** | **≤ 3 €** | **~0,028 €** |

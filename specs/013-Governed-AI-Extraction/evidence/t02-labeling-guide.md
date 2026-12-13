@@ -54,11 +54,15 @@
 | `Senior` | `Senior` |
 | `Lead`, `Staff`, `Principal` | `Senior` (no hay `Lead` en el enum) |
 | `Head`, `Director`, `VP`, `C-level` | `Executive` |
-| Sin señal en título ni texto | `Unknown` |
+| Sin señal en el texto de la descripción | `Unknown` + `r="not stated in description"` |
 
 Los años por sí solos **no** deciden el seniority: "5+ years" en un título
-`Data Engineer` no lo convierte en `Senior`; usa el título y el contexto. La
-evidencia puede ser el título.
+`Data Engineer` no lo convierte en `Senior`; usa el título y el contexto para
+elegir el valor. Pero **la evidencia debe ser una cita exacta de
+`description_clean`**: el título puede informar el valor, no justificarlo. Si el
+seniority solo aparece en el título y no hay cita en la descripción, la etiqueta
+se abstiene con `Unknown` y `r="not stated in description"`. No se usa el título
+ni la metadata como evidencia.
 
 ### Years
 
@@ -93,9 +97,11 @@ evidencia puede ser el título.
 - `English C1` → `English`, `C1`.
 - `Fluent in English` → `English`, `fluent`.
 - `Native Spanish` → `Spanish`, `native`.
-- `Spanish is a plus` → `Spanish`, `unknown`, `c="low"`, `r="level not stated"`.
+- `Spanish is a plus` → `Spanish`, `unknown`, `c="low"`. El nivel `unknown` ya
+  expresa la abstención; los items de array **no llevan `r`**.
 - `Intermediate English` → `English`, `intermediate`.
-- No inventes niveles: si solo dice "English", usa `unknown` y explica.
+- No inventes niveles: si solo dice "English", usa `unknown`; no añadas `r` en
+  un item de array.
 
 ### Skills
 
@@ -109,7 +115,8 @@ evidencia puede ser el título.
 - Canoniza con el catálogo del proyecto (`Python`, `SQL`, `Spark`, `dbt`,
   `Azure Databricks`, `Delta Lake`, `Airflow`, `Power BI`, `Machine Learning`,
   `LLM`, `RAG`, `Docker`, `Kubernetes`, `Terraform`, `AWS`, `Azure`, `GCP`...).
-- Si la skill no está en el catálogo, usa el nombre crudo y `canonical=false`.
+- Si la skill no está en el catálogo, usa el nombre crudo. `canonical` es un
+  campo interno del normalizador: **no lo escribas en `expected`**.
 - No extraigas "Data Quality" como skill si solo es una responsabilidad vaga;
   sí `Data Quality` si se nombra como práctica/herramienta.
 - No extraigas "comunicación", "trabajo en equipo" ni soft skills como skills
@@ -174,8 +181,13 @@ evidencia puede ser el título.
 - `c="high"` si el texto lo dice de forma explícita y sin ambigüedad.
 - `c="medium"` si se deduce del contexto con una frase clara.
 - `c="low"` si es ambiguo; si el campo es importante, abstente.
-- `null`/`unknown` siempre lleva `r` con el motivo: `not stated`, `ambiguous`,
-  `no amount`, `level not stated`, `company description only`.
+- `null`/`unknown` de los **seis bloques de nivel superior** siempre lleva `r`
+  con el motivo: `not stated`, `ambiguous`, `no amount`,
+  `not stated in description`, `company description only`.
+- Los **items de array** (`certifications`, `languages`, `skills`, `benefits`)
+  **no llevan `r`**; su abstención se expresa con `unknown`/`null` o dejando el
+  array vacío. `canonical` es interno del normalizador y tampoco va en
+  `expected`.
 - Nunca inventes un valor para "completar" la oferta.
 
 ## PII

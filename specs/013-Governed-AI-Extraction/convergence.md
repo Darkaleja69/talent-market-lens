@@ -15,9 +15,9 @@
 | RF-1 | Contrato versionado y reproducible | `cli.py contract --check` | T-02/T-03; `t02-bakeoff.md`, `t03-contract.md` | En curso | T-03 tests; T-02 congela prompt/modelo |
 | RF-2 | Evidencia, confianza, abstención y alias ES/EN | `cli.py validate ...` + tests | T-03; `t03-contract.md` | Verde | 89 tests; R-01 cerrado |
 | RF-3 | Prompt injection y PII email/teléfono | `pytest test_ai_security.py` | T-03/T-10; `t03-security.md` | En curso | Nombres propios `[NO VERIFICADO]` |
-| RF-4 | Caché por contenido, mapa e idempotencia | `pytest test_ai_idempotency.py` | T-04/T-05; `t05-idempotency.txt` | Pendiente | Reconciliación con cola |
+| RF-4 | Caché por contenido, mapa e idempotencia | `pytest test_ai_idempotency.py` | T-04/T-05; `t05-idempotency.txt` | Pendiente | `version_id` determinista; reconciliación con cola |
 | RF-5 | Degradación controlada | `pytest test_ai_runner.py` | T-04; `t04-runner.md` | Pendiente | |
-| RF-6 | Gold set, bake-off y umbrales | `cli.py eval --thresholds ...` | T-02; `t02-metrics.json`, `thresholds_v1.json` | En curso | v1+reparación: evidencia 0.957; faltan 90 etiquetas humanas |
+| RF-6 | Gold set, bake-off y umbrales | `cli.py eval --thresholds ...` | T-02; `t02-metrics.json`, `t02-silver-labels.md`, `thresholds_v1.json` | En curso | Smoke silver 3/3; v1+reparación 0.957; v4 candidato; faltan 87 `dev`, 60 `test`, spot-check 12 y bake-off 2×2; absolutos `[NO VERIFICADO]` |
 | RF-7 | Coste, hard stop run/mes y cola | `cli.py cost ...` + `docs/costs.md` | T-02/T-10; `t10-cost.md` | En curso | Coste implementado; falta prueba T-10 |
 | RF-8 | 19 escalares y puentes en gold sin regresión | `pytest test_ai_gold.py` + conteos | T-06; `t06-gold.md` | Pendiente | |
 | RF-9 | Export 31→50, sin puentes, refresh real | `pytest test_pbi_export.py` + refresh | T-07/T-12; `t07-export.md` | Pendiente | Refresh o `[NO VERIFICADO]` |
@@ -39,4 +39,5 @@
 | 2026-12-13 | T-03 cierre residual | `implementer` + comprobación | 89 tests; `contract --check` 0 | **APTA** | `verifier-T-03.md` |
 | 2026-12-13 | T-02 piloto v1 | `verifier` contexto fresco | 1 BLOQUEANTE (PII en evidencia reparada), 2 MAYOR | **NO APTA** | `t02-pilot.md` |
 | 2026-12-13 | T-02 piloto v2 | `verifier` contexto fresco | 0 BLOQUEANTE, 2 MENOR (conteos/reproducibilidad) | **APTA CON CAMBIOS** | `t02-metrics.json` |
-| 2026-12-13 | T-02 residuales documentales | Implementer + docs | 113 tests; R-01/R-02 cerrados | **APTA (piloto)** | `t02-pilot.md` |
+| 2026-12-13 | T-02 residuales documentales | Implementer + docs | 113 tests entonces; 132 con T-02a; R-01/R-02 cerrados | **APTA (piloto)** | `t02-pilot.md` |
+| 2026-12-13 | T-02a silver + smoke | `verifier` contexto fresco | 0 BLOQUEANTE, 4 MAYOR (docs/`version_id`), 14 MENOR/INFO | **APTA CON CAMBIOS** | `verifier-T-02a.md` |

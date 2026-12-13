@@ -34,12 +34,12 @@ producción de la 009; el gasto de tokens se registra aparte en `docs/costs.md`.
 | Escalado | GPT-OSS-20B → Llama 3.3 70B → clave de OpenCode Go en secret scope, con aprobación | No se reduce el alcance de campos sin aprobación; Azure OpenAI no está aprobado. |
 | Structured outputs | `response_format` JSON Schema `strict: true` y `failOnError=false`; si el endpoint no lo soporta, validador propio | El modelo barato sin schema inventa claves; el schema estricto baja completion a ~688 tokens y aísla errores por fila. |
 | Ejecución | Tarea `AI_Description_Extraction` en el job semanal, después de las silvers y antes de gold, con dependencia `run_if: ALL_DONE` | Mantiene el grafo y permite que gold siga si la IA falla. Si no cabe en 25 min, se pide aprobación antes de moverla a un job aparte. |
-| Caché | `silver.ai_description_extraction` por `(description_hash, prompt_version, schema_version, model)` | La misma descripción en dos ofertas se paga una sola vez. |
-| Mapa oferta | `silver.ai_offer_extraction` por `(source_scraper, job_id)` con `description_hash` | Relaciona cada oferta con la extracción cacheada sin duplicar el coste. |
+| Caché | `silver.ai_description_extraction` por `(description_hash, version_id)` con FK a `ops.ai_extraction_versions` | La misma descripción en dos ofertas se paga una sola vez; la versión fija prompt, esquema y modelo. |
+| Mapa oferta | `silver.ai_offer_extraction` por `(source_scraper, job_id)` con `description_hash` y `version_id` | Relaciona cada oferta con la extracción cacheada sin duplicar el coste. |
 | Gold | 19 columnas escalares en `fact_offers` + 4 tablas puente + vista de unión de skills | Modelo en estrella para BI; no se rompe la semántica de `fact_offers` ni la tabla actual de skills. |
 | Evidencia | Cadena corta (≤120 caracteres) que debe ser subcadena normalizada de la descripción; el JSON crudo se queda en silver | Evita alucinación y mantiene el coste de salida bajo. |
-| Versionado | `prompt_version`, `schema_version`, `model` en cada fila; cambios generan versión nueva | Reproducibilidad sin un registro dinámico: un fichero de prompt, un esquema y una constante. |
-| Evaluación | Gold set 120–150 (90 dev / 60 test), bake-off 2–3 prompts × 2–3 modelos, `thresholds_v1.json` | Evita overfitting y permite fijar umbrales con datos. |
+| Versionado | `version_id` determinista `sha256(prompt_version, schema_version, model, prompt_hash, schema_hash)[:16]`, único en `ops.ai_extraction_versions` y asegurado con `MERGE` sobre la terna; `model` es el endpoint de producción, no el etiquetador | La misma terna produce el mismo `version_id` y no se crea una versión por run; un hash nuevo invalida la caché y exige re-extracción. |
+| Evaluación | Gold set 120–150 (90 dev / 60 test) con etiquetas **silver** de DeepSeek V4 Pro, spot-check humano de 12, bake-off 2 prompts × 2 modelos, `thresholds_v1.json` | Evita overfitting y permite fijar umbrales con datos; la calidad absoluta queda `[NO VERIFICADO]` hasta el spot-check/T-12. |
 | BI | Export aditivo de `fact_offers` (31→50 columnas), sin visuales ni tablas puente; vista normal, no materializada | A 25k ofertas una materializada no aporta y añade coste; las puentes quedan en gold para una spec de BI posterior. |
 
 ## 3. Flujo de datos
@@ -52,9 +52,9 @@ bronze (4 fuentes)
         │     ├─ descripciones únicas por hash (dedup de contenido)
         │     ├─ ai_query / endpoint (modelo elegido)
         │     ├─ validación: esquema + evidencia + alias + PII + enums
-        │     ├─ MERGE en silver.ai_description_extraction (por hash+versión)
-        │     ├─ MERGE en silver.ai_offer_extraction (mapa oferta→hash)
-        │     └─ INSERT en ops.ai_extraction_runs (tokens, coste, cola, latencia)
+        │     ├─ MERGE en silver.ai_description_extraction (por hash + version_id)
+        │     ├─ MERGE en silver.ai_offer_extraction (mapa oferta→hash + version_id)
+        │     └─ INSERT en ops.ai_extraction_runs (version_id, tokens, coste, cola, latencia)
         ├─ Gold_Complete_Catalog (run_if ALL_DONE; LEFT JOIN al mapa y a la extracción ok)
         │     ├─ gold.fact_offers + 19 columnas ai_*
         │     ├─ gold.fact_offer_skills_ai / languages / certifications / benefits
@@ -164,9 +164,11 @@ Reglas transversales:
   `failOnError=false`; `reasoning_effort=low` si `ai_query` lo admite (T-04).
   Si el endpoint no soporta structured outputs, se usa `json_object` + validador
   propio y se rechaza la fila que no cumpla.
-- **Variantes del bake-off:** (A) cero ejemplos; (B) un ejemplo español y otro
-  inglés; (C) "extrae y luego verifica la evidencia" con salida JSON. Se elige
-  una y se congela como `prompt_v1`.
+- **Candidatos del bake-off:** `prompt_v1` (base) y `prompt_v4` (v1 + anexo
+  mínimo del piloto: evidencia solo de la descripción, `r` completo, años =
+  experiencia, beneficios explícitos, contrato sin inferir de la modalidad,
+  `ai_usage` definido y límite de 120 caracteres). `v2`/`v3` se descartan en el
+  piloto. Se elige uno y se congela como `prompt_v1` activo.
 
 ## 5. Evaluación y bake-off
 
@@ -179,31 +181,45 @@ Reglas transversales:
   muestra, o se documenta la limitación. El split es **90 `dev` / 60 `test`**
   con 150 ofertas (75/45 si se eligen 120); `test` no se usa para elegir prompt
   ni modelo.
-- Aprovechar los campos estructurados de LinkedIn (`skills`, `requirements`,
-  `benefits`) como **pre-etiqueta** cuando existan; `responsibilities` solo es
-  contexto y no se extrae ni se persiste como campo. El humano corrige y
-  adjudica.
+- Las etiquetas de T-02 son **silver**, no gold humano: **DeepSeek V4 Pro**
+  (`opencode-go`, `id=deepseek-v4-pro`, `variant=high`) genera `expected` desde
+  `description_clean` con `labeling.build_label_prompt`, `labeler="model:deepseek-v4-pro"`
+  y `draft=true`; cada etiqueta se valida con el contrato v1. Coste aprobado
+  ~0,5 € (0,66/1,98 USD por millón de tokens); la extrapolación medida del smoke
+  es ~0,8–0,9 €, dentro del techo de T-02 (1–2 €), como gasto de desarrollo
+  fuera del techo de producción de Databricks y registrado en `docs/costs.md`;
+  se revisa antes de lanzar las 150.
+- Las pre-etiquetas de LinkedIn (`skills`, `benefits`, `experience_level`) solo
+  sirven para estratificar y como contexto; no son verdad ni se copian a la
+  etiqueta. `responsibilities` solo es contexto y no se extrae como campo.
+- La persona revisa después **12 ofertas estratificadas** en un spot-check; hasta
+  entonces la calidad absoluta y los umbrales absolutos quedan `[NO VERIFICADO]`.
 - Guía de etiquetado en `evidence/t02-labeling-guide.md`: definición de cada
   campo, qué cuenta como skill, must/nice, evidencia, alias, niveles de idioma,
   salario mencionado y abstención.
 
 ### 5.2. Bake-off
 
-- 2–3 prompts × 2–3 modelos sobre `dev`; como mínimo GPT-OSS-20B y Llama 3.3
-  70B como referencia de calidad. GPT-OSS-120B se probará solo si el
-  presupuesto lo permite (con 1.200 tokens se truncó).
+- **2 prompts × 2 modelos** sobre las 90 de `dev`: `prompt_v1` y `prompt_v4`
+  (variante mínima del piloto) con `databricks-gpt-oss-20b` y
+  `databricks-meta-llama-3-3-70b-instruct` = 360 llamadas. GPT-OSS-120B no
+  entra por truncamiento a 1.200 tokens, no por circularidad. El etiquetador es
+  DeepSeek V4 Pro y ninguno de los modelos evaluados generó las etiquetas.
 - Por combinación: validez de esquema, validez de evidencia, alucinación,
   P/R/F1 por campo, exactitud de escalares, cobertura, abstención, latencia y
   coste por 1.000 ofertas.
 - Se elige la combinación con mejor **coste-calidad** que cumpla los umbrales;
   el resultado se congela en `prompt_v1`, `schema_v1` y `model_v1`.
 - Evidencia: `evidence/t02-bakeoff.md` con la tabla y la decisión; coste del
-  bake-off anotado.
+  bake-off anotado (≈0,4 € con los precios de lista).
 
 ### 5.3. Umbrales y escalado
 
-Se fijan en T-02 tras medir la línea base (regex/LinkedIn) y se guardan en
-`thresholds_v1.json`. Objetivos provisionales, no definitivos:
+Se calibran en T-02 con la línea base (regex/LinkedIn) y el bake-off sobre
+`dev`, y se guardan en `thresholds_v1.json`. Con etiquetas silver miden
+**concordancia con el etiquetador**, no verdad humana: son **provisionales** y
+los absolutos quedan `[NO VERIFICADO]` hasta el spot-check de 12 y T-12.
+Objetivos provisionales, no definitivos:
 
 | Métrica | Objetivo provisional |
 |---|---|
@@ -266,9 +282,9 @@ bake-off de T-02 medirá el schema lean y elegirá el contrato final.
 - **Tokens:** `max_tokens=1200` de salida; evidencia ≤120 caracteres; entrada
   truncada a 8.000 caracteres solo si el modelo lo exige, midiendo cuántas
   ofertas se ven afectadas.
-- **Deduplicación:** hash de descripción normalizada + versiones; no se paga dos
-  veces por la misma descripción. La caché de contenido y el mapa de ofertas son
-  tablas distintas.
+- **Deduplicación:** hash de descripción normalizada + `version_id`; no se paga
+  dos veces por la misma descripción. La caché de contenido y el mapa de ofertas
+  son tablas distintas.
 - **Prioridad:** ofertas nuevas → descripciones cambiadas → reintentos de
   `error`. El resto espera.
 - **Reconciliación:** `descripciones_pendientes = ok + error + omitidas + en_cola`
@@ -279,7 +295,7 @@ bake-off de T-02 medirá el schema lean y elegirá el contrato final.
 | Concepto | Estimación |
 |---|---|
 | T-01 factibilidad (CLI/API, sin clúster ni SQL) | ~0,01 € |
-| T-02 gold set + bake-off (≈150 ofertas × 9 combinaciones) | 1–2 € |
+| T-02 etiquetas silver (150, OpenCode Go ~0,8–0,9 € medidos; aprobado ~0,5 €) + bake-off 2×2 (360 llamadas, ~0,4 €) | 1–2 € |
 | T-04 prueba de humo (100 filas) | ~0,05 € |
 | T-08 run de dev con la tarea integrada | ~0,30 € |
 | Sesión SQL opcional para verificar tablas (T-06/T-12) | ~0,43 € |
@@ -328,18 +344,26 @@ El run programado de RF-14 es ordinario de producción y se registra aparte.
 
 ### 8.2. Idempotencia y cola
 
-- **Caché de contenido:** clave
-  `(description_hash, prompt_version, schema_version, model)` en
-  `silver.ai_description_extraction`. Si existe `status=ok`, no se llama al
-  modelo.
+- **Versión del contrato:** T-04 calcula una vez por run
+  `prompt_hash = sha256(bytes del prompt)`, `schema_hash = sha256(bytes del
+  esquema)` y `version_id =
+  sha256(prompt_version|schema_version|model|prompt_hash|schema_hash)[:16]`.
+  `ops.ai_extraction_versions` se asegura con `MERGE` sobre esa terna: la misma
+  terna produce el mismo `version_id`, no duplica filas y no crea una versión por
+  run. `model` es el endpoint de producción (`databricks-gpt-oss-20b` o
+  `llama-3.3-70b`), no el etiquetador. T-05/T-06 reciben ese `version_id`.
+- **Caché de contenido:** clave `(description_hash, version_id)` en
+  `silver.ai_description_extraction`, con FK a
+  `ops.ai_extraction_versions`. Si existe `status=ok`, no se llama al modelo.
 - **Mapa oferta→descripción:** `(source_scraper, job_id)` →
-  `description_hash`, `first_seen_at`, `last_seen_at` en
+  `description_hash`, `version_id`, `first_seen_at`, `last_seen_at` en
   `silver.ai_offer_extraction`. Dos ofertas con la misma descripción comparten
   una sola extracción.
 - **Cola:** las descripciones que no caben en el hard stop se cuentan como
   `queued`; no se escriben como `error`. La reconciliación las incluye.
-- **Cambio de descripción o versión:** se crea una fila nueva; la vista de gold
-  elige la última `ok`.
+- **Cambio de descripción o versión:** un `version_id` nuevo o un hash nuevo
+  crean una fila nueva; la vista de gold elige la última `ok`. Nunca se
+  sobrescribe una extracción antigua.
 
 ### 8.3. Fallback
 
@@ -362,9 +386,10 @@ El run programado de RF-14 es ordinario de producción y se registra aparte.
 `ai_confidence`, `ai_prompt_version`, `ai_model`, `ai_extracted_at`.
 
 Todas _nullable_; ninguna sustituye a las 29 columnas actuales. Join por el mapa
-oferta→hash y la última extracción `ok`. `ai_confidence` = mínimo de las
-confianzas de los valores aceptados (`high` > `medium` > `low`) o `null` si no
-hay valores.
+oferta→hash + `version_id` y la última extracción `ok`; `ai_prompt_version` y
+`ai_model` se leen de `ops.ai_extraction_versions` a través de la FK.
+`ai_confidence` = mínimo de las confianzas de los valores aceptados (`high` >
+`medium` > `low`) o `null` si no hay valores.
 
 ### 9.2. Tablas puente (solo gold)
 
@@ -409,12 +434,16 @@ ofertas no aporta y añade coste. Por eso: vista normal y esquema en estrella.
 `ops.ai_extraction_runs` (una fila por run):
 
 `run_id`, `job_id`, `task_key`, `started_at`, `finished_at`, `status`
-(`ok`/`degraded`/`error`), `model`, `endpoint`, `prompt_version`,
-`schema_version`, `offers_pending`, `offers_mapped`, `offers_queued`,
+(`ok`/`degraded`/`error`), `version_id`, `endpoint`, `offers_pending`,
+`offers_mapped`, `offers_queued`,
 `descriptions_pending`, `descriptions_ok`, `descriptions_error`,
 `descriptions_skipped`, `descriptions_queued`, `input_tokens`, `output_tokens`,
 `cost_estimate_usd`, `cost_estimate_eur`, `latency_p50_ms`, `latency_p95_ms`,
 `cache_hits`, `error_summary`, `sample_review_count`.
+
+`version_id` referencia `ops.ai_extraction_versions`; el modelo, prompt y esquema
+del run se leen de esa fila y no se duplican en la tabla de ejecuciones. T-04
+calcula/obtiene el `version_id` una vez por run y lo pasa a T-05/T-06.
 
 - `Publish_Run_Summary` añade un check: `ai_extraction_status in (ok, degraded)`,
   coste del run dentro del techo y reconciliación de cola; un `degraded` avisa
@@ -481,8 +510,9 @@ Se presentará este diff antes de aplicarlo:
 ## 13. Evidencias
 
 - `evidence/t01-feasibility.md`, `evidence/t01-corpus.md`.
-- `evidence/t02-goldset.md`, `t02-labeling-guide.md`, `t02-bakeoff.md`,
-  `t02-metrics.json`, `databricks_notebooks/ai_extraction/thresholds_v1.json`.
+- `evidence/t02-goldset.md`, `t02-labeling-guide.md`, `t02-silver-labels.md`,
+  `t02-silver-manifest.jsonl`, `t02-bakeoff.md`, `t02-metrics.json`,
+  `databricks_notebooks/ai_extraction/thresholds_v1.json`.
 - `evidence/t03-contract.md`, `evidence/t03-security.md`.
 - `evidence/t04-runner.md`.
 - `evidence/t05-idempotency.txt`.
@@ -500,11 +530,15 @@ Se presentará este diff antes de aplicarlo:
    `[NO VERIFICADO]`.
 2. **Volumen de las 4 fuentes:** pendiente de T-04/T-08 con los conteos reales de
    bronce/silver.
-3. **Modelo barato vs umbrales:** pendiente de T-02 (bake-off).
+3. **Modelo barato vs umbrales:** pendiente de T-02 (bake-off). Las etiquetas
+   silver de DeepSeek V4 Pro permiten comparar, pero la calidad absoluta queda
+   `[NO VERIFICADO]` hasta el spot-check de 12 y T-12.
 4. **Encaje en el job:** pendiente de T-08; un job aparte exige aprobación.
 5. **Power BI:** pendiente de T-07/T-12 con refresh real y warehouse `STOPPED`.
-6. **Clave de OpenCode Go:** solo si T-02 demuestra que GPT-OSS-20B y Llama 3.3
-   70B no cumplen; requiere aprobación.
+6. **Clave de OpenCode Go:** aprobada para el etiquetado **silver de desarrollo**
+   (aprobado ~0,5 €; extrapolación medida ~0,8–0,9 €; fuera del techo de
+   producción); como fallback de producción sigue sin aprobación y solo se
+   evaluaría si GPT-OSS-20B y Llama 3.3 70B no cumplen.
 
 Cada respuesta se registrará en la evidencia de su tarea y, si cambia una
 decisión de este plan, se actualizarán spec, plan y tareas antes de seguir.

@@ -90,40 +90,64 @@
     **Coste: ≤ 0,05 € (sin clúster ni SQL).**
   - **Estimación:** 3–4 h; diff documental ~150–250 líneas.
 
-- [ ] **T-02 — Gold set, guía de etiquetado y bake-off**
+- [ ] **T-02 — Gold set, etiquetas silver y bake-off**
   - **Objetivo:** elegir prompt, modelo y umbrales con datos, no con intuición, y
-    evitar overfitting con un split `dev`/`test`.
+    evitar overfitting con un split `dev`/`test`. Las etiquetas son **silver**
+    (modelo fuerte), no gold humano; la persona hará un spot-check de 12 y hasta
+    entonces la calidad absoluta queda `[NO VERIFICADO]`.
   - **Entregable:**
     - 150 ofertas: **120 LinkedIn + 30 Multi-site**, split **90 `dev` / 60
       `test`**, estratificadas por idioma, longitud, seniority y señal de IA.
-      Pre-etiquetas de LinkedIn donde existan; `responsibilities` solo contexto.
+      `responsibilities` solo contexto; las pre-etiquetas de LinkedIn no son
+      verdad ni se copian a la etiqueta.
+    - Etiquetas silver generadas por **DeepSeek V4 Pro** vía OpenCode Go
+      (`providerID=opencode-go`, `id=deepseek-v4-pro`, `variant=high`) desde
+      `description_clean`, con `labeling.build_label_prompt`,
+      `labeler="model:deepseek-v4-pro"` y `draft=true`; validadas con el contrato
+      v1 (`labeling.validate_expected`, el mismo validador que `cli.py validate`)
+      y reintento de reparación acotado.
     - `evidence/t02-goldset.md` y manifiesto sin textos ni PII; copia local con
-      descripciones fuera del repo.
+      descripciones fuera del repo; `evidence/t02-silver-labels.md` con método,
+      prompt, validación, PII, límites y coste; `evidence/t02-silver-manifest.jsonl`
+      solo con IDs, hash, estado, intentos y tokens estimados.
     - `evidence/t02-labeling-guide.md` con definiciones, must/nice, evidencia,
       alias, niveles de idioma, salario y abstención.
-    - 2–3 prompts × 2–3 modelos sobre `dev`; tabla de validez de esquema,
-      evidencia, alucinación, P/R/F1, exactitud, cobertura, abstención, latencia
-      y coste.
+    - **2 prompts × 2 modelos** sobre `dev`: `prompt_v1` y `prompt_v4` con
+      `databricks-gpt-oss-20b` y `databricks-meta-llama-3-3-70b-instruct`;
+      120B no entra por truncamiento a 1.200 tokens (no por circularidad). El
+      etiquetador es DeepSeek V4 Pro y ningún modelo evaluado generó las
+      etiquetas. Tabla de validez de esquema, evidencia, alucinación, P/R/F1,
+      exactitud, cobertura, abstención, latencia y coste.
     - `thresholds_v1.json` con **todos** los umbrales; decisión congelada
       `prompt_v1`, `schema_v1`, `model_v1`.
-  - **Comprobación:** `cli.py eval --gold <dev> --thresholds
+  - **Comprobación:** `python -m pytest
+    databricks_notebooks/tests/test_ai_labeling.py -q` cubre prompt, parser,
+    validador, evidencia, `r`, PII y coste; `cli.py eval --gold <dev> --thresholds
     databricks_notebooks/ai_extraction/thresholds_v1.json` reproduce la tabla
     del bake-off; `test` solo se usa para el informe final, no para elegir.
     **T-03 se implementa antes de ejecutar este bake-off** porque aporta
     `cli.py eval`, `eval.py` y `thresholds_v1.json`.
   - **Hecho cuando:** la combinación elegida cumple los umbrales provisionales o
-    se ha aprobado el escalado a Llama 3.3 70B/OpenCode Go; el coste del bake-off
-    está registrado; `prompt_v1`, `schema_v1` y `thresholds_v1.json` están
-    versionados.
-  - **Evidencia:** `t02-goldset.md`, `t02-labeling-guide.md`, `t02-bakeoff.md`,
+    se ha aprobado el escalado a Llama 3.3 70B/OpenCode Go; la calidad absoluta
+    queda `[NO VERIFICADO]` hasta el spot-check de 12 y T-12; el coste del
+    etiquetado y del bake-off está registrado; `prompt_v1`, `schema_v1` y
+    `thresholds_v1.json` están versionados.
+  - **Evidencia:** `t02-goldset.md`, `t02-labeling-guide.md`,
+    `t02-silver-labels.md`, `t02-silver-manifest.jsonl`, `t02-bakeoff.md`,
     `t02-pilot.md`, `t02-prompt-v2/v3/v4.md`, `t02-metrics.json`,
-    `databricks_notebooks/ai_extraction/thresholds_v1.json`. **Coste: 1–2 €.**
-    Piloto de 3 ofertas ejecutado: v1+reparación da schema 1.0, evidencia
-    0.957, alucinación 0.043 y skills F1 0.754; v2/v3/v4 se descartan. Faltan
-    las 90 etiquetas humanas de `dev` y el bake-off completo para fijar
+    `make_model_labels.py`, `databricks_notebooks/ai_extraction/thresholds_v1.json`.
+    **Coste:** smoke real **0,019410 USD (≈0,018 €)** con OpenCode Go (fuera del
+    techo de Databricks); aprobado ~0,5 € para las 150, extrapolación medida
+    ~0,8–0,9 €; con el bake-off (~0,4 €), total ~1,2–1,3 €, dentro de T-02
+    (1–2 €). Piloto de 3
+    ofertas ejecutado: v1+reparación da schema 1.0, evidencia 0.957, alucinación
+    0.043 y skills F1 0.754; **v2/v3 se descartan; v4 (v1 + anexo mínimo) sigue
+    candidato** y el piloto de 3 no decide. Smoke silver: 3/3 `ok` (intentos
+    1/1/2), evidencia válida y sin PII. Faltan 87 de las 90 etiquetas silver de
+    `dev`, las 60 de `test` y el bake-off completo para fijar
     prompt/modelo/umbrales.
-  - **Estimación:** 6–8 h (incluye 3–5 h de etiquetado); diff ~300–450 líneas.
-    **Punto de parada y revisión del grupo.**
+  - **Estimación:** 4–6 h de implementación y ejecución, más el spot-check humano
+    de 12 ofertas; diff ~300–450 líneas. **Punto de parada y revisión del grupo.**
 
 ## 2. Núcleo de extracción
 
@@ -150,38 +174,57 @@
 
 - [ ] **T-04 — Runner de extracción por lotes, dedup y fail-soft**
   - **Objetivo:** ejecutar el contrato sobre un DataFrame, deduplicar
-    descripciones por hash, aislar errores por fila, reintentar con backoff,
-    medir latencia y no bloquear el job.
+    descripciones por hash, calcular/obtener la versión una vez por run, aislar
+    errores por fila, reintentar con backoff, medir latencia y no bloquear el job.
   - **Entregable:** `runner.py` con una interfaz inyectable del modelo (real o
     falso); lotes, concurrencia, timeout, reintentos, estados
     `ok/error/skipped/queued`, tokens y coste; una llamada para dos ofertas con
-    la misma descripción; notebook/tarea que lo invoca.
-  - **Tests:** doble ejecución sin llamadas nuevas; misma descripción en dos
-    `job_id` → una llamada y dos mapas; fallo de una fila; timeout; rate limit;
-    JSON inválido; endpoint caído; lote vacío; hard stop con cola; conteos.
+    la misma descripción; notebook/tarea que lo invoca. El runner calcula
+    `prompt_hash = sha256(bytes del prompt)`, `schema_hash = sha256(bytes del
+    esquema)` y `version_id =
+    sha256(prompt_version|schema_version|model|prompt_hash|schema_hash)[:16]`
+    **una vez por run**, asegura la fila en `ops.ai_extraction_versions` con
+    `MERGE` y pasa el `version_id` a T-05/T-06. `model` es el endpoint de
+    producción (`databricks-gpt-oss-20b` o `llama-3.3-70b`), no el etiquetador.
+  - **Tests:** doble ejecución sin llamadas nuevas; misma terna dos veces →
+    mismo `version_id` y sin duplicados en `ops.ai_extraction_versions`; cambiar
+    `prompt_hash` → `version_id` nuevo y re-extracción; rerun con la misma
+    versión → cache hit; misma descripción en dos `job_id` → una llamada y dos
+    mapas; fallo de una fila; timeout; rate limit; JSON inválido; endpoint caído;
+    lote vacío; hard stop con cola; conteos.
   - **Comando:** `python -m pytest databricks_notebooks/tests/test_ai_idempotency.py databricks_notebooks/tests/test_ai_runner.py -q`
-  - **Hecho cuando:** los tests pasan con un modelo falso y una prueba de humo
-    real de 100 filas devuelve estados y métricas coherentes.
+  - **Hecho cuando:** los tests pasan con un modelo falso, el `version_id` es
+    determinista y una prueba de humo real de 100 filas devuelve estados y
+    métricas coherentes.
   - **Evidencia:** `evidence/t04-runner.md`. **Coste: ≤ 0,05 €.**
   - **Estimación:** 5–7 h; diff ~300–400 líneas.
 
 - [ ] **T-05 — Caché de contenido, mapa de ofertas y métricas de ejecución**
-  - **Objetivo:** persistir extracciones y mapas sin duplicar ni re-cobrar.
-  - **Entregable:** DDL de `silver.ai_description_extraction` (clave
-    `description_hash, prompt_version, schema_version, model`) y
-    `silver.ai_offer_extraction` (clave `source_scraper, job_id`); MERGEs
-    idempotentes; `ops.ai_extraction_runs`; estados y conteos; tests puros y,
-    si hay entorno, test Spark.
-  - **Tests:** doble MERGE no duplica; misma descripción en dos ofertas → una
-    fila de extracción y dos de mapa; cambia la descripción → fila nueva; cambia
-    la versión → fila nueva; `error` se reintenta; reconciliación
+  - **Objetivo:** persistir extracciones y mapas sin duplicar ni re-cobrar, con la
+    versión del contrato en una sola FK.
+  - **Entregable:** DDL de `ops.ai_extraction_versions` (`version_id` PK,
+    `prompt_version`, `schema_version`, `model`, `prompt_hash`, `schema_hash`,
+    `created_at`); `version_id` determinista
+    `sha256(prompt_version|schema_version|model|prompt_hash|schema_hash)[:16]`
+    y `MERGE` sobre esa terna para no duplicar ni crear una versión por run;
+    `silver.ai_description_extraction` con clave `(description_hash, version_id)`
+    y FK a `version_id`; `silver.ai_offer_extraction` con clave
+    `(source_scraper, job_id)` y columnas `description_hash` y `version_id`;
+    `ops.ai_extraction_runs` con `version_id`; MERGEs idempotentes; estados y
+    conteos; tests puros y, si hay entorno, test Spark.
+  - **Tests:** doble MERGE no duplica; la misma terna dos veces → mismo
+    `version_id`, una fila y sin duplicados; cambiar `prompt_hash` → versión
+    nueva y fila nueva sin sobrescribir la antigua; rerun con la misma versión →
+    cache hit; misma descripción en dos ofertas → una fila de extracción y dos
+    de mapa; cambia la descripción → fila nueva; el join a `version_id` recupera
+    prompt/esquema/modelo; `error` se reintenta; reconciliación
     `descripciones_pendientes = ok + error + omitidas + en_cola` y
     `ofertas_pendientes = mapeadas + en_cola`.
   - **Comando:** `python -m pytest databricks_notebooks/tests/test_ai_storage.py -q`
-  - **Hecho cuando:** los MERGE son idempotentes, los conteos cuadran con cola y
-    la tabla conserva el JSON crudo, la evidencia y las versiones. Si Spark no
-    está disponible, los tests puros cubren clave/reconciliación y el test de
-    integración queda `[NO VERIFICADO]`.
+  - **Hecho cuando:** los MERGE son idempotentes, el `version_id` es
+    determinista, los conteos cuadran con cola y la tabla conserva el JSON crudo,
+    la evidencia y el `version_id`. Si Spark no está disponible, los tests puros
+    cubren clave/reconciliación y el test de integración queda `[NO VERIFICADO]`.
   - **Evidencia:** `evidence/t05-idempotency.txt`. **Coste: 0 €.**
   - **Estimación:** 4–6 h; diff ~250–350 líneas. **Punto de parada y revisión
     del grupo.**
@@ -193,12 +236,16 @@
     tablas puente, sin cambiar la granularidad ni la semántica actual.
   - **Entregable:** DDL de las 19 columnas `ai_*`; `fact_offer_skills_ai`,
     `fact_offer_languages`, `fact_offer_certifications`, `fact_offer_benefits`;
-    vista `v_fact_offer_skills_all`; regla de elección de la última extracción y
-    `ai_confidence` mínimo.
+    vista `v_fact_offer_skills_all`; join por el mapa oferta→hash y
+    `version_id` a `ops.ai_extraction_versions`; regla de elección de la última
+    extracción y `ai_confidence` mínimo. `ai_prompt_version` y `ai_model` se
+    leen de la versión, no se duplican en la extracción.
   - **Tests:** oferta sin IA conserva `NULL` y sigue en `fact_offers`; oferta con
-    dos extracciones elige la última `ok`; skills regex + IA se unen con
-    `source`; no se duplican ofertas; `ai_confidence` es el mínimo; cada campo
-    del esquema tiene columna o excepción documentada.
+    dos versiones elige la última `ok`; rerun con la misma `version_id` reutiliza
+    la extracción (cache hit) sin duplicar gold; skills regex + IA se unen con
+    `source`; no se duplican ofertas; `ai_confidence` es el mínimo; un
+    `version_id` sin fila no rompe la oferta; cada campo del esquema tiene
+    columna o excepción documentada.
   - **Comando:** `python -m pytest databricks_notebooks/tests/test_ai_gold.py -q`
     y `python -m pytest databricks_notebooks/tests -q`.
   - **Hecho cuando:** la suite completa pasa y una consulta de conteos demuestra
@@ -247,8 +294,8 @@
 - [ ] **T-09 — Auditoría, métricas y revisión humana**
   - **Objetivo:** hacer visible lo que hizo la IA y permitir una revisión humana
     pequeña por run.
-  - **Entregable:** escritura de `ops.ai_extraction_runs` con ofertas,
-    descripciones, cola, tokens, coste y latencia; check en
+  - **Entregable:** escritura de `ops.ai_extraction_runs` con `version_id`,
+    ofertas, descripciones, cola, tokens, coste y latencia; check en
     `Publish_Run_Summary`; vista `gold.v_ai_review_sample` (muestra determinista
     por hash) y tabla `ops.ai_review`; documentación de la revisión.
   - **Tests:** una fila por run; tokens/coste/latencia; `degraded` visible; la

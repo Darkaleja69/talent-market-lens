@@ -6,7 +6,9 @@
 > tareas → implementador → verificador en contexto fresco → convergencia → merge
 > humano). Presupuesto: **≤ 5 € de desarrollo** y **≤ 1 €/mes** de coste marginal
 > de tokens en producción. Cualquier desviación exige aprobación previa y
-> actualización de spec, plan y tareas antes de gastar.
+> actualización de spec, plan y tareas antes de gastar. El etiquetado **silver**
+> de T-02 (aprobado ~0,5 €; extrapolación medida ~0,8–0,9 € con OpenCode Go) se
+> registra aparte, fuera del techo de producción de Databricks.
 
 ## Contexto y objetivo
 
@@ -77,7 +79,8 @@ verificable y con merge humano.
 - Si el modelo barato no alcanza los umbrales, la clave de OpenCode Go podrá
   entrar como **fallback de producción vía secret scope**, con aprobación
   explícita y coste externo registrado; no es la vía primaria y Azure OpenAI no
-  está aprobado.
+  está aprobado. En T-02 la clave de OpenCode Go se usa solo para el etiquetado
+  **silver de desarrollo**, no como fallback de producción.
 
 Toda afirmación que no pueda comprobarse con CLI, API o una prueba local quedará
 marcada `[NO VERIFICADO]`; no se abrirá el SQL warehouse para este
@@ -88,13 +91,18 @@ reconocimiento.
 - **Extracción:** salida estructurada de un modelo para una descripción y una
   versión del contrato.
 - **Contrato:** combinación versionada de prompt, JSON Schema, modelo y reglas de
-  normalización (`prompt_version`, `schema_version`, `model`).
+  normalización (`prompt_version`, `schema_version`, `model`), registrada en
+  `ops.ai_extraction_versions` y referenciada por `version_id`.
 - **Evidencia:** fragmento textual de `description_clean` que justifica un valor;
   sin evidencia válida, el valor se rechaza.
 - **Abstención:** valor `unknown` o `null` con motivo, en lugar de inventar.
-- **Gold set:** conjunto etiquetado a mano, dividido en `dev` (elegir prompt y
-  modelo) y `test` (medición final, no usada para elegir).
-- **Bake-off:** comparación controlada de 2–3 prompts y 2–3 modelos sobre el
+- **Gold set:** conjunto de referencia dividido en `dev` (elegir prompt y
+  modelo) y `test` (medición final, no usada para elegir). En T-02 sus etiquetas
+  son **silver**, no gold humano: las genera DeepSeek V4 Pro vía OpenCode Go
+  (`variant=high`), con `labeler="model:deepseek-v4-pro"` y `draft=true`. La
+  calidad absoluta queda `[NO VERIFICADO]` hasta el spot-check humano de 12
+  ofertas y T-12.
+- **Bake-off:** comparación controlada de prompts y modelos sobre el
   split `dev`, con métricas y coste.
 - **Hard stop:** límite de tokens o de coste que detiene la extracción y deja el
   resto en cola, sin fallar el job.
@@ -112,9 +120,14 @@ reconocimiento.
 **Criterio (EARS):** Cuando se extraiga cualquier campo de `description_clean`,
 deberá existir un contrato versionado —prompt, JSON Schema, modelo y reglas de
 normalización— que permita reproducir el resultado; ninguna fila se escribirá
-sin `prompt_version`, `schema_version` y `model`, y un cambio en cualquiera de
-los tres deberá generar una versión nueva y una re-extracción explícita, no
-sobrescribir resultados antiguos.
+sin una FK `version_id` a `ops.ai_extraction_versions` (`prompt_version`,
+`schema_version`, `model` —endpoint de producción—, `prompt_hash`, `schema_hash`,
+`created_at`). `version_id` será determinista a partir de
+`sha256(prompt_version|schema_version|model|prompt_hash|schema_hash)[:16]` y la
+tabla se asegurará con `MERGE` sobre esa terna: la misma terna produce siempre el
+mismo `version_id` y no se crea una versión por run. Un cambio en prompt, esquema
+o modelo (hash distinto) insertará una versión nueva y una re-extracción
+explícita, no sobrescribirá resultados antiguos.
 
 **Comando verificable:**
 `python databricks_notebooks/ai_extraction/cli.py contract --check` valida que
@@ -175,11 +188,14 @@ de contacto (email/teléfono).
 
 **Criterio (EARS):** Cuando se repita un run o se reprocese una oferta, el
 sistema deberá reutilizar la extracción existente si coinciden
-`sha256(description_clean normalizada)`, `prompt_version`, `schema_version` y
-`model`, sin volver a llamar al modelo ni duplicar filas; la misma descripción en
-dos ofertas deberá resolverse con **una sola llamada** y dos filas de mapa
-oferta→descripción. Una fila con estado `error` podrá reintentarse con backoff, y
-la reconciliación deberá cuadrar también con hard stop y cola:
+`sha256(description_clean normalizada)` y `version_id` (que fija
+`prompt_version`, `schema_version` y `model`), sin volver a llamar al modelo ni
+duplicar filas; `version_id` se calcula/obtiene una vez por run con la terna y
+los hashes del contrato (T-04) y se pasa a T-05/T-06, sin crear una versión nueva
+por run. La misma descripción en dos ofertas deberá resolverse con **una sola
+llamada** y dos filas de mapa oferta→descripción. Una fila con estado `error`
+podrá reintentarse con backoff, y la reconciliación deberá cuadrar también con
+hard stop y cola:
 `descripciones_pendientes = ok + error + omitidas + en_cola` y
 `ofertas_pendientes = ofertas_mapeadas + ofertas_en_cola`.
 
@@ -212,26 +228,38 @@ estados, reintentos y que el job sigue.
 
 **Criterio (EARS):** Antes de implementar la tarea de producción, deberá existir
 un gold set estratificado de **120–150 ofertas** (90 `dev` / 60 `test` con 150;
-75/45 con 120) con guía de etiquetado, y un bake-off de **2–3 prompts × 2–3
-modelos** sobre `dev`; el plan fijará los umbrales definitivos en T-02 a partir
-de la línea base (regex/LinkedIn) y del bake-off, y el cierre deberá demostrar
-que el contrato elegido los cumple en `test`, sin haber elegido el prompt con
-los datos de `test`.
+75/45 con 120) con guía de etiquetado, y un bake-off de **2 prompts × 2 modelos**
+sobre `dev`. Las etiquetas de T-02 son **silver**, no gold humano: las genera
+DeepSeek V4 Pro vía OpenCode Go (`providerID=opencode-go`, `id=deepseek-v4-pro`,
+`variant=high`), se marcan `labeler="model:deepseek-v4-pro"` y `draft=true`, y se
+validan con el contrato v1. El etiquetador es DeepSeek V4 Pro; ninguno de los
+modelos evaluados (`databricks-gpt-oss-20b` y
+`databricks-meta-llama-3-3-70b-instruct`) generó las etiquetas, y GPT-OSS-120B
+no entra por truncamiento a 1.200 tokens. La persona revisará después **12
+ofertas estratificadas** como spot-check; hasta entonces la calidad absoluta y
+los umbrales absolutos quedan `[NO VERIFICADO]`. El bake-off mide las 90 de `dev`
+con `prompt_v1` y `prompt_v4`, y los modelos `databricks-gpt-oss-20b` y
+`databricks-meta-llama-3-3-70b-instruct`; el plan calibra los umbrales con la
+línea base y el bake-off, y el cierre deberá demostrar en `test` lo que el
+spot-check y T-12 confirmen, sin haber elegido el prompt con los datos de `test`.
 
 Métricas mínimas a medir y reportar: validez de esquema, validez de evidencia,
 tasa de alucinación (valor sin evidencia o evidencia que no lo sostiene),
 precisión/recall/F1 por campo, exactitud de escalares, cobertura, tasa de
-abstención, latencia p50/p95 y coste por 1.000 ofertas. Los umbrales se guardan
-en `thresholds_v1.json`; el comando `eval` falla si **cualquiera** incumple. Las
-etiquetas del gold set conservan `description_clean`; sin ella, `eval` no puede
-medir evidencia/alucinación y las marca `[NO VERIFICADO]` o falla, nunca las da
-por verdes.
+abstención, latencia p50/p95 y coste por 1.000 ofertas. Con etiquetas silver
+miden **concordancia con el etiquetador**, no verdad humana. Los umbrales
+provisionales se guardan en `thresholds_v1.json`; el comando `eval` falla si
+**cualquiera** incumple, pero la aprobación absoluta queda `[NO VERIFICADO]`
+hasta el spot-check de 12 y T-12. Las etiquetas del gold set conservan
+`description_clean`; sin ella, `eval` no puede medir evidencia/alucinación y las
+marca `[NO VERIFICADO]` o falla, nunca las da por verdes.
 
 **Comando verificable:**
 `python databricks_notebooks/ai_extraction/cli.py eval --gold <gold.jsonl> --predictions <pred.jsonl> --split test --thresholds <thresholds_v1.json> --report <out>`
-sale con 0 solo si se cumplen todos los umbrales aprobados en T-02.
+sale con 0 solo si se cumplen todos los umbrales provisionales de T-02.
 
-**Evidencia:** `evidence/t02-goldset.md`, `evidence/t02-bakeoff.md`,
+**Evidencia:** `evidence/t02-goldset.md`, `evidence/t02-silver-labels.md`,
+`evidence/t02-silver-manifest.jsonl`, `evidence/t02-bakeoff.md`,
 `evidence/t02-metrics.json` y `thresholds_v1.json`.
 
 ### RF-7 — Coste medido, hard stop y presupuesto
@@ -242,7 +270,9 @@ detenerse antes de superar el **techo por run** y el **techo mensual de 1 €**;
 si la cola pendiente no cabe, procesará solo hasta el límite, dejará el resto en
 cola y lo registrará. No se hará backfill completo del histórico en esta spec.
 Todo gasto de desarrollo y producción se anotará en `docs/costs.md` con motivo,
-identificador y coste.
+identificador y coste. El etiquetado silver de T-02 (aprobado ~0,5 €;
+extrapolación medida ~0,8–0,9 € con OpenCode Go) está aprobado como gasto de
+desarrollo y **no** consume el techo de producción de Databricks.
 
 **Comando verificable:**
 `python databricks_notebooks/ai_extraction/cli.py cost --pending <n> --input-tokens <i> --output-tokens <o> --model <m> --cap-run-eur 0.25 --cap-month-eur 1.00 --month-to-date-eur <gastado>`
@@ -266,7 +296,9 @@ multivalor (`fact_offer_skills_ai`, `fact_offer_languages`,
 `fact_offer_certifications`, `fact_offer_benefits`); la unión con la tabla actual
 de skills se hará en una vista con columna `source`, y una oferta sin extracción
 deberá conservar `NULL` sin alterar las 29 columnas ni la semántica actual. La
-extracción elegida será la última `ok` para el hash de la descripción; si el
+extracción elegida será la última `ok` para el hash de la descripción y su
+`version_id`; de `ops.ai_extraction_versions` salen `ai_prompt_version` y
+`ai_model`, y `ai_extracted_at` sale de la extracción. Si el
 `job_id` existe en varias fuentes, se prefiere la fuente ganadora de la
 deduplicación y, si no hay, cualquiera `ok` (mayor confianza y luego más
 reciente). `ai_confidence` será el **mínimo** de las confianzas de los valores
@@ -305,7 +337,8 @@ consultas en la ventana.
 ### RF-10 — Auditoría, observabilidad y revisión humana por muestreo
 
 **Criterio (EARS):** Cada ejecución deberá dejar una fila en
-`ops.ai_extraction_runs` con modelo, versiones, descripciones
+`ops.ai_extraction_runs` con `version_id` (FK a `ops.ai_extraction_versions`, que
+aporta modelo y versiones), descripciones
 pendientes/ok/error/omitidas/en cola, ofertas mapeadas, tokens de entrada/salida,
 coste estimado, latencia p50/p95, aciertos de caché y estado; además, deberá
 seleccionar una **muestra determinista por hash** (pseudoaleatoria reproducible)
@@ -460,21 +493,27 @@ evidencia en `evidence/t12-prod-run.txt`.
 ## Criterios de finalización
 
 - Contrato, prompt, esquema y modelo elegidos en T-02 con bake-off y métricas;
-  gold set `dev`/`test` etiquetado y documentado; `thresholds_v1.json` aprobado.
+  gold set `dev`/`test` con etiquetas **silver** documentadas y spot-check humano
+  de 12 ofertas; `thresholds_v1.json` provisional aprobado y umbrales absolutos
+  confirmados en el spot-check/T-12.
 - Validez de esquema y evidencia, alucinación y F1 dentro de los umbrales
-  aprobados en T-02; tests adversarios de inyección y PII (email/teléfono) en
-  verde; la detección de nombres propios queda `[NO VERIFICADO]`.
+  provisionales de T-02, con la comprobación absoluta en el spot-check/T-12;
+  tests adversarios de inyección y PII (email/teléfono) en verde; la detección de
+  nombres propios queda `[NO VERIFICADO]`.
 - Idempotencia por contenido y mapa oferta→descripción probados; una descripción
   duplicada genera una sola llamada; `descripciones_pendientes = ok + error +
   omitidas + en_cola` y `ofertas_pendientes = mapeadas + en_cola` reconciliados.
-- `silver.ai_description_extraction`, `silver.ai_offer_extraction`,
+- `ops.ai_extraction_versions`, `silver.ai_description_extraction` (clave
+  `description_hash, version_id`), `silver.ai_offer_extraction`,
   `ops.ai_extraction_runs`, las 19 columnas escalares y las 4 tablas puente en
   gold; `fact_offers` conserva su granularidad y las ofertas sin IA; la vista de
   skills une regex + IA con `source`.
 - Export de Power BI con 50 columnas (31 actuales + 19 de IA), sin tablas puente,
   `meta.json` intacto y refresh completo validado con el warehouse `STOPPED`.
 - Coste marginal ≤ 1 €/mes, hard stop por run y mes probado, cola visible y
-  gasto registrado en `docs/costs.md`; presupuesto de desarrollo ≤ 5 €.
+  gasto registrado en `docs/costs.md`; presupuesto de desarrollo ≤ 5 € (aprobado
+  ~0,5 €; extrapolación medida ~0,8–0,9 € de etiquetas silver de OpenCode Go,
+  fuera del techo de producción).
 - Tarea de IA integrada en el job semanal, run total ≤ 25 min, sin bloquear
   gold/exports/dashboard; un job aparte solo con aprobación explícita.
 - `convergence.md` completo y `cli.py convergence --check` en verde, verificación

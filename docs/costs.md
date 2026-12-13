@@ -373,9 +373,19 @@ al menos un despertar.
   `specs/013-Governed-AI-Extraction/evidence/t01-feasibility.md`.
 - **T-02 piloto (2026-12-13): céntimos (estimación).** 12 llamadas a
   `databricks-gpt-oss-20b` (v1–v4 × 3 ofertas), sin clúster ni SQL. El
-  bake-off completo y las 90 etiquetas humanas siguen pendientes; presupuesto
-  total de T-02 1–2 €. Detalle en
+  bake-off completo sigue pendiente; presupuesto total de T-02 1–2 €. Detalle en
   `specs/013-Governed-AI-Extraction/evidence/t02-metrics.json`.
+- **T-02a etiquetas silver (2026-12-13): 0,019410 USD ≈ 0,018 €.** Smoke real de
+  3 ofertas `dev` con DeepSeek V4 Pro vía OpenCode Go (`variant=high`,
+  concurrencia 1), 3/3 `ok`; 68 evidencias válidas y sin PII de contacto. Es
+  gasto de desarrollo **fuera del techo de producción de Databricks**. La
+  proyección para las 150 es **~0,8–0,9 €** (aprobado ~0,5 €; dentro del techo
+  de T-02 de 1–2 €). Detalle en
+  `specs/013-Governed-AI-Extraction/evidence/t02-silver-labels.md`.
+- **T-02 bake-off Databricks (pendiente): ~0,4 € estimados.** 90 `dev` × 2
+  prompts (`prompt_v1`, `prompt_v4`) × 2 modelos (`databricks-gpt-oss-20b`,
+  `databricks-meta-llama-3-3-70b-instruct`), 360 llamadas con precios de lista.
+  La tarifa real por DBU queda `[NO VERIFICADO]`.
 - **T-08/T-12 (pendiente):** run de dev y run programado ordinario; tokens
   ≤1 €/mes con hard stop.
 

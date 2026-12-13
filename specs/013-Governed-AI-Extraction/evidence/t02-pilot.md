@@ -21,7 +21,7 @@
 | `evidence_valid_rate` (fila) | 0.00 | Ninguna fila queda 100 % limpia; el motivo suele ser `r` ausente. |
 | `hallucination_rate` | 0.149 | 14,9 % de valores aceptados sin evidencia válida. |
 | `skills_f1` | 0.754 | Base razonable; el modelo añade sinónimos y variantes. |
-| `skills_must_f1` | 0.696 | Debe mejorar con prompt v2. |
+| `skills_must_f1` | 0.696 | Debe mejorar en el bake-off (v1/v4). |
 | `coverage` (fila) | 0.00 | El `eval` solo cuenta filas `status=ok`; una abstención sin `r` invalida la fila. |
 | `education_accuracy` | 0.00 | Etiqueta draft `bachelor` vs modelo `unknown` en “bachelor's or master's”. |
 | `ai_usage_accuracy` | 0.00 | El modelo duda (`uses=null`/`unknown`) en roles claramente GenAI. |
@@ -93,20 +93,24 @@ fallan son candidatos a evidencia solo de título o etiquetas draft.
 - **v1 + reparación de evidencia es el mejor candidato del piloto:** schema 1.0,
   evidencia 0.957, alucinación 0.043, skills F1 0.754, must 0.696, cobertura
   1.0. Está cerca de los umbrales de evidencia/alucinación sin tocar el prompt.
-- v2/v3/v4 no superan a v1; las reescrituras largas degradan JSON y skills.
+- v2/v3 no superan a v1 en el piloto; **v4 (v1 + anexo mínimo) sigue
+  candidato** y se decide en el bake-off de 90. Las reescrituras largas degradan
+  JSON y skills.
 - La reparación determinista (longitud + paráfrasis) se queda; no cambia el
-  prompt activo ni rellena `r` por defecto. El prompt activo sigue siendo v1.
-- La elección definitiva de prompt/modelo/umbrales requiere las 90 etiquetas
-  humanas de `dev`; el piloto de 3 ofertas no es suficiente. Con el gold humano
-  se decidirá si v1 basta o si hace falta un ajuste de esquema (`r` no nulo) o
-  un modelo más caro.
+  prompt activo ni rellena `r` por defecto. El prompt activo sigue siendo v1
+  hasta el bake-off.
+- La elección final de prompt/modelo/umbrales requiere las 90 etiquetas
+  **silver** de `dev` (T-02a, no gold humano; ver `t02-silver-labels.md`); el
+  piloto de 3 ofertas no es suficiente. Con el gold silver se decidirá si v1 o
+  v4 basta o si hace falta un ajuste de esquema (`r` no nulo) o un modelo más
+  caro.
 
 Lectura: v2 mejora evidencia/alucinación y los motivos `r`, pero **pierde
 esquema y skills**. La causa principal es que v2 extrae solo la línea
 “Mandatory Skills” y no recorre toda la descripción; además una fila queda
 schema-invalid por evidencias de más de 120 caracteres, y confunde años de
-experiencia con duración del contrato. v2 no es el ganador; hace falta un v3
-híbrido.
+experiencia con duración del contrato. v2 no es el ganador; por eso el candidato
+es **v4** (v1 + anexo mínimo), no v3.
 
 ## Acciones para T-02
 
@@ -122,11 +126,14 @@ híbrido.
    `evidence_valid_rate` = valores con evidencia válida / valores extraídos;
    mantener `hallucination_rate` a nivel de valor. Tests con una predicción
    parcialmente inválida.
-3. **Re-pilot:** 3 ofertas con prompt v2 y el eval corregido; comparar F1,
-   evidencia, cobertura y coste. Si mejora, pasar a 90 `dev`.
-4. **Etiquetas draft:** revisar `seniority` (solo título), educación
-   “bachelor's or master's” y beneficios; anotar la ambigüedad. La decisión
-   final sigue siendo humana.
+3. **Re-pilot:** 3 ofertas con `prompt_v4` (v1 + anexo mínimo) y el eval
+   corregido; comparar F1, evidencia, cobertura y coste. Si mejora, pasar a 90
+   `dev`. El piloto de 3 no decide prompt ni modelo.
+4. **Etiquetas:** el gold set es **silver** (DeepSeek V4 Pro vía OpenCode Go,
+   `draft=true`), no humano; la persona hará un spot-check de 12 ofertas.
+   Revisar `seniority` (solo título), educación “bachelor's or master's” y
+   beneficios; la calidad absoluta queda `[NO VERIFICADO]` hasta el spot-check y
+   T-12.
 
 ## Coste
 
