@@ -96,6 +96,9 @@ quedan `[NO VERIFICADO]`.
   (≈ 0,32 €).
 - Total ≈ 0,41 USD (≈ 0,38 €, redondeado ~0,4 €), dentro de los 1–2 €
   presupuestados. El piloto añade céntimos.
+- **Medición T-02b:** el smoke real de 4 llamadas proyecta **~0,65–0,68 €** para
+  las 360 (20B ~0,51–0,58 €/1.000; 70B ~2,94–3,17 €/1.000); se revisa antes de
+  lanzar el bake-off completo.
 
 ## Riesgos
 

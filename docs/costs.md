@@ -382,10 +382,17 @@ al menos un despertar.
   proyección para las 150 es **~0,8–0,9 €** (aprobado ~0,5 €; dentro del techo
   de T-02 de 1–2 €). Detalle en
   `specs/013-Governed-AI-Extraction/evidence/t02-silver-labels.md`.
-- **T-02 bake-off Databricks (pendiente): ~0,4 € estimados.** 90 `dev` × 2
+- **T-02b smoke del bake-off (2026-12-13): 0,007236 €.** 4 llamadas reales
+  (1 oferta `dev` × `v1`/`v4` × 20B/70B), 4/4 `ok`, sin errores ni fallbacks.
+  Gasto de desarrollo fuera de producción; la factura real de Databricks queda
+  `[NO VERIFICADO]`. Detalle en
+  `specs/013-Governed-AI-Extraction/evidence/t02-bakeoff-status.md`.
+- **T-02 bake-off completo (pendiente): ~0,68 € estimados.** 90 `dev` × 2
   prompts (`prompt_v1`, `prompt_v4`) × 2 modelos (`databricks-gpt-oss-20b`,
-  `databricks-meta-llama-3-3-70b-instruct`), 360 llamadas con precios de lista.
-  La tarifa real por DBU queda `[NO VERIFICADO]`.
+  `databricks-meta-llama-3-3-70b-instruct`), 360 llamadas. El plan estimaba
+  ~0,4 €; el smoke con tokens medidos proyecta ~0,68 € (20B ~0,57–0,59 €/1.000,
+  70B ~2,93–3,15 €/1.000). Sigue dentro del techo de T-02 (1–2 €). La tarifa
+  real por DBU queda `[NO VERIFICADO]`.
 - **T-08/T-12 (pendiente):** run de dev y run programado ordinario; tokens
   ≤1 €/mes con hard stop.
 

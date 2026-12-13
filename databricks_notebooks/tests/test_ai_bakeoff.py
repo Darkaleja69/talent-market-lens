@@ -1,0 +1,424 @@
+"""Tests for the T-02 bake-off pure helpers (body, parser, metrics table)."""
+import copy
+import importlib.util
+import io
+import json
+import sys
+import urllib.error
+from pathlib import Path
+
+import pytest
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+from ai_extraction import bakeoff, contract  # noqa: E402
+from _ai_fixtures import (  # noqa: E402
+    DESCRIPTION,
+    gold_record,
+    prediction_record,
+    valid_extraction,
+)
+
+_SCRIPT = (
+    Path(__file__).resolve().parents[2]
+    / "specs"
+    / "013-Governed-AI-Extraction"
+    / "evidence"
+    / "run_bakeoff.py"
+)
+_SPEC = importlib.util.spec_from_file_location("run_bakeoff_tools", _SCRIPT)
+run_bakeoff = importlib.util.module_from_spec(_SPEC)
+_SPEC.loader.exec_module(run_bakeoff)
+
+
+def _usage(model="gpt-oss-20b", latency_ms=100):
+    return {
+        "input_tokens": 1000,
+        "output_tokens": 500,
+        "model": model,
+        "latency_ms": latency_ms,
+    }
+
+
+def test_request_body_has_strict_schema_without_secrets():
+    body = bakeoff.request_body(
+        [{"role": "system", "content": "system"}, {"role": "user", "content": "user"}],
+        contract.load_schema(),
+    )
+    assert body["temperature"] == 0
+    assert body["max_tokens"] == 1200
+    assert body["reasoning_effort"] == "low"
+    response_format = body["response_format"]
+    assert response_format["type"] == "json_schema"
+    assert response_format["json_schema"]["strict"] is True
+    assert response_format["json_schema"]["schema"]["schema_version"] == "v1"
+    text = json.dumps(body).lower()
+    for secret in ("authorization", "bearer", "access_token", "secret"):
+        assert secret not in text
+    without = bakeoff.request_body(
+        [{"role": "user", "content": "x"}],
+        contract.load_schema(),
+        include_response_format=False,
+        include_reasoning_effort=False,
+    )
+    assert "response_format" not in without
+    assert "reasoning_effort" not in without
+
+
+def test_parse_response_and_content_valid_and_invalid():
+    expected = valid_extraction()
+    payload = {
+        "choices": [
+            {
+                "message": {"content": json.dumps(expected)},
+                "finish_reason": "stop",
+            }
+        ],
+        "usage": {"prompt_tokens": 12, "completion_tokens": 34},
+    }
+    parsed = bakeoff.parse_response(payload)
+    assert parsed["content"]
+    assert parsed["usage"]["prompt_tokens"] == 12
+    assert bakeoff.parse_content(parsed["content"]) == expected
+    assert bakeoff.parse_content(f"```json\n{json.dumps(expected)}\n```") == expected
+    with pytest.raises(ValueError):
+        bakeoff.parse_content("[1, 2]")
+    with pytest.raises(ValueError):
+        bakeoff.parse_content("not json")
+    with pytest.raises(ValueError):
+        bakeoff.parse_response({"choices": []})
+    with pytest.raises(ValueError):
+        bakeoff.parse_response({"choices": [{"message": {}}]})
+
+
+def test_prediction_from_response_and_fake_completion_are_deterministic():
+    expected = valid_extraction()
+    content = json.dumps(expected)
+    payload = {
+        "choices": [{"message": {"content": content}, "finish_reason": "stop"}],
+        "usage": {"prompt_tokens": 10, "completion_tokens": 20},
+    }
+    prediction = bakeoff.prediction_from_response(
+        "sample", payload, "prompt text", "gpt-oss-20b", 123
+    )
+    assert prediction["sample_id"] == "sample"
+    assert prediction["usage"]["input_tokens"] == 10
+    assert prediction["usage"]["output_tokens"] == 20
+    assert prediction["usage"]["model"] == "gpt-oss-20b"
+    assert prediction["usage"]["latency_ms"] == 123
+    assert bakeoff.parse_content(prediction["extraction"]) == expected
+
+    first = bakeoff.fake_completion(expected, "prompt text", "gpt-oss-20b")
+    second = bakeoff.fake_completion(expected, "prompt text", "gpt-oss-20b")
+    assert first == second
+    assert bakeoff.parse_content(
+        bakeoff.parse_response(first)["content"]
+    ) == expected
+
+
+def test_evaluate_combinations_perfect_and_partial():
+    gold = [
+        gold_record("a", valid_extraction(), split="dev", description=DESCRIPTION),
+        gold_record("b", valid_extraction(), split="dev", description=DESCRIPTION),
+    ]
+    perfect = [
+        prediction_record("a", valid_extraction(), usage=_usage()),
+        prediction_record("b", valid_extraction(), usage=_usage()),
+    ]
+    partial_extraction = copy.deepcopy(valid_extraction())
+    partial_extraction["skills"][0] = {
+        "name": "COBOL",
+        "must": True,
+        "c": "high",
+        "e": "COBOL is required",
+    }
+    partial = [
+        prediction_record("a", valid_extraction(), usage=_usage()),
+        prediction_record("b", partial_extraction, usage=_usage()),
+    ]
+    results = bakeoff.evaluate_combinations(
+        gold,
+        {("v1", "20b"): perfect, ("v4", "20b"): partial},
+        thresholds=contract.load_thresholds(),
+    )
+    by_combo = {result["combo"]: result for result in results}
+    assert by_combo["v1/20b"]["metrics"]["schema_valid_rate"] == 1.0
+    assert by_combo["v1/20b"]["metrics"]["evidence_valid_rate"] == 1.0
+    assert by_combo["v1/20b"]["metrics"]["hallucination_rate"] == 0.0
+    assert by_combo["v1/20b"]["passed"] is True
+    assert by_combo["v4/20b"]["metrics"]["schema_valid_rate"] == 1.0
+    assert by_combo["v4/20b"]["metrics"]["evidence_valid_rate"] < 1.0
+    assert by_combo["v4/20b"]["passed"] is False
+    recommendation = bakeoff.recommendation(results, min_samples=1)
+    assert "v1/20b" in recommendation
+    assert "insuficiente" in bakeoff.recommendation(results, min_samples=10).lower()
+    failures = bakeoff.summarize_failures(results)
+    assert "v4/20b" in failures
+    assert "DESCRIPTION" not in failures
+    assert "@" not in failures
+
+
+def test_metrics_table_is_markdown_without_text_or_pii():
+    gold = [
+        gold_record("a", valid_extraction(), split="dev", description=DESCRIPTION),
+    ]
+    predictions = [prediction_record("a", valid_extraction(), usage=_usage())]
+    results = bakeoff.evaluate_combinations(
+        gold, {("v1", "20b"): predictions}, thresholds=contract.load_thresholds()
+    )
+    table = bakeoff.metrics_table(results)
+    assert table.startswith("| combo | n |")
+    assert "v1/20b" in table
+    assert "schema" in table
+    assert "Sí" in table or "No" in table
+    assert "@" not in table
+    assert "DESCRIPTION" not in table
+    assert "http" not in table.lower()
+    assert len(table.splitlines()) == 3
+
+
+def test_sanitize_text_redacts_secrets_and_pii():
+    raw = (
+        '{"access_token": "abc123", "authorization": "Bearer xyz", '
+        '"password": "supersecret", "email": "a@b.com", '
+        '"phone": "+34 600 123 456", "note": "id 123456789"}'
+    )
+    clean = bakeoff.sanitize_text(raw)
+    for secret in ("abc123", "xyz", "supersecret", "a@b.com", "600 123 456", "123456789"):
+        assert secret not in clean
+    assert "[redacted" in clean
+    long_token = "A" * 50
+    assert long_token not in bakeoff.sanitize_text(f"Authorization: {long_token}")
+    assert "token=plainvalue" not in bakeoff.sanitize_text("token=plainvalue")
+
+
+def test_capability_fallback_and_retry_helpers():
+    assert bakeoff.fallback_flags("70b", 400, True, False) == {
+        "include_response_format": False,
+        "include_reasoning_effort": False,
+    }
+    assert bakeoff.fallback_flags("20b", 400, True, True) == {
+        "include_response_format": True,
+        "include_reasoning_effort": False,
+    }
+    assert bakeoff.fallback_flags("20b", 400, True, False) is None
+    assert bakeoff.fallback_flags("70b", 500, True, False) is None
+    assert bakeoff.should_retry_status(429) is True
+    assert bakeoff.should_retry_status(503) is True
+    assert bakeoff.should_retry_status(400) is False
+    assert bakeoff.retry_delay(1) == 1.0
+    assert bakeoff.retry_delay(2) == 2.0
+    assert bakeoff.retry_delay(10) == 8.0
+
+
+def test_is_literal_token_and_sanitize():
+    assert bakeoff.is_literal_token("dapi1234567890") is True
+    assert bakeoff.is_literal_token("env:DATABRICKS_TOKEN") is False
+    assert bakeoff.is_literal_token("profile:other") is False
+    assert bakeoff.is_literal_token("") is False
+
+
+def test_script_sanitize_and_dev_filter(tmp_path):
+    assert "abc123" not in run_bakeoff._sanitize(
+        '{"access_token": "abc123", "password": "supersecret"}'
+    )
+    assert "a@b.com" not in run_bakeoff._sanitize("contact a@b.com")
+    labels = tmp_path / "labels.jsonl"
+    labels.write_text(
+        "\n".join(
+            [
+                json.dumps({"sample_id": "dev", "split": "dev"}),
+                json.dumps({"sample_id": "test", "split": "test"}),
+            ]
+        ),
+        encoding="utf-8",
+    )
+    rows = run_bakeoff._read_labels(labels)
+    assert [row["sample_id"] for row in rows] == ["dev"]
+
+
+def test_script_call_json_falls_back_by_capability(monkeypatch):
+    bodies = []
+
+    def fake_invoke(host, token, endpoint, body, timeout=120):
+        bodies.append(body)
+        if len(bodies) == 1:
+            raise run_bakeoff.HttpCallError(400, "generic capability error")
+        return {"choices": [{"message": {"content": "{}"}}]}
+
+    monkeypatch.setattr(run_bakeoff, "_invoke", fake_invoke)
+    result = run_bakeoff._call_json(
+        "https://host",
+        "synthetic-token",
+        "endpoint",
+        [{"role": "user", "content": "x"}],
+        contract.load_schema(),
+        "70b",
+    )
+    assert "response_format" in bodies[0]
+    assert "response_format" not in bodies[1]
+    assert result["fallback"] == "sin response_format"
+
+
+def test_script_report_marks_dry_run_and_metrics(tmp_path):
+    gold = [gold_record("a", valid_extraction(), split="dev", description=DESCRIPTION)]
+    predictions = [prediction_record("a", valid_extraction(), usage=_usage())]
+    results = bakeoff.evaluate_combinations(
+        gold, {("v1", "20b"): predictions}, thresholds=contract.load_thresholds()
+    )
+    meta = {
+        "generated_at": "2026-12-13T00:00:00+00:00",
+        "labels": "local.jsonl",
+        "samples": 1,
+        "prompts": ["v1"],
+        "models": ["20b"],
+        "profile": "vs_code",
+        "dry_run": True,
+    }
+    report_path = tmp_path / "report.md"
+    metrics_path = tmp_path / "metrics.json"
+    incidents = ['{"access_token": "abc123"}']
+    errors = [
+        {
+            "prompt": "v1",
+            "model": "20b",
+            "sample_id": "a",
+            "error": "contact a@b.com",
+        }
+    ]
+    fallbacks = [
+        {
+            "prompt": "v1",
+            "model": "70b",
+            "sample_id": "a",
+            "fallback": "password=supersecret",
+        }
+    ]
+    run_bakeoff._write_report(report_path, results, "insuficiente", incidents, meta)
+    run_bakeoff._write_metrics(metrics_path, results, meta, errors, fallbacks)
+    report = report_path.read_text(encoding="utf-8")
+    metrics = json.loads(metrics_path.read_text(encoding="utf-8"))
+    assert "**dry-run**" in report
+    assert "Sin descripciones ni PII" in report
+    assert "abc123" not in report
+    assert metrics["dry_run"] is True
+    assert metrics["samples"] == 1
+    assert "a@b.com" not in json.dumps(metrics)
+    assert "supersecret" not in json.dumps(metrics)
+
+
+def test_script_invoke_retries_429(monkeypatch):
+    calls = []
+
+    class Response:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            return False
+
+        def read(self):
+            return b'{"choices":[{"message":{"content":"{}"}}]}'
+
+    def fake_urlopen(request, timeout=120):
+        calls.append(request.full_url)
+        if len(calls) == 1:
+            raise urllib.error.HTTPError(
+                request.full_url,
+                429,
+                "rate",
+                {},
+                io.BytesIO(b'{"message":"rate limited"}'),
+            )
+        return Response()
+
+    monkeypatch.setattr(run_bakeoff.urllib.request, "urlopen", fake_urlopen)
+    monkeypatch.setattr(run_bakeoff.time, "sleep", lambda seconds: None)
+    payload = run_bakeoff._invoke("https://host", "synthetic", "endpoint", {})
+    assert payload["choices"][0]["message"]["content"] == "{}"
+    assert len(calls) == 2
+
+
+def test_auth_token_prefers_command_and_falls_back(monkeypatch):
+    monkeypatch.setattr(
+        run_bakeoff.subprocess,
+        "run",
+        lambda *args, **kwargs: type(
+            "Completed", (), {"returncode": 0, "stdout": '{"access_token": "synthetic"}'}
+        )(),
+    )
+    monkeypatch.setattr(
+        run_bakeoff, "_databricks_config_token", lambda profile: "configpat"
+    )
+    assert run_bakeoff._auth_token("vs_code") == "synthetic"
+    monkeypatch.setattr(
+        run_bakeoff.subprocess,
+        "run",
+        lambda *args, **kwargs: type(
+            "Completed", (), {"returncode": 1, "stdout": ""}
+        )(),
+    )
+    assert run_bakeoff._auth_token("vs_code") == "configpat"
+    monkeypatch.setattr(
+        run_bakeoff, "_databricks_config_host", lambda profile: "https://host"
+    )
+    assert run_bakeoff._auth_host("vs_code") == "https://host"
+
+
+def test_sanitize_text_redacts_pat_and_api_keys_but_preserves_pii_in_raw():
+    pat = "dapi" + "a" * 34  # 38 chars, the real PAT shape
+    raw = (
+        f"X-Api-Key: {pat} api-key=anotherkey "
+        '{"apiKey": "thirdkey"} normal text'
+    )
+    clean = bakeoff.sanitize_text(raw)
+    assert pat not in clean
+    assert "anotherkey" not in clean
+    assert "thirdkey" not in clean
+    preserved = bakeoff.redact_secrets(
+        "normal text a@b.com +34 600 123 456"
+    )
+    assert "normal text" in preserved
+    assert "a@b.com" in preserved
+    assert "+34 600 123 456" in preserved
+
+
+def test_save_raw_redacts_secrets_but_keeps_scoring_text(tmp_path):
+    pat = "dapi" + "b" * 34
+    content = (
+        f"normal text {pat} api-key: secretvalue keep a@b.com "
+        "+34 600 123 456"
+    )
+    result = {
+        "status": "ok",
+        "fallback": "",
+        "latency_ms": 1,
+        "usage": {"input_tokens": 1, "output_tokens": 1},
+        "error": None,
+        "payload": {
+            "choices": [{"message": {"content": content}}],
+            "access_token": "topsecret",
+            "X-Api-Key": "apisecret",
+        },
+    }
+    path = run_bakeoff._save_raw(
+        tmp_path, ("v1", "20b"), {"sample_id": "sample"}, result
+    )
+    saved = json.loads(path.read_text(encoding="utf-8"))
+    saved_content = saved["response"]["choices"][0]["message"]["content"]
+    assert pat not in saved_content
+    assert "secretvalue" not in saved_content
+    assert "normal text" in saved_content
+    assert "a@b.com" in saved_content
+    assert "+34 600 123 456" in saved_content
+    assert saved["response"]["access_token"] == "[redacted]"
+    assert saved["response"]["X-Api-Key"] == "[redacted]"
+
+
+def test_resolve_choices():
+    assert bakeoff.resolve_prompts("both") == ["v1", "v4"]
+    assert bakeoff.resolve_models("both") == ["20b", "70b"]
+    with pytest.raises(ValueError):
+        bakeoff.resolve_prompts("v2")
+    with pytest.raises(ValueError):
+        bakeoff.resolve_models("8b")

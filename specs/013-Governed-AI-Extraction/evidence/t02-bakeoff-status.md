@@ -1,0 +1,100 @@
+# T-02b — Estado del bake-off (smoke de 4 combinaciones)
+
+> Smoke de autenticación, `response_format`, parseo y métricas. **No es el
+> bake-off**: usa 1 oferta `dev` y 4 llamadas, no las 360. Sin descripciones,
+> títulos, empresas ni PII; solo agregados e identificadores.
+
+## Comando
+
+```powershell
+python specs/013-Governed-AI-Extraction/evidence/run_bakeoff.py `
+  --labels C:\Users\aleja\Documents\talent-market-lens-013-local-data\t02-labels-dev.loaded-smoke.bak.jsonl `
+  --limit 1 --prompt both --model both --concurrency 1 `
+  --output-dir C:\Users\aleja\Documents\talent-market-lens-013-local-data\t02-bakeoff-smoke\runs `
+  --report C:\Users\aleja\Documents\talent-market-lens-013-local-data\t02-bakeoff-smoke\report.md `
+  --metrics C:\Users\aleja\Documents\talent-market-lens-013-local-data\t02-bakeoff-smoke\metrics.json
+```
+
+- Fecha del re-smoke final: **2026-12-13, 22:52:35–22:52:58 (Europe/Madrid)**;
+  21,8 s de pared con concurrencia 1. Ejecutado con el código final del runner.
+- Perfil: `vs_code`.
+- Etiqueta usada: `linkedin-4488529527` (1 de las 3 del backup local del smoke;
+  no se leyó el fichero que puede estar escribiéndose).
+- Endpoints: `databricks-gpt-oss-20b` y
+  `databricks-meta-llama-3-3-70b-instruct`.
+
+## Resultado de las 4 llamadas
+
+| Combinación | Estado | Latencia | Tokens entrada | Tokens salida | Coste estimado |
+|---|---|---:|---:|---:|---:|
+| `v1` / 20B | `ok` | 4.089 ms | 4.208 | 1.141 | 0,000590 € |
+| `v1` / 70B | `ok` | 5.823 ms | 5.035 | 429 | 0,002927 € |
+| `v4` / 20B | `ok` | 3.620 ms | 4.697 | 966 | 0,000573 € |
+| `v4` / 70B | `ok` | 7.180 ms | 5.524 | 424 | 0,003146 € |
+
+- **4/4 `ok`**, 0 errores, 0 fallbacks, `finish_reason=stop`.
+- Validez de esquema 100 % en las 4 combinaciones.
+- Evidencia: `v1/20B` 78,3 %, `v1/70B` 100 %, `v4/20B` 100 %, `v4/70B` 91,7 %
+  (n=1; no concluyente; el modelo varía entre pasadas).
+- Coste total del smoke: **0,007236 €** (≈0,0072 €).
+- Latencia p50/p95 de cada combinación = su única llamada (n=1).
+
+## 70B, `response_format` y `reasoning_effort`
+
+- El 70B **aceptó `response_format` JSON Schema `strict:true`** en este smoke;
+  no hizo falta el reintento sin él. El runner ya implementa el fallback por si
+  un endpoint lo rechaza: reintenta sin `response_format`, valida con
+  `validate.py` y deja constancia en la respuesta cruda (`fallback`).
+- `reasoning_effort=low` se envía solo al 20B; el 70B no lo declara y no se le
+  envía para evitar un 400 evitable.
+- No se detectó truncamiento: los `finish_reason` fueron `stop`.
+
+## Qué falta para el bake-off completo
+
+1. Que terminen las 90 etiquetas silver de `dev` (el proceso local puede seguir
+   escribiendo el JSONL; no se ha leído durante el smoke).
+2. Ejecutar las **360 llamadas** (90 `dev` × 2 prompts × 2 modelos) sin `test`:
+
+   ```powershell
+   python specs/013-Governed-AI-Extraction/evidence/run_bakeoff.py `
+     --prompt both --model both --concurrency 4 `
+     --output-dir C:\Users\aleja\Documents\talent-market-lens-013-local-data\t02-bakeoff-full\runs `
+     --report C:\Users\aleja\Documents\talent-market-lens-013-local-data\t02-bakeoff-full\report.md `
+     --metrics C:\Users\aleja\Documents\talent-market-lens-013-local-data\t02-bakeoff-full\metrics.json
+   ```
+
+3. Revisar la tabla completa, los fallos de umbral y la recomendación; con 90
+   muestras el runner ya recomienda la combinación viable de menor coste.
+4. Decidir si se mantiene `prompt_v1`/`prompt_v4` y si el 70B entra como
+   referencia o se descarta por coste.
+5. Registrar el coste real en `docs/costs.md` (la factura de Databricks queda
+   `[NO VERIFICADO]`; el runner solo estima con `usage` y precios de lista).
+
+## Coste y límites
+
+- El smoke cuesta céntimos: **0,007236 €**.
+- Extrapolación con los tokens medidos: 20B ≈0,57–0,59 €/1.000 llamadas; 70B
+  ≈2,93–3,15 €/1.000. Para 180 llamadas de cada modelo, el bake-off completo
+  sería **≈0,65 €** con este smoke; se mantiene la estimación conservadora
+  **≈0,68 €** en `docs/costs.md`, por encima de los ~0,4 € del plan pero dentro
+  del techo de T-02 (1–2 €). Se revisa antes de lanzar las 360.
+- `databricks auth token --profile vs_code` devolvió rc=1 porque el perfil usa
+  un PAT; el runner usa el token literal del `.databrickscfg` **sin imprimirlo**
+  como fallback (las referencias `env:`/`profile:` no se resuelven) y obtiene el
+  host de `auth describe`/`.databrickscfg`.
+- El runner reintenta **429/5xx** con backoff acotado (1 s, 2 s) y aplica el
+  fallback de capacidad por **código HTTP** (70B sin `response_format` ante
+  400/404/422), sin mirar el texto libre del error. El smoke no ejercitó esos
+  caminos; los tests cubren los helpers.
+- Los errores y mensajes se sanean (tokens, `access_token`/`authorization`/
+  `password`, emails y teléfonos) antes de escribir informe o métricas; las
+  respuestas crudas se quedan en local. Al guardar las crudas se redactan **solo
+  secretos** (PAT `dapi…`, `Bearer`, `Authorization`, `api-key`/`X-Api-Key`,
+  tokens conocidos), **no** emails/teléfonos ni el contenido de la descripción,
+  porque las crudas se usan para puntuar y validar. Las crudas locales pueden
+  contener descripciones/PII de reclutadores, viven fuera del repo y no se
+  incluyen en el informe ni en `metrics.json`.
+- n=1: las métricas por campo no son concluyentes; `passed=False` en las 4
+  combinaciones por los umbrales de exactitud con una sola muestra.
+- Los artefactos crudos, el informe y las métricas viven en
+  `...-local-data\t02-bakeoff-smoke\` y no se versionan.
