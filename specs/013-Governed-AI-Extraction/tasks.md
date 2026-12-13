@@ -138,8 +138,8 @@
     `make_model_labels.py`, `databricks_notebooks/ai_extraction/thresholds_v1.json`.
     **Coste:** smoke real **0,019410 USD (≈0,018 €)** con OpenCode Go (fuera del
     techo de Databricks); aprobado ~0,5 € para las 150, extrapolación medida
-    ~0,8–0,9 €; con el bake-off (~0,4 €), total ~1,2–1,3 €, dentro de T-02
-    (1–2 €). Piloto de 3
+    ~0,8–0,9 €; con el bake-off (~0,65–0,68 € medidos en el smoke T-02b),
+    total ~1,45–1,6 €, dentro de T-02 (1–2 €). Piloto de 3
     ofertas ejecutado: v1+reparación da schema 1.0, evidencia 0.957, alucinación
     0.043 y skills F1 0.754; **v2/v3 se descartan; v4 (v1 + anexo mínimo) sigue
     candidato** y el piloto de 3 no decide. Smoke silver: 3/3 `ok` (intentos

@@ -105,9 +105,13 @@ no bloquee el proceso por pipes abiertos.
   el etiquetador, no verdad humana; la calidad absoluta y los umbrales absolutos
   quedan `[NO VERIFICADO]` hasta el spot-check de 12 y T-12.
 - El etiquetador puede heredar sesgos (sobre/sub-extracción de skills,
-  beneficios, seniority). El spot-check de 12 ofertas, estratificado por fuente,
-  idioma, longitud y señal de IA (6 `dev` / 6 `test`), revisa valor, evidencia y
-  confianza.
+  beneficios, seniority). El spot-check de **12 ofertas `dev`** (el visor no usa
+  `test`) se estratifica por `source` (LinkedIn/Multi-site), idioma, longitud,
+  salario mencionado, señal de IA y `seniority`; si falta un nivel en `dev`, el
+  visor lo documenta. Un 6/6 `dev`/`test` requeriría otra herramienta o una
+  segunda pasada, fuera de este visor. La confianza de salario se muestra para
+  revisión, pero `eval.salary_accuracy` no la puntúa; no se inventa una métrica
+  de confianza.
 - Las pre-etiquetas de LinkedIn no se usan como verdad ni se copian a la
   etiqueta; solo sirven para estratificar.
 - El 120B sigue fuera del bake-off por truncamiento a 1.200 tokens en el piloto;

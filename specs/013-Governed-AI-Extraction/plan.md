@@ -192,8 +192,11 @@ Reglas transversales:
 - Las pre-etiquetas de LinkedIn (`skills`, `benefits`, `experience_level`) solo
   sirven para estratificar y como contexto; no son verdad ni se copian a la
   etiqueta. `responsibilities` solo es contexto y no se extrae como campo.
-- La persona revisa después **12 ofertas estratificadas** en un spot-check; hasta
-  entonces la calidad absoluta y los umbrales absolutos quedan `[NO VERIFICADO]`.
+- La persona revisa después **12 ofertas `dev`** (el visor no usa `test`) en un
+  spot-check estratificado por `source` (LinkedIn/Multi-site), idioma, longitud,
+  salario mencionado, señal de IA y `seniority`; si falta un nivel, el visor lo
+  documenta. Hasta entonces la calidad absoluta y los umbrales absolutos quedan
+  `[NO VERIFICADO]`.
 - Guía de etiquetado en `evidence/t02-labeling-guide.md`: definición de cada
   campo, qué cuenta como skill, must/nice, evidencia, alias, niveles de idioma,
   salario mencionado y abstención.
@@ -211,7 +214,8 @@ Reglas transversales:
 - Se elige la combinación con mejor **coste-calidad** que cumpla los umbrales;
   el resultado se congela en `prompt_v1`, `schema_v1` y `model_v1`.
 - Evidencia: `evidence/t02-bakeoff.md` con la tabla y la decisión; coste del
-  bake-off anotado (≈0,4 € con los precios de lista).
+  bake-off anotado (≈0,65–0,68 € medidos en el smoke T-02b; el plan inicial
+  estimaba ~0,4 € con precios de lista).
 
 ### 5.3. Umbrales y escalado
 
@@ -295,7 +299,7 @@ bake-off de T-02 medirá el schema lean y elegirá el contrato final.
 | Concepto | Estimación |
 |---|---|
 | T-01 factibilidad (CLI/API, sin clúster ni SQL) | ~0,01 € |
-| T-02 etiquetas silver (150, OpenCode Go ~0,8–0,9 € medidos; aprobado ~0,5 €) + bake-off 2×2 (360 llamadas, ~0,4 €) | 1–2 € |
+| T-02 etiquetas silver (150, OpenCode Go ~0,8–0,9 € medidos; aprobado ~0,5 €) + bake-off 2×2 (360 llamadas, ~0,65–0,68 € medidos) | 1–2 € |
 | T-04 prueba de humo (100 filas) | ~0,05 € |
 | T-08 run de dev con la tarea integrada | ~0,30 € |
 | Sesión SQL opcional para verificar tablas (T-06/T-12) | ~0,43 € |
