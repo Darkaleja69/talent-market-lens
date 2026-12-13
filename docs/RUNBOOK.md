@@ -620,6 +620,37 @@ reason (the empty account name), while `multi_site` failed for a different one
 cycle; the file was created there at **19:10**, after the two failed uploads, and
 both the 22:00 and 23:08 recoveries ran from the worktree.
 
+### 10.4 Night wake: the laptop sleeps, wakes at 23:00 and sleeps again (spec 014)
+
+The daily cycle no longer needs the laptop left powered on all night. The
+scheduled task `Scrapers_Daily_Upload` has **WakeToRun** enabled and passes
+`-SuspendWhenDone` to `run_pipeline_supervised.ps1`:
+
+- **Awake at 23:00** → the run behaves exactly as before, and the supervisor
+  records a "do not suspend" decision in `logs/suspend-<date>.json`
+  (`woken_by_task=false`). Nothing sleeps the machine under you.
+- **Suspended (S3) and plugged in at 23:00** → the task wakes it, the
+  supervisor waits up to 90 s for Wi-Fi, the pipeline runs, and when the run
+  ends the machine goes back to sleep — unless you came back and are using
+  it (an input-idle gate checks for that; see `night_sleep.ps1`).
+
+Operating rules:
+
+1. **Leave the laptop plugged in overnight.** On battery the wake timers are
+   disabled on purpose: the task will not wake it, the run stays `pending`,
+   and the startup reconciliation recovers it on the next boot (no data
+   loss, one missed scrape day).
+2. Closing the lid does nothing on this machine (no `LIDACTION` in its power
+   plan); the **power button** suspends it manually whenever you want.
+3. Evidence per night: `scrapers-pipeline/logs/suspend-<date>.json`
+   (wake context, idle seconds, decision, whether it suspended).
+4. Manual runs are unaffected: `run_pipeline_supervised.ps1` without
+   `-SuspendWhenDone` never sleeps the machine. To rehearse the decision
+   without sleeping anything, set `TMLS_DISABLE_SLEEP=1` (used by the tests).
+5. If you ever need to suspend the machine the same way the supervisor does,
+   dot-source the module and call it:
+   `. .\scrapers-pipeline\night_sleep.ps1; Invoke-NightSuspend` (S3 sleep).
+
 ---
 
 ## 11. Unity Catalog governance: privileges, inheritance and rollback
