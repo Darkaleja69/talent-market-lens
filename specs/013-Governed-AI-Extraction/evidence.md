@@ -19,7 +19,8 @@
 | 2026-12-13 | T-03 | Contrato, normalización, evidencia, PII, coste, eval y CLI | 89 tests; `contract --check` 0 | `t03-contract.md`, `t03-security.md` | 0 € |
 | 2026-12-13 | T-03 | Verificación independiente ronda 1 | NO APTA: 1 bloqueante (PII en currency) | verifier T-03 | 0 € |
 | 2026-12-13 | T-03 | Corrección y verificación ronda 2 | APTA CON CAMBIOS: 0 bloqueantes; residuales R-01/R-02/R-04 | verifier T-03 | 0 € |
-| 2026-12-13 | T-02 | Piloto de 3 ofertas con GPT-OSS-20B structured | Schema 1.0; skills F1 0.754; evidencia/cobertura a corregir | `t02-pilot.md` | céntimos |
+| 2026-12-13 | T-02 | Piloto de 3 ofertas con GPT-OSS-20B structured | v1+reparación: schema 1.0, evidencia 0.957, alucinación 0.043, skills F1 0.754 | `t02-pilot.md` | céntimos |
+| 2026-12-13 | T-02 | Verificación independiente del piloto | APTA CON CAMBIOS: 0 bloqueantes; PII/coverage cerrados; 113 tests | `t02-metrics.json` | 0 € |
 
 ## T-01 — Factibilidad, corpus y línea base
 
@@ -44,19 +45,27 @@
   texto y pre-etiquetas; el fichero con descripciones vive fuera del repo.
 - Plan del bake-off: `evidence/t02-bakeoff-plan.md` (3 prompts × 2 modelos,
   piloto de 10 y bake-off de 90, coste estimado ≈0,61 €).
-- `databricks_notebooks/ai_extraction/thresholds_v1.json`, etiquetas y bake-off
-  pendientes; T-03 se implementa antes de ejecutar el bake-off.
+- Piloto de 3 ofertas: `evidence/t02-pilot.md` y `t02-metrics.json`. Candidatos
+  `prompt_v2/v3/v4` descartados; **v1 + reparación de evidencia** es el
+  candidato (schema 1.0, evidencia 0.957, alucinación 0.043, skills F1 0.754).
+- `databricks_notebooks/ai_extraction/thresholds_v1.json`, las 90 etiquetas
+  humanas y el bake-off completo siguen pendientes; T-02 no está cerrada.
 
 ## T-03 — Contrato y validación
 
 - Paquete `databricks_notebooks/ai_extraction/`: `schema_v1.json`, `prompt_v1.md`,
   `thresholds_v1.json`, `contract.py`, `prompt.py`, `normalize.py`,
   `validate.py`, `cost.py`, `eval.py`, `governance.py` y `cli.py`.
-- **89 tests puros** en verde; `contract --check` y `convergence --check` salen 0.
+- **89 tests puros** en el commit de T-03; **113** con los tests de T-02
+  (2026-12-13). `contract --check` y `convergence --check` salen 0.
 - PII escaneada sobre la extracción cruda antes de normalizar; `currency` ISO
   4217; `r` en los seis bloques; `description_clean` aceptado por `validate`;
   endpoints Llama mapeados; `eval` no da evidencia/alucinación verdes sin
   descripción; JSON duplicado/`NaN`/`Infinity` rechazados.
+- T-02 añade a `validate.py` la reparación de evidencia (longitud/paráfrasis):
+  ventana exacta ≤120 que contiene el valor, solo desde `description_clean`,
+  re-escaneada para PII; si el valor no está, se rechaza. `eval` mide evidencia
+  a nivel de valor y `coverage` cuenta solo valores aceptados.
 - Ver `evidence/t03-contract.md` y `evidence/t03-security.md`. Residuales
   R-01/R-02/R-04 cerrados; R-05 (tamaño) es informativo. Verificación final:
   **APTA** sin bloqueantes (`verifier-T-03.md`).

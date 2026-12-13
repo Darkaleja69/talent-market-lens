@@ -14,6 +14,7 @@ Proper names are not detected: reliable name detection is ``[NO VERIFICADO]``.
 """
 from __future__ import annotations
 
+import copy
 import json
 import math
 import re
@@ -55,11 +56,38 @@ def loads_strict(text):
     )
 
 
+def _normalize_with_map(value):
+    """Normalize text and keep the original index of every normalized char.
+
+    Whitespace runs collapse to one space mapped to the first whitespace char;
+    accents are removed; case is folded. The mapping lets a normalized match be
+    cut back into the original description without retyping or normalizing it.
+    """
+    text = str(value or "")
+    chars = []
+    index_map = []
+    pending_space = None
+    for index, char in enumerate(text):
+        if char.isspace():
+            if pending_space is None:
+                pending_space = index
+            continue
+        if chars and pending_space is not None:
+            chars.append(" ")
+            index_map.append(pending_space)
+        pending_space = None
+        for decomposed in unicodedata.normalize("NFKD", char):
+            if unicodedata.combining(decomposed):
+                continue
+            for lower in decomposed.lower():
+                chars.append(lower)
+                index_map.append(index)
+    return "".join(chars), index_map
+
+
 def normalize_text(value):
     """Lowercase, accent-free, whitespace-collapsed text for evidence matching."""
-    text = unicodedata.normalize("NFKD", str(value or ""))
-    text = "".join(char for char in text if not unicodedata.combining(char))
-    return " ".join(text.lower().split())
+    return _normalize_with_map(value)[0]
 
 
 def _clean(value):
@@ -198,6 +226,326 @@ def _scan_pii(instance, path, errors):
             errors.append({"path": path, "error": f"pii_{pii_type}"})
 
 
+def _is_word_char(char):
+    return char.isalnum() or char == "_"
+
+
+def _last_whitespace(text, start, end):
+    for index in range(end - 1, start - 1, -1):
+        if text[index].isspace():
+            return index
+    return -1
+
+
+def _find_alias_matches(text, alias):
+    """Word-bounded occurrences of a normalized alias in normalized text."""
+    normalized_alias = normalize_text(alias)
+    if not normalized_alias:
+        return []
+    pattern = re.compile(r"(?<!\w)" + re.escape(normalized_alias) + r"(?!\w)")
+    return [(match.start(), match.end()) for match in pattern.finditer(text)]
+
+
+def _fragment_supports(fragment, supported):
+    text = normalize_text(fragment)
+    return any(_find_alias_matches(text, alias) for alias in supported)
+
+
+def _trim_candidate(
+    description, start, end, value_start, value_end, max_chars, supported
+):
+    start = max(0, min(start, value_start))
+    end = min(len(description), max(end, value_end), start + max_chars)
+    cut = _last_whitespace(description, max(value_end, start), end)
+    if cut > max(value_end, start):
+        end = cut
+    while start < end and description[start].isspace():
+        start += 1
+    while end > start and description[end - 1].isspace():
+        end -= 1
+    if start > value_start or end < value_end:
+        return None
+    fragment = description[start:end]
+    if not fragment or len(fragment) > max_chars:
+        return None
+    if not _fragment_supports(fragment, supported):
+        return None
+    return fragment
+
+
+def _window_around_value(
+    description, index_map, value_start_norm, value_end_norm, max_chars, supported
+):
+    """Return (fragment, pii_types) with a safe exact window around the value."""
+    value_start = index_map[value_start_norm]
+    value_end = index_map[value_end_norm - 1] + 1
+    first_start = max(0, value_start - 20)
+    if (
+        first_start > 0
+        and first_start < value_start
+        and _is_word_char(description[first_start - 1])
+        and _is_word_char(description[first_start])
+    ):
+        previous_space = _last_whitespace(description, 0, value_start)
+        first_start = previous_space + 1 if previous_space != -1 else value_start
+    candidates = (
+        (first_start, min(len(description), first_start + max_chars)),
+        (value_start, min(len(description), value_start + max_chars)),
+        (value_start, value_end),
+    )
+    pii_types = set()
+    for start, end in candidates:
+        fragment = _trim_candidate(
+            description,
+            start,
+            end,
+            value_start,
+            value_end,
+            max_chars,
+            supported,
+        )
+        if fragment is None:
+            continue
+        types = find_pii(fragment)
+        if types:
+            pii_types.update(types)
+            continue
+        return fragment, sorted(pii_types)
+    return None, sorted(pii_types)
+
+
+def _prefix_window(description, evidence_start, evidence_end, max_chars):
+    start = evidence_start
+    end = min(evidence_end, start + max_chars)
+    if end < evidence_end:
+        cut = _last_whitespace(description, start, end)
+        if cut > start:
+            end = cut
+    while start < end and description[start].isspace():
+        start += 1
+    while end > start and description[end - 1].isspace():
+        end -= 1
+    fragment = description[start:end]
+    if not fragment or len(fragment) > max_chars:
+        return None
+    if find_pii(fragment):
+        return None
+    return fragment
+
+
+def _first_value_match(text, supported):
+    matches = []
+    for alias in supported:
+        matches.extend(_find_alias_matches(text, alias))
+    if not matches:
+        return None
+    return min(matches, key=lambda match: (match[0], -(match[1] - match[0])))
+
+
+def _number_text(value):
+    if isinstance(value, float) and value.is_integer():
+        return str(int(value))
+    return str(value)
+
+
+def _supported_texts_for_block(field, block):
+    if field == "seniority":
+        return normalize.aliases_for("seniority", block.get("v")), False
+    if field == "years":
+        return [
+            _number_text(block[key]) for key in ("min", "max") if block.get(key) is not None
+        ], False
+    if field == "education":
+        texts = normalize.aliases_for("education_level", block.get("level"))
+        field_text = block.get("field")
+        if isinstance(field_text, str) and field_text.strip():
+            texts.append(field_text)
+        return texts, True
+    if field == "contract":
+        return normalize.aliases_for(
+            "contract_type", block.get("type")
+        ) + normalize.aliases_for("contract_schedule", block.get("schedule")), False
+    if field == "ai_usage":
+        return normalize.aliases_for("ai_usage_type", block.get("type")), False
+    if field == "salary_mentioned":
+        texts = []
+        raw = block.get("raw")
+        if isinstance(raw, str) and raw.strip():
+            texts.append(raw)
+        currency = block.get("currency")
+        if isinstance(currency, str) and currency.strip():
+            texts.append(currency)
+        texts.extend(normalize.aliases_for("salary_period", block.get("period")))
+        for key in ("min", "max"):
+            if block.get(key) is not None:
+                texts.append(_number_text(block[key]))
+        return texts, True
+    return [], False
+
+
+def _supported_texts_for_item(field, item):
+    if field == "certifications":
+        name = item.get("name")
+        return ([name] if isinstance(name, str) and name.strip() else []), False
+    if field == "languages":
+        return normalize.aliases_for("language", item.get("name")), False
+    if field == "skills":
+        return normalize.aliases_for("skill", item.get("name")), False
+    if field == "benefits":
+        return normalize.aliases_for("benefit", item.get("name")), False
+    return [], False
+
+
+def _has_evidence(extraction):
+    for field in ("seniority", "years", "education", "contract", "ai_usage", "salary_mentioned"):
+        block = extraction.get(field)
+        if isinstance(block, dict) and isinstance(block.get("e"), str):
+            if block["e"].strip():
+                return True
+    for field in ("certifications", "languages", "skills", "benefits"):
+        items = extraction.get(field)
+        if isinstance(items, list):
+            for item in items:
+                if isinstance(item, dict) and isinstance(item.get("e"), str):
+                    if item["e"].strip():
+                        return True
+    return False
+
+
+def repair_evidence(
+    extraction, description, max_chars=EVIDENCE_MAX_CHARS, errors=None
+):
+    """Repair paraphrased or over-long evidence with an exact description quote.
+
+    Deliberate RF-2 extension approved for T-02: when ``e`` is not a normalized
+    substring of the description or exceeds ``max_chars`` and the supported
+    value appears in the description, ``e`` is replaced by an exact window of
+    the description containing that value. If the value does not appear (for
+    example seniority only in the title), no repair is made and the original
+    evidence is left for the validator to reject; the title is never used.
+
+    Order in ``validate_extraction``: raw PII scan -> this repair -> repaired PII
+    scan -> JSON Schema -> evidence/reason/PII validation.
+
+    For each evidence ``e``:
+    1. If it is a normalized substring of the description and ``len(e) <=
+       max_chars``, it is left untouched.
+    2. If it is not a substring or is longer than ``max_chars``, the supported
+       value (skill/certification/language name or alias, enum alias, or free
+       text) is searched in the whole description.
+    3. If the value appears, ``e`` becomes an exact ``description[start:end]``
+       window of at most ``max_chars`` containing the value
+       (``start = max(0, value_start - 20)``, ``end = min(len, start + 120)``,
+       trimmed at a word boundary). The stored text is never normalized,
+       paraphrased or retyped.
+    4. Candidate windows are checked for PII. If the 20-character context has a
+       contact, a safe window starting at the value (or the exact value) is
+       tried; the row is still marked ``pii_email``/``pii_phone`` because the
+       source context contained PII and ``validate_extraction`` will reject it.
+       If no safe window exists, the original evidence is kept. PII is never
+       stored in the repaired evidence.
+    5. If the value does not appear (for example seniority only in the title),
+       the original evidence is kept so the validator rejects it. The title is
+       never used.
+    6. Free text without a concrete value is only truncated to a prefix when the
+       original evidence is a real description substring; otherwise it is kept
+       and rejected.
+    """
+    if not isinstance(extraction, dict) or not isinstance(description, str):
+        return extraction
+    if not description.strip() or not _has_evidence(extraction):
+        return extraction
+    description_norm, index_map = _normalize_with_map(description)
+    if not description_norm:
+        return extraction
+    repaired = copy.deepcopy(extraction)
+
+    def add_pii(path, pii_types):
+        if errors is not None:
+            for pii_type in pii_types:
+                errors.append({"path": path, "error": f"pii_{pii_type}"})
+
+    fields = ("seniority", "years", "education", "contract", "ai_usage", "salary_mentioned")
+    for field in fields:
+        block = repaired.get(field)
+        if not isinstance(block, dict):
+            continue
+        evidence = block.get("e")
+        if not isinstance(evidence, str) or not evidence.strip():
+            continue
+        evidence_norm = normalize_text(evidence)
+        is_substring = bool(evidence_norm) and evidence_norm in description_norm
+        if is_substring and len(evidence) <= max_chars:
+            continue
+        supported, allow_prefix = _supported_texts_for_block(field, block)
+        match = _first_value_match(description_norm, supported)
+        if match is not None:
+            fragment, pii_types = _window_around_value(
+                description,
+                index_map,
+                match[0],
+                match[1],
+                max_chars,
+                supported,
+            )
+            if fragment is not None:
+                block["e"] = fragment
+            add_pii(field, pii_types)
+            continue
+        if len(evidence) > max_chars and is_substring and allow_prefix:
+            position = description_norm.find(evidence_norm)
+            evidence_start = index_map[position]
+            evidence_end = index_map[position + len(evidence_norm) - 1] + 1
+            fragment = _prefix_window(
+                description, evidence_start, evidence_end, max_chars
+            )
+            if fragment is not None:
+                block["e"] = fragment
+    for field in ("certifications", "languages", "skills", "benefits"):
+        items = repaired.get(field)
+        if not isinstance(items, list):
+            continue
+        for index, item in enumerate(items):
+            if not isinstance(item, dict):
+                continue
+            evidence = item.get("e")
+            if not isinstance(evidence, str) or not evidence.strip():
+                continue
+            evidence_norm = normalize_text(evidence)
+            is_substring = bool(evidence_norm) and evidence_norm in description_norm
+            if is_substring and len(evidence) <= max_chars:
+                continue
+            supported, allow_prefix = _supported_texts_for_item(field, item)
+            match = _first_value_match(description_norm, supported)
+            if match is not None:
+                fragment, pii_types = _window_around_value(
+                    description,
+                    index_map,
+                    match[0],
+                    match[1],
+                    max_chars,
+                    supported,
+                )
+                if fragment is not None:
+                    item["e"] = fragment
+                add_pii(f"{field}[{index}]", pii_types)
+                continue
+            if len(evidence) > max_chars and is_substring and allow_prefix:
+                position = description_norm.find(evidence_norm)
+                evidence_start = index_map[position]
+                evidence_end = index_map[position + len(evidence_norm) - 1] + 1
+                fragment = _prefix_window(
+                    description, evidence_start, evidence_end, max_chars
+                )
+                if fragment is not None:
+                    item["e"] = fragment
+    return repaired
+
+
+# Backward-compatible name: the repair now covers paraphrases as well as length.
+repair_evidence_lengths = repair_evidence
+
+
 def _has_salary_amount(block):
     amounts = normalize.parse_amounts(block.get("raw")) if block.get("raw") else []
     return bool(amounts) or block.get("min") is not None or block.get("max") is not None
@@ -252,6 +600,29 @@ def _check_abstention_reason(path, block, errors):
         errors.append({"path": path, "error": "missing_reason"})
 
 
+def _has_pii_errors(errors):
+    return any(str(error.get("error", "")).startswith("pii_") for error in errors)
+
+
+def _dedupe_errors(errors):
+    seen = set()
+    unique = []
+    for error in errors:
+        key = (error.get("path"), error.get("error"))
+        if key not in seen:
+            seen.add(key)
+            unique.append(error)
+    errors[:] = unique
+
+
+def _normalize_error_path(path):
+    if not isinstance(path, str):
+        return ""
+    if path.startswith("root."):
+        return path[len("root."):]
+    return "" if path == "root" else path
+
+
 def validate_extraction(extraction, description=None, schema=None):
     """Validate one extraction and return its status, errors and value counters.
 
@@ -268,6 +639,7 @@ def validate_extraction(extraction, description=None, schema=None):
         "errors": [],
         "value_count": 0,
         "invalid_value_count": 0,
+        "accepted_value_count": 0,
         "abstained_fields": [],
         "normalized": {},
         "evidence_check": "structural" if description is None else "substring",
@@ -285,6 +657,17 @@ def validate_extraction(extraction, description=None, schema=None):
 
     # Raw first: normalization must not be able to rewrite PII out of the output.
     _scan_pii(extraction, "root", errors)
+    if _has_pii_errors(errors):
+        _dedupe_errors(errors)
+        return result
+
+    extraction = repair_evidence(extraction, description, errors=errors)
+    # PII in a repaired window must never reach the schema, the normalized
+    # result or a report.
+    _scan_pii(extraction, "root", errors)
+    _dedupe_errors(errors)
+    if _has_pii_errors(errors):
+        return result
 
     schema = schema or contract.load_schema()
     schema_errors = validate_schema(extraction, schema)
@@ -333,6 +716,19 @@ def validate_extraction(extraction, description=None, schema=None):
 
     result["value_count"] = len(value_paths)
     result["invalid_value_count"] = len(invalid_paths & value_paths)
+    error_paths = [_normalize_error_path(error.get("path")) for error in errors]
+    accepted_paths = {
+        path
+        for path in value_paths
+        if not any(
+            error_path == path
+            or error_path.startswith(path + ".")
+            or error_path.startswith(path + "[")
+            for error_path in error_paths
+        )
+    }
+    result["accepted_value_count"] = len(accepted_paths)
+    _dedupe_errors(errors)
     if errors:
         result["status"] = "invalid"
     elif not value_paths:
@@ -347,11 +743,13 @@ def summarize(results):
     counts = {"ok": 0, "abstained": 0, "invalid": 0}
     values = 0
     invalid_values = 0
+    accepted_values = 0
     errors = []
     for item in results:
         counts[item["status"]] += 1
         values += item["value_count"]
         invalid_values += item["invalid_value_count"]
+        accepted_values += item.get("accepted_value_count", 0)
         for error in item["errors"]:
             errors.append(error)
     return {
@@ -359,5 +757,6 @@ def summarize(results):
         "counts": counts,
         "values": values,
         "invalid_values": invalid_values,
+        "accepted_values": accepted_values,
         "errors": errors,
     }

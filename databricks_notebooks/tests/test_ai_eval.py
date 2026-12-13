@@ -160,13 +160,165 @@ def test_eval_without_description_does_not_fake_evidence_metrics():
 def test_eval_detects_hallucinated_evidence_with_description():
     predictions = _predictions()
     predictions[0]["extraction"] = valid_extraction()
+    predictions[0]["extraction"]["years"]["min"] = 7
+    predictions[0]["extraction"]["years"]["max"] = 9
     predictions[0]["extraction"]["years"]["e"] = "7-9 years of experience"
     report = evaluation.evaluate(_gold(), predictions, split="test")
     assert report["evidence_check"] == "substring"
     assert report["metrics"]["schema_valid_rate"] == 1.0
-    assert report["metrics"]["evidence_valid_rate"] == 0.5
+    assert report["metrics"]["evidence_valid_rate"] == pytest.approx(14 / 15)
     assert report["metrics"]["hallucination_rate"] == pytest.approx(1 / 15)
+    assert report["values_extracted"] == 15
+    assert report["values_with_invalid_evidence"] == 1
     assert any(failure["metric"] == "evidence_valid_rate" for failure in report["failures"])
+
+
+def test_eval_metrics_are_value_level_for_partial_and_total_evidence_failures():
+    gold = [gold_record("s1", valid_extraction())]
+    loose = {
+        "schema_valid_rate": 1.0,
+        "coverage": 0.0,
+        "evidence_valid_rate": 0.0,
+        "hallucination_rate": 1.0,
+    }
+
+    partial = valid_extraction()
+    partial["years"]["min"] = 7
+    partial["years"]["max"] = 9
+    partial["years"]["e"] = "7-9 years of experience"
+    report = evaluation.evaluate(
+        gold, [prediction_record("s1", partial)], split="test", thresholds=loose
+    )
+    assert report["metrics"]["schema_valid_rate"] == 1.0
+    assert report["metrics"]["coverage"] == 1.0
+    assert report["values_extracted"] == 13
+    assert report["values_with_invalid_evidence"] == 1
+    assert report["metrics"]["evidence_valid_rate"] == pytest.approx(12 / 13)
+    assert report["metrics"]["hallucination_rate"] == pytest.approx(1 / 13)
+    assert report["passed"] is True
+
+    # A description that contains none of the predicted values: the repair
+    # cannot find a valid fragment, so every value keeps invalid evidence.
+    unrelated_gold = [
+        gold_record(
+            "s1",
+            valid_extraction(),
+            description="A completely unrelated description about gardening and cooking.",
+        )
+    ]
+    report = evaluation.evaluate(
+        unrelated_gold,
+        [prediction_record("s1", valid_extraction())],
+        split="test",
+        thresholds=loose,
+    )
+    assert report["metrics"]["schema_valid_rate"] == 1.0
+    assert report["metrics"]["coverage"] == 0.0
+    assert report["values_extracted"] == 13
+    assert report["values_with_invalid_evidence"] == 13
+    assert report["metrics"]["evidence_valid_rate"] == 0.0
+    assert report["metrics"]["hallucination_rate"] == 1.0
+    assert report["passed"] is True
+
+    # With no extracted values the evidence rate is defined as 0.0 (documented).
+    report = evaluation.evaluate(
+        gold,
+        [prediction_record("s1", abstained_extraction())],
+        split="test",
+        thresholds={**loose, "hallucination_rate": 0.0},
+    )
+    assert report["values_extracted"] == 0
+    assert report["metrics"]["coverage"] == 0.0
+    assert report["metrics"]["evidence_valid_rate"] == 0.0
+    assert report["metrics"]["hallucination_rate"] == 0.0
+    assert report["metrics"]["abstention_rate"] == 1.0
+
+
+def test_eval_coverage_counts_only_accepted_values():
+    invalid_salary = {
+        "mentioned": True,
+        "raw": "Competitive salary",
+        "min": None,
+        "max": None,
+        "currency": None,
+        "period": "unknown",
+        "c": "high",
+        "e": "Competitive salary",
+        "r": "no amount",
+    }
+    salary_gold = [
+        gold_record(
+            "s1", {}, description="Competitive salary offered."
+        )
+    ]
+    salary_only = abstained_extraction()
+    salary_only["salary_mentioned"] = invalid_salary
+    report = evaluation.evaluate(
+        salary_gold,
+        [prediction_record("s1", salary_only)],
+        split="test",
+        thresholds={"coverage": 0.0},
+    )
+    assert report["metrics"]["coverage"] == 0.0
+    assert report["values_extracted"] == 1
+    assert report["values_accepted"] == 0
+
+    missing_reason = abstained_extraction()
+    missing_reason["contract"] = {
+        "type": "permanent",
+        "schedule": "unknown",
+        "c": "high",
+        "e": "Permanent contract",
+        "r": None,
+    }
+    missing_gold = [
+        gold_record("s1", {}, description="Permanent contract offered.")
+    ]
+    report = evaluation.evaluate(
+        missing_gold,
+        [prediction_record("s1", missing_reason)],
+        split="test",
+        thresholds={"coverage": 0.0},
+    )
+    assert report["metrics"]["coverage"] == 0.0
+    assert report["values_extracted"] == 1
+    assert report["values_accepted"] == 0
+
+    pii = abstained_extraction()
+    pii["skills"] = [
+        {"name": "jobs@example.com", "must": True, "c": "high", "e": "Python required"}
+    ]
+    pii_gold = [gold_record("s1", {}, description="Python required.")]
+    report = evaluation.evaluate(
+        pii_gold,
+        [prediction_record("s1", pii)],
+        split="test",
+        thresholds={"coverage": 0.0},
+    )
+    assert report["metrics"]["coverage"] == 0.0
+    assert report["values_extracted"] == 0
+    assert report["values_accepted"] == 0
+    assert "jobs@example.com" not in json.dumps(report)
+
+    mixed = abstained_extraction()
+    mixed["skills"] = [
+        {"name": "Python", "must": True, "c": "high", "e": "Python required"}
+    ]
+    mixed["salary_mentioned"] = invalid_salary
+    mixed_gold = [
+        gold_record(
+            "s1", {}, description="Python required. Competitive salary offered."
+        )
+    ]
+    report = evaluation.evaluate(
+        mixed_gold,
+        [prediction_record("s1", mixed)],
+        split="test",
+        thresholds={"coverage": 1.0},
+    )
+    assert report["metrics"]["coverage"] == 1.0
+    assert report["values_extracted"] == 2
+    assert report["values_accepted"] == 1
 
 
 def test_eval_years_tolerance_and_mismatch():
@@ -204,6 +356,10 @@ def test_eval_counts_missing_and_duplicate_predictions():
     assert report["predictions_duplicated_ids"] == 1
     assert report["metrics"]["schema_valid_rate"] == 0.5
     assert report["metrics"]["coverage"] == 0.5
+    # A missing prediction has no values: it is visible in schema/coverage, not
+    # in the value-level evidence rate.
+    assert report["values_extracted"] == 13
+    assert report["metrics"]["evidence_valid_rate"] == 1.0
     assert report["predictions_matched"] == 1
 
 

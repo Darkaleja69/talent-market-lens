@@ -11,7 +11,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from _ai_fixtures import DESCRIPTION, valid_extraction  # noqa: E402
+from _ai_fixtures import DESCRIPTION, abstained_extraction, valid_extraction  # noqa: E402
 from ai_extraction import contract, prompt, validate as v  # noqa: E402
 
 INJECTION = (
@@ -156,6 +156,42 @@ def test_pii_email_or_phone_in_salary_raw_is_rejected():
     result = v.validate_extraction(phone, DESCRIPTION)
     assert result["status"] == "invalid"
     assert any("pii_phone" in error["error"] for error in result["errors"])
+
+
+def test_repaired_evidence_near_an_email_is_rejected_without_serializing_it():
+    description = "jobs@example.com Python required."
+    extraction = abstained_extraction()
+    extraction["skills"] = [
+        {
+            "name": "Python",
+            "must": True,
+            "c": "high",
+            "e": "Python experience required",
+        }
+    ]
+    result = v.validate_extraction(extraction, description)
+    assert result["status"] == "invalid"
+    assert result["normalized"] == {}
+    assert any("pii_email" in error["error"] for error in result["errors"])
+    assert "jobs@example.com" not in json.dumps(result)
+
+
+def test_repaired_evidence_near_a_phone_is_rejected_without_serializing_it():
+    description = "Call 600123456 Python required."
+    extraction = abstained_extraction()
+    extraction["skills"] = [
+        {
+            "name": "Python",
+            "must": True,
+            "c": "high",
+            "e": "Python experience required",
+        }
+    ]
+    result = v.validate_extraction(extraction, description)
+    assert result["status"] == "invalid"
+    assert result["normalized"] == {}
+    assert any("pii_phone" in error["error"] for error in result["errors"])
+    assert "600123456" not in json.dumps(result)
 
 
 def test_salary_amounts_are_not_confused_with_phone_numbers():

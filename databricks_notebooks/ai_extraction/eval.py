@@ -10,16 +10,18 @@ accepted values.
 
 Formulas (micro-averaged, deterministic):
 
-- ``schema_valid_rate``: schema-valid predictions / gold samples of the split.
-- ``evidence_valid_rate``: predictions without any validation error (schema,
-  evidence, abstention reason or PII) / gold samples.
-- ``hallucination_rate``: accepted values with invalid evidence / accepted
-  values of schema-valid predictions.
-
-When the gold split carries no ``description``/``description_clean`` (or only
-some rows do), substring evidence cannot be measured: both evidence metrics are
-reported as ``null`` and listed in ``unverified_metrics``. If their thresholds
-are active, the evaluation fails instead of passing on a structural check.
+- ``schema_valid_rate`` (row level): schema-valid predictions / gold samples of
+  the split.
+- ``evidence_valid_rate`` (value level): values with valid evidence / extracted
+  values, i.e. ``1 - invalid_values / values``. If the split extracts no values,
+  the rate is defined as ``0.0`` and the report shows ``values_extracted=0``;
+  coverage/abstention explain why there is nothing to measure.
+- ``hallucination_rate`` (value level): extracted values with invalid evidence /
+  extracted values of schema-valid predictions.
+- ``coverage``: gold samples with at least one accepted value
+  (``accepted_value_count > 0``) / gold samples. A value with a missing reason,
+  a salary error, PII or invalid evidence is not accepted.
+- ``abstention_rate``: predictions with no accepted value / predictions present.
 - skills/languages/benefits F1: micro precision/recall over sets; a missing side
   counts as an empty set and an empty comparison scores 1.0. Skill sets use the
   canonical name; must-have F1 uses only items with ``must=true``.
@@ -33,11 +35,14 @@ are active, the evaluation fails instead of passing on a structural check.
 - ``salary_accuracy``: ``mentioned`` matches; when expected mentions salary,
   period (unless ``unknown``), currency (when labelled) and min/max (2 %
   tolerance, ``null`` matching ``null``) also match.
-- ``coverage``: samples with at least one accepted value / gold samples.
-- ``abstention_rate``: predictions with no accepted value / predictions present.
 - ``latency_p50_ms``, ``latency_p95_ms`` and ``cost_per_1000_eur`` are reported
   only when ``usage`` provides them; they are not enforced unless they appear in
   the thresholds file.
+
+When the gold split carries no ``description``/``description_clean`` (or only
+some rows do), substring evidence cannot be measured: both evidence metrics are
+reported as ``null`` and listed in ``unverified_metrics``. If their thresholds
+are active, the evaluation fails instead of passing on a structural check.
 
 Threshold keys not starting with ``_`` are enforced; unknown metrics fail rather
 than pass silently. ``hallucination_rate``, ``abstention_rate``, latencies and
@@ -160,9 +165,9 @@ def evaluate(gold, predictions, split="test", thresholds=None):
         "salary": [0, 0],
     }
     schema_valid = 0
-    evidence_ok = 0
     values = 0
     invalid_values = 0
+    accepted_values_total = 0
     covered = 0
     abstained = 0
     predictions_present = 0
@@ -221,11 +226,11 @@ def evaluate(gold, predictions, split="test", thresholds=None):
             schema_valid += 1
             values += result["value_count"]
             invalid_values += result["invalid_value_count"]
-            if result["status"] != "invalid":
-                evidence_ok += 1
-        if result["status"] == "ok":
+        accepted_values = result.get("accepted_value_count", 0)
+        accepted_values_total += accepted_values
+        if accepted_values > 0:
             covered += 1
-        elif result["status"] == "abstained":
+        if result["status"] == "abstained":
             abstained += 1
 
         predicted = result["normalized"] if schema_ok else {}
@@ -309,8 +314,10 @@ def evaluate(gold, predictions, split="test", thresholds=None):
     n = len(samples)
     metrics = {
         "schema_valid_rate": schema_valid / n,
-        "evidence_valid_rate": evidence_ok / n,
-        "hallucination_rate": _ratio(invalid_values, values) or 0.0,
+        "evidence_valid_rate": (
+            (values - invalid_values) / values if values else 0.0
+        ),
+        "hallucination_rate": (invalid_values / values) if values else 0.0,
         "seniority_accuracy": _ratio(*reversed(scalar["seniority"])),
         "years_within_1_accuracy": _ratio(*reversed(scalar["years"])),
         "education_accuracy": _ratio(*reversed(scalar["education"])),
@@ -364,6 +371,9 @@ def evaluate(gold, predictions, split="test", thresholds=None):
         ),
         "evidence_check": evidence_check,
         "unverified_metrics": unverified_metrics,
+        "values_extracted": values,
+        "values_with_invalid_evidence": invalid_values,
+        "values_accepted": accepted_values_total,
         "metrics": metrics,
         "thresholds": active_thresholds,
         "failures": failures,

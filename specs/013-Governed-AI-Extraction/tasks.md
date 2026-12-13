@@ -116,11 +116,12 @@
     está registrado; `prompt_v1`, `schema_v1` y `thresholds_v1.json` están
     versionados.
   - **Evidencia:** `t02-goldset.md`, `t02-labeling-guide.md`, `t02-bakeoff.md`,
-    `t02-pilot.md`, `t02-prompt-v2.md`, `t02-metrics.json`,
+    `t02-pilot.md`, `t02-prompt-v2/v3/v4.md`, `t02-metrics.json`,
     `databricks_notebooks/ai_extraction/thresholds_v1.json`. **Coste: 1–2 €.**
-    Piloto de 3 ofertas ejecutado: schema 1.0, skills F1 0.754, pero `r`
-    ausente, evidencia desde título y sobre-extracción; prompt v2 y eval
-    corregido en curso.
+    Piloto de 3 ofertas ejecutado: v1+reparación da schema 1.0, evidencia
+    0.957, alucinación 0.043 y skills F1 0.754; v2/v3/v4 se descartan. Faltan
+    las 90 etiquetas humanas de `dev` y el bake-off completo para fijar
+    prompt/modelo/umbrales.
   - **Estimación:** 6–8 h (incluye 3–5 h de etiquetado); diff ~300–450 líneas.
     **Punto de parada y revisión del grupo.**
 

@@ -18,6 +18,13 @@ ENDPOINT = "databricks-gpt-oss-20b"
 PACKAGE_DIR = Path(__file__).resolve().parent
 SCHEMA_PATH = PACKAGE_DIR / "schema_v1.json"
 PROMPT_PATH = PACKAGE_DIR / "prompt_v1.md"
+# Candidates for the T-02 bake-off; the active prompt stays in PROMPT_PATH.
+PROMPT_CANDIDATES = {
+    "v1": PROMPT_PATH,
+    "v2": PACKAGE_DIR / "prompt_v2.md",
+    "v3": PACKAGE_DIR / "prompt_v3.md",
+    "v4": PACKAGE_DIR / "prompt_v4.md",
+}
 THRESHOLDS_PATH = PACKAGE_DIR / "thresholds_v1.json"
 
 CONTRACT_FIELDS = (
@@ -101,6 +108,30 @@ def load_prompt(path=None):
         "user": sections.get("user", ""),
         "path": str(Path(path or PROMPT_PATH)),
     }
+
+
+def load_candidate(version):
+    """Load a prompt candidate by version without activating it.
+
+    The active prompt remains ``PROMPT_PATH``/``PROMPT_VERSION``; the bake-off
+    chooses a candidate and only then changes the active constants.
+    """
+    try:
+        path = PROMPT_CANDIDATES[version]
+    except KeyError as exc:
+        known = ", ".join(sorted(PROMPT_CANDIDATES))
+        raise ValueError(f"unknown prompt candidate {version!r} (known: {known})") from exc
+    prompt = load_prompt(path)
+    if prompt["prompt_version"] != version:
+        raise ValueError(
+            f"prompt candidate {version!r} declares {prompt['prompt_version']!r}"
+        )
+    if prompt["schema_version"] != SCHEMA_VERSION:
+        raise ValueError(
+            f"prompt candidate {version!r} targets schema "
+            f"{prompt['schema_version']!r}, expected {SCHEMA_VERSION!r}"
+        )
+    return prompt
 
 
 def _object_errors(node, path="root"):
@@ -212,6 +243,7 @@ def contract_summary():
         "schema_fields": sorted(schema.get("properties", {})),
         "prompt_sections": sorted(key for key in ("system", "user") if prompt.get(key)),
         "prompt_schema_version": prompt.get("schema_version"),
+        "prompt_candidates": sorted(PROMPT_CANDIDATES),
         "thresholds": {
             key: value for key, value in thresholds.items() if not key.startswith("_")
         },

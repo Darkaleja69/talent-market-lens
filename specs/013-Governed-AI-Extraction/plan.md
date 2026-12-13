@@ -137,6 +137,15 @@ Reglas transversales:
 - El gold set conserva `description_clean` en cada etiqueta. Sin descripción,
   `eval` no puede medir evidencia/alucinación: falla o las marca
   `[NO VERIFICADO]`, nunca las da por verdes.
+- **Reparación de evidencia:** si `e` no es una subcadena exacta o supera 120
+  caracteres, se puede sustituir por una **ventana exacta ≤120** de
+  `description_clean` que contenga el valor o su alias; si el valor no está en la
+  descripción, no se repara y se rechaza. La ventana se escanea de nuevo para PII
+  (email/teléfono); si la contiene, se busca otra o se rechaza. Nunca usa el
+  título ni la metadata. La corrección semántica sigue midiéndose en el gold set.
+- **Cobertura:** `coverage` cuenta muestras con al menos un valor **realmente
+  aceptado**; un valor inválido por salario, motivo o PII no cuenta como
+  aceptado.
 - Si el modelo devuelve un campo fuera del esquema, se descarta; si devuelve JSON
   inválido, la fila queda `error` y se reintenta según el plan.
 - `ai_confidence` en gold = mínimo de las confianzas de los valores aceptados

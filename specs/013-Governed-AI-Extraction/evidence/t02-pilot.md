@@ -53,12 +53,71 @@
    valores con evidencia válida / valores extraídos). Con 1 fallo por fila, el
    piloto da 0 % aunque haya 12–19 valores válidos.
 
+## Comparación sin reparación (histórico; el eval actual siempre repara)
+
+| Métrica | v1 | v2 | v3 | v4 |
+|---|---:|---:|---:|---:|
+| `schema_valid_rate` | **1.000** | 0.667 | 0.333 | 0.333 |
+| `evidence_valid_rate` (valor) | 0.851 | 0.917 | 1.000* | 0.933 |
+| `hallucination_rate` | 0.149 | 0.083 | 0.000* | 0.067 |
+| `skills_f1` | **0.754** | 0.391 | 0.308 | 0.316 |
+| `skills_must_f1` | **0.696** | 0.474 | 0.083 | 0.387 |
+| `coverage` | **1.000** | 0.667 | 0.333 | 0.333 |
+| Tokens por llamada | 3.6–3.9k | 4.6–5.1k | 4.8–5.4k | 4.2–4.8k |
+
+\* Sin reparación, v3 solo tiene 1/3 predicciones válidas; las métricas de
+evidencia/alucinación se calculan sobre esa fila y no son comparables. v3
+devolvió un JSON no objeto en una oferta. v4 (v1 + anexo) tampoco supera a v1
+sin reparación: el modelo sigue devolviendo evidencias >120 en 2/3 filas.
+
+## Comparación con reparación de evidencia
+
+| Métrica | v1 | v2 | v3 | v4 |
+|---|---:|---:|---:|---:|
+| `schema_valid_rate` | **1.000** | 1.000 | 0.667 | 0.667 |
+| `evidence_valid_rate` (valor) | 0.957 | 0.925 | **1.000** | 0.933 |
+| `hallucination_rate` | 0.043 | 0.075 | **0.000** | 0.067 |
+| `skills_f1` | **0.754** | 0.593 | 0.583 | 0.609 |
+| `skills_must_f1` | **0.696** | 0.537 | 0.160 | 0.529 |
+| `coverage` | **1.000** | 1.000 | 0.667 | 0.667 |
+
+La reparación sustituye evidencias largas o parafraseadas por una ventana exacta
+≤120 que contiene el valor, solo si el valor aparece en la descripción. No usa
+el título, no rellena `r` y no inventa; la ventana se re-escanea para PII. Con
+reparación, v1 es el mejor en skills, must y cobertura; v2 se acerca en
+evidencia; v3/v4 siguen peor en esquema y must. Los 2 valores de v1 que aún
+fallan son candidatos a evidencia solo de título o etiquetas draft.
+
+## Decisión del piloto
+
+- **v1 + reparación de evidencia es el mejor candidato del piloto:** schema 1.0,
+  evidencia 0.957, alucinación 0.043, skills F1 0.754, must 0.696, cobertura
+  1.0. Está cerca de los umbrales de evidencia/alucinación sin tocar el prompt.
+- v2/v3/v4 no superan a v1; las reescrituras largas degradan JSON y skills.
+- La reparación determinista (longitud + paráfrasis) se queda; no cambia el
+  prompt activo ni rellena `r` por defecto. El prompt activo sigue siendo v1.
+- La elección definitiva de prompt/modelo/umbrales requiere las 90 etiquetas
+  humanas de `dev`; el piloto de 3 ofertas no es suficiente. Con el gold humano
+  se decidirá si v1 basta o si hace falta un ajuste de esquema (`r` no nulo) o
+  un modelo más caro.
+
+Lectura: v2 mejora evidencia/alucinación y los motivos `r`, pero **pierde
+esquema y skills**. La causa principal es que v2 extrae solo la línea
+“Mandatory Skills” y no recorre toda la descripción; además una fila queda
+schema-invalid por evidencias de más de 120 caracteres, y confunde años de
+experiencia con duración del contrato. v2 no es el ganador; hace falta un v3
+híbrido.
+
 ## Acciones para T-02
 
-1. **Prompt v2:** `r` obligatorio en cada `unknown`/`null`; evidencia exacta del
-   bloque de descripción (nunca título/metadata); no inferir contrato por
-   modalidad; beneficios solo si son perks explícitos; `ai_usage.uses` booleano
-   y `type` con definiciones; educación con regla de mínimo/ambiguo.
+1. **Prompt v4 (v1 + anexo mínimo):** conservar las instrucciones de skills de
+   v1 (funcionan) y añadir solo: evidencia únicamente del bloque de descripción
+   (nunca título/metadata), `r` también en `contract.schedule`/`salary.period`/
+   `ai_usage.uses`, años = experiencia (no duración del contrato), beneficios
+   solo perks explícitos, contrato sin inferir de la modalidad, `ai_usage`
+   `build/use/govern/none`, y límite de 120 caracteres/~20 palabras. No
+   reescribir el resto: v2/v3 demuestran que las reescrituras largas degradan
+   JSON y skills.
 2. **Eval:** `coverage` = filas con al menos un valor aceptado;
    `evidence_valid_rate` = valores con evidencia válida / valores extraídos;
    mantener `hallucination_rate` a nivel de valor. Tests con una predicción

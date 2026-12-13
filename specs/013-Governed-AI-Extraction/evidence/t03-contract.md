@@ -25,7 +25,7 @@
 | `databricks_notebooks/ai_extraction/thresholds_v1.json` | Umbrales provisionales del plan §5.3 con claves estables. |
 | `databricks_notebooks/ai_extraction/cli.py` | `contract`, `validate`, `eval`, `cost`, `convergence`, `docs` y el stub honesto `metrics`. |
 | `databricks_notebooks/ai_extraction/governance.py` | Comprobación de la matriz de convergencia y del inventario documental de RF-13. |
-| `databricks_notebooks/tests/test_ai_{contract,validation,security,cost,eval,docs}.py` | 89 tests puros. |
+| `databricks_notebooks/tests/test_ai_{contract,validation,security,cost,eval,docs}.py` | 89 tests puros en el commit de T-03; 113 con los tests de T-02 (2026-12-13). |
 | `databricks_notebooks/tests/_ai_fixtures.py` | Fixture sintética compartida (sin PII). |
 
 ## Correcciones de la verificación independiente (ronda 1)
@@ -66,7 +66,8 @@ python -m pytest databricks_notebooks/tests/test_ai_contract.py `
   databricks_notebooks/tests/test_ai_docs.py -q
 ```
 
-Resultado: **89 passed**. Sin `skip`, sin red y sin Spark session. El import de
+Resultado: **89 passed** en el commit de T-03. Con los tests de T-02, la suite
+actual da **113 passed**. Sin `skip`, sin red y sin Spark session. El import de
 `normalize` reutiliza el catálogo de `Enrich_Job_Offers_Dataframes` cuando
 PySpark está instalado; en un entorno puro cae al catálogo estático completo
 (verificado con un test que fuerza el fallback).

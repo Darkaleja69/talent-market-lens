@@ -13,6 +13,7 @@ import pytest
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from ai_extraction import contract, cost, normalize  # noqa: E402
+from ai_extraction import prompt as prompt_module  # noqa: E402
 
 PACKAGE = Path(__file__).resolve().parents[1] / "ai_extraction"
 
@@ -130,6 +131,185 @@ def test_contract_rejects_a_prompt_with_another_schema_version(tmp_path, monkeyp
 def test_contract_accepts_a_priced_llama_endpoint(monkeypatch, model):
     monkeypatch.setattr(contract, "MODEL", model)
     assert contract.validate_contract() == []
+
+
+def test_prompt_v2_is_a_candidate_not_active():
+    assert contract.PROMPT_VERSION == "v1"
+    assert contract.load_prompt()["prompt_version"] == "v1"
+    assert contract.PROMPT_CANDIDATES["v1"] == contract.PROMPT_PATH
+    assert contract.PROMPT_CANDIDATES["v2"].name == "prompt_v2.md"
+
+    candidate = contract.load_candidate("v2")
+    assert candidate["prompt_version"] == "v2"
+    assert candidate["schema_version"] == contract.SCHEMA_VERSION
+    assert candidate["system"].strip()
+    assert candidate["user"].strip()
+    assert "{{description}}" in candidate["user"]
+    assert contract.DELIMITER_OPEN in candidate["user"]
+    assert contract.DELIMITER_CLOSE in candidate["user"]
+    assert contract.METADATA_OPEN in candidate["user"]
+    assert contract.METADATA_CLOSE in candidate["user"]
+
+    messages = prompt_module.build_messages("Some job text.", prompt=candidate)
+    assert messages[0]["content"] == candidate["system"]
+    assert contract.validate_contract() == []
+    with pytest.raises(ValueError):
+        contract.load_candidate("v99")
+
+
+def test_prompt_v3_is_a_candidate_not_active():
+    assert contract.PROMPT_VERSION == "v1"
+    assert contract.load_prompt()["prompt_version"] == "v1"
+    assert contract.PROMPT_CANDIDATES["v3"].name == "prompt_v3.md"
+
+    candidate = contract.load_candidate("v3")
+    assert candidate["prompt_version"] == "v3"
+    assert candidate["schema_version"] == contract.SCHEMA_VERSION
+    assert candidate["system"].strip()
+    assert candidate["user"].strip()
+    assert "{{description}}" in candidate["user"]
+    assert contract.DELIMITER_OPEN in candidate["user"]
+    assert contract.DELIMITER_CLOSE in candidate["user"]
+    assert contract.METADATA_OPEN in candidate["user"]
+    assert contract.METADATA_CLOSE in candidate["user"]
+
+    messages = prompt_module.build_messages("Some job text.", prompt=candidate)
+    assert messages[0]["content"] == candidate["system"]
+    assert contract.validate_contract() == []
+
+
+def test_prompt_v3_declares_the_hybrid_rules():
+    system = " ".join(contract.load_candidate("v3")["system"].lower().split())
+    for token in (
+        "scan the entire description",
+        "responsibilities",
+        "tag lists",
+        '"mandatory skills" heading',
+        "concrete tool",
+        "python",
+        "sql",
+        "airflow",
+        "fastapi",
+        "rag",
+        "llm",
+        "langgraph",
+        "langchain",
+        "must",
+        "valorable",
+    ):
+        assert token in system
+    assert "every top-level block has `r`" in system
+    assert "exact quote" in system
+    assert "120" in system and "20 words" in system
+    assert "never use the title, company, source or metadata as evidence" in system
+    assert "hybrid" in system and "on-site" in system and "remote" in system
+    assert "6-month contract" in system
+    assert "do not use `r` as a substitute for evidence" in system
+    assert "work-life balance" in system and "competitive rate" in system
+    assert "`ai_usage.uses` is a boolean" in system
+    assert "software role without building" in system
+    assert "`uses=false`" in system
+    assert 'type="unknown"' in system
+    assert "bachelor's or master's" in system and "minimum level" in system
+    assert "years of professional experience" in system
+    assert "not the duration of the contract" in system
+    assert "6 month rolling contract" in system
+    assert "no tools" in system
+    assert "only one json object" in system
+    assert "personal data" in system and "email" in system and "phone" in system
+
+
+def test_prompt_v2_declares_the_pilot_rules():
+    system = " ".join(contract.load_candidate("v2")["system"].lower().split())
+    assert "every top-level block has `r`" in system
+    assert "reason in `r`" in system
+    assert "exact quote" in system
+    assert "never use the title, company, source or metadata as evidence" in system
+    assert "120" in system
+    assert "hybrid" in system and "on-site" in system and "remote" in system
+    assert "work-life balance" in system and "competitive rate" in system
+    assert "`ai_usage.uses` is a boolean" in system
+    assert "`uses=false`" in system
+    assert 'type="unknown"' in system
+    assert "bachelor's or master's" in system and "minimum level" in system
+    assert "no tools" in system
+    assert "only one json object" in system
+    assert "personal data" in system and "email" in system and "phone" in system
+    for token in (
+        "seniority",
+        "years",
+        "education",
+        "contract",
+        "ai_usage",
+        "salary_mentioned",
+        "schedule",
+        "period",
+        "uses",
+    ):
+        assert token in system
+
+
+def test_prompt_v4_is_a_candidate_not_active():
+    assert contract.PROMPT_VERSION == "v1"
+    assert contract.load_prompt()["prompt_version"] == "v1"
+    assert contract.PROMPT_CANDIDATES["v4"].name == "prompt_v4.md"
+
+    v1 = contract.load_prompt()
+    candidate = contract.load_candidate("v4")
+    assert candidate["prompt_version"] == "v4"
+    assert candidate["schema_version"] == contract.SCHEMA_VERSION
+    # v4 is v1 plus an annex: rules 1-12 and the USER template stay untouched.
+    assert candidate["system"].startswith(v1["system"])
+    assert candidate["user"] == v1["user"]
+    assert candidate["system"].strip()
+    assert "{{description}}" in candidate["user"]
+    assert contract.DELIMITER_OPEN in candidate["user"]
+    assert contract.DELIMITER_CLOSE in candidate["user"]
+    assert contract.METADATA_OPEN in candidate["user"]
+    assert contract.METADATA_CLOSE in candidate["user"]
+
+    messages = prompt_module.build_messages("Some job text.", prompt=candidate)
+    assert messages[0]["content"] == candidate["system"]
+    assert contract.validate_contract() == []
+
+
+def test_prompt_v4_adds_only_the_annex_rules():
+    system = " ".join(contract.load_candidate("v4")["system"].lower().split())
+    for token in (
+        "13. evidence only from the description",
+        "<job_description>",
+        "title only",
+        "14. `r` also in subfields",
+        "contract.schedule",
+        "salary_mentioned.period",
+        "ai_usage.uses",
+        "15. years are experience",
+        "6-month contract",
+        "6 month rolling contract",
+        "not 0 years",
+        "16. benefits only if explicit",
+        "work-life balance",
+        "competitive rate",
+        "17. contract without inference",
+        "`permanent`",
+        "`full_time`",
+        "18. `ai_usage`",
+        "software role without building",
+        "`uses=false`",
+        'type="unknown"',
+        'r="not mentioned"',
+        "19. evidence limit",
+        "maximum 120 characters",
+        "20 words",
+        "never return more than 120",
+        "20. `must`",
+        "explicit requirement into `null`",
+    ):
+        assert token in system
+    assert "hybrid" in system
+    assert "remote" in system
+    assert "no tools" in system
+    assert "only one json object" in system
 
 
 def test_cli_contract_check_returns_versions():

@@ -240,6 +240,12 @@ _CONTRACT_TYPE_ALIASES = {
     "contrato de duracion determinada": "temporary",
     "contrato de duración determinada": "temporary",
     "fixed-term": "temporary", "fixed term": "temporary",
+    "6-month contract": "temporary", "6 month contract": "temporary",
+    "6-month": "temporary", "6 month": "temporary", "6 months": "temporary",
+    "6 month rolling contract": "temporary", "rolling contract": "temporary",
+    "12-month contract": "temporary", "12 month contract": "temporary",
+    "12 months": "temporary", "contrato de 6 meses": "temporary",
+    "contrato de 12 meses": "temporary",
     "freelance": "freelance", "autonomo": "freelance", "autónomo": "freelance",
     "contractor": "freelance", "self-employed": "freelance",
     "internship": "internship", "practicas": "internship",
@@ -362,6 +368,48 @@ def normalize_skill(name):
 
 def is_known_skill(name):
     return _norm_key(name) in SKILL_CANONICAL
+
+
+def aliases_for(domain, value):
+    """Return the canonical value plus known aliases for evidence matching.
+
+    ``domain`` is one of ``seniority``, ``education_level``, ``contract_type``,
+    ``contract_schedule``, ``ai_usage_type``, ``salary_period``, ``benefit``,
+    ``language``, ``language_level`` or ``skill``. Aliases are returned longest
+    first so a match prefers the most specific form (``Power BI`` before ``BI``).
+    """
+    text = _clean_text(value)
+    if text is None:
+        return []
+    key = _norm_key(text)
+    if domain == "skill":
+        canonical = normalize_skill(text)["name"]
+        aliases = {text}
+        if canonical:
+            aliases.add(canonical)
+        for alias, canon in SKILL_CANONICAL.items():
+            if canon == canonical:
+                aliases.add(alias)
+        return sorted(aliases, key=lambda item: (-len(item), item))
+    mapping = {
+        "seniority": _SENIORITY_ALIASES,
+        "education_level": _EDUCATION_ALIASES,
+        "contract_type": _CONTRACT_TYPE_ALIASES,
+        "contract_schedule": _CONTRACT_SCHEDULE_ALIASES,
+        "ai_usage_type": _AI_USAGE_ALIASES,
+        "salary_period": _SALARY_PERIOD_ALIASES,
+        "benefit": _BENEFIT_ALIASES,
+        "language": _LANGUAGE_ALIASES,
+        "language_level": _LANGUAGE_LEVEL_ALIASES,
+    }.get(domain)
+    if mapping is None:
+        return [text]
+    canonical = mapping.get(key, text)
+    aliases = {text, canonical}
+    for alias, canon in mapping.items():
+        if canon == canonical:
+            aliases.add(alias)
+    return sorted(aliases, key=lambda item: (-len(item), item))
 
 
 # --- Salary ----------------------------------------------------------------

@@ -86,12 +86,19 @@ def test_evidence_matches_case_accents_and_spaces():
 
 def test_evidence_not_in_description_is_rejected():
     extraction = valid_extraction()
-    extraction["years"]["e"] = "7-9 years of experience"
+    extraction["skills"].append(
+        {
+            "name": "Quantum Basket Weaving",
+            "must": False,
+            "c": "low",
+            "e": "We use Quantum Basket Weaving",
+        }
+    )
     result = v.validate_extraction(extraction, DESCRIPTION)
     assert result["status"] == "invalid"
     assert result["invalid_value_count"] == 1
     assert any(
-        error["path"] == "years" and "evidence_not_in_description" in error["error"]
+        error["path"] == "skills[3]" and "evidence_not_in_description" in error["error"]
         for error in result["errors"]
     )
 
@@ -107,7 +114,14 @@ def test_ambiguous_evidence_passes_the_structural_check():
 
 def test_evidence_too_long_is_rejected():
     extraction = valid_extraction()
-    extraction["skills"][0]["e"] = "a" * (v.EVIDENCE_MAX_CHARS + 1)
+    extraction["skills"].append(
+        {
+            "name": "Quantum Basket Weaving",
+            "must": False,
+            "c": "low",
+            "e": "a" * (v.EVIDENCE_MAX_CHARS + 1),
+        }
+    )
     result = v.validate_extraction(extraction, DESCRIPTION)
     assert result["status"] == "invalid"
     assert any(
@@ -442,3 +456,211 @@ def test_fallback_catalogue_is_complete(monkeypatch):
         assert skill in skills
     assert canonic["fabric"] == "Microsoft Fabric"
     assert canonic["powerbi"] == "Power BI"
+
+
+LONG_FILLER = (
+    "This sentence exists only to make the evidence longer than the limit and "
+    "it contains no supported value at all. " * 2
+)
+
+
+def _skill_extraction(name, evidence):
+    extraction = abstained_extraction()
+    extraction["skills"] = [
+        {"name": name, "must": True, "c": "high", "e": evidence}
+    ]
+    return extraction
+
+
+def _assert_truncated(result, description, expected_text):
+    repaired = result["normalized"]["skills"][0]["e"]
+    assert result["status"] == "ok"
+    assert len(repaired) <= v.EVIDENCE_MAX_CHARS
+    assert expected_text in v.normalize_text(repaired)
+    assert repaired in description
+    assert repaired != description
+
+
+def test_long_evidence_with_value_at_the_beginning_is_trimmed():
+    description = "Python is required. " + LONG_FILLER
+    result = v.validate_extraction(
+        _skill_extraction("Python", description), description
+    )
+    _assert_truncated(result, description, "python")
+
+
+def test_long_evidence_with_value_in_the_middle_is_trimmed():
+    description = LONG_FILLER + " Python is required. " + LONG_FILLER
+    assert "python" not in v.normalize_text(description[: v.EVIDENCE_MAX_CHARS])
+    result = v.validate_extraction(
+        _skill_extraction("Python", description), description
+    )
+    _assert_truncated(result, description, "python")
+
+
+def test_long_evidence_with_value_at_the_end_is_trimmed():
+    description = LONG_FILLER + " Python is required."
+    assert "python" not in v.normalize_text(description[: v.EVIDENCE_MAX_CHARS])
+    result = v.validate_extraction(
+        _skill_extraction("Python", description), description
+    )
+    _assert_truncated(result, description, "python")
+
+
+def test_long_temporary_contract_evidence_quotes_the_duration():
+    description = "This is a 6-month contract. " + LONG_FILLER
+    extraction = abstained_extraction()
+    extraction["contract"] = {
+        "type": "temporary",
+        "schedule": "unknown",
+        "c": "high",
+        "e": description,
+        "r": "schedule not stated",
+    }
+    result = v.validate_extraction(extraction, description)
+    repaired = result["normalized"]["contract"]["e"]
+    assert result["status"] == "ok"
+    assert len(repaired) <= v.EVIDENCE_MAX_CHARS
+    assert "6-month contract" in v.normalize_text(repaired)
+    assert repaired in description
+
+
+def test_long_evidence_uses_a_skill_alias():
+    description = "PowerBI is used daily. " + LONG_FILLER
+    result = v.validate_extraction(
+        _skill_extraction("Power BI", description), description
+    )
+    _assert_truncated(result, description, "powerbi")
+
+
+def test_long_enum_evidence_uses_an_alias_and_preserves_the_reason():
+    description = "Contrato indefinido. " + LONG_FILLER
+    extraction = abstained_extraction()
+    extraction["contract"] = {
+        "type": "permanent",
+        "schedule": "unknown",
+        "c": "high",
+        "e": description,
+        "r": "schedule not stated",
+    }
+    result = v.validate_extraction(extraction, description)
+    repaired = result["normalized"]["contract"]["e"]
+    assert result["status"] == "ok"
+    assert len(repaired) <= v.EVIDENCE_MAX_CHARS
+    assert "indefinido" in v.normalize_text(repaired)
+    assert repaired in description
+    assert result["normalized"]["contract"]["r"] == "schedule not stated"
+
+
+def test_long_evidence_that_is_not_a_substring_is_left_for_the_schema():
+    description = "A short description without the value."
+    evidence = "Python is required. " + LONG_FILLER
+    result = v.validate_extraction(
+        _skill_extraction("Python", evidence), description
+    )
+    assert result["status"] == "invalid"
+    assert any(
+        "longer than" in error["error"] for error in result["errors"]
+    )
+
+
+def test_long_free_text_evidence_falls_back_to_a_prefix():
+    description = LONG_FILLER
+    extraction = abstained_extraction()
+    extraction["education"] = {
+        "level": "unknown",
+        "field": "Computer Science",
+        "c": "low",
+        "e": description,
+        "r": "level not stated",
+    }
+    result = v.validate_extraction(extraction, description)
+    repaired = result["normalized"]["education"]["e"]
+    assert result["status"] == "ok"
+    assert len(repaired) <= v.EVIDENCE_MAX_CHARS
+    assert repaired in description
+    assert repaired.startswith("This sentence")
+
+
+def test_short_evidence_is_not_modified():
+    extraction = valid_extraction()
+    original = extraction["skills"][0]["e"]
+    result = v.validate_extraction(extraction, DESCRIPTION)
+    assert result["normalized"]["skills"][0]["e"] == original
+
+
+def test_paraphrased_evidence_is_replaced_with_an_exact_description_window():
+    description = "The team has experience with Docker in production."
+    evidence = "Nice to have experience with Docker"
+    extraction = _skill_extraction("Docker", evidence)
+    result = v.validate_extraction(extraction, description)
+    repaired = result["normalized"]["skills"][0]["e"]
+    assert result["status"] == "ok"
+    assert repaired != evidence
+    assert len(repaired) <= v.EVIDENCE_MAX_CHARS
+    assert "docker" in v.normalize_text(repaired)
+    assert repaired in description
+
+
+def test_paraphrased_alias_evidence_is_repaired():
+    description = "Our stack includes PowerBI dashboards."
+    evidence = "Experience with PowerBI is a plus"
+    extraction = _skill_extraction("Power BI", evidence)
+    result = v.validate_extraction(extraction, description)
+    repaired = result["normalized"]["skills"][0]["e"]
+    assert result["status"] == "ok"
+    assert "powerbi" in v.normalize_text(repaired)
+    assert repaired in description
+
+
+def test_title_only_evidence_is_not_repaired():
+    description = "We are hiring a data engineer to build pipelines with Python."
+    extraction = abstained_extraction()
+    extraction["seniority"] = {
+        "v": "Senior",
+        "c": "high",
+        "e": "Senior Data Engineer",
+        "r": None,
+    }
+    result = v.validate_extraction(extraction, description)
+    assert result["status"] == "invalid"
+    assert result["normalized"]["seniority"]["e"] == "Senior Data Engineer"
+    assert any(
+        error["path"] == "seniority"
+        and error["error"] == "evidence_not_in_description"
+        for error in result["errors"]
+    )
+
+
+def test_evidence_with_a_value_missing_from_the_description_is_not_repaired():
+    description = "We are hiring a data engineer with Python."
+    evidence = "Nice to have experience with Docker"
+    result = v.validate_extraction(
+        _skill_extraction("Docker", evidence), description
+    )
+    assert result["status"] == "invalid"
+    assert result["normalized"]["skills"][0]["e"] == evidence
+    assert any(
+        error["error"] == "evidence_not_in_description" for error in result["errors"]
+    )
+
+
+def test_free_text_without_value_and_not_a_substring_stays_invalid():
+    description = "We are hiring a data engineer with Python."
+    evidence = "Degree in Computer Science"
+    extraction = abstained_extraction()
+    extraction["education"] = {
+        "level": "unknown",
+        "field": "Computer Science",
+        "c": "low",
+        "e": evidence,
+        "r": "level not stated",
+    }
+    result = v.validate_extraction(extraction, description)
+    assert result["status"] == "invalid"
+    assert result["normalized"]["education"]["e"] == evidence
+    assert any(
+        error["path"] == "education"
+        and error["error"] == "evidence_not_in_description"
+        for error in result["errors"]
+    )

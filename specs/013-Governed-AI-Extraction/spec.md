@@ -137,6 +137,11 @@ inglés no tiene que contener el texto canónico: se usa un mapa de alias
 (`bachelor` ← `grado`/`licenciatura`, `health_insurance` ← `seguro médico`,
 `permanent` ← `indefinido`, `build` ← `construir`/`desarrollar`, `English` ←
 `inglés`), y la corrección semántica se mide en el gold set, no en el validador.
+Si la evidencia no es una cita exacta pero el valor aparece en la descripción, el
+sistema podrá sustituirla por una **ventana exacta ≤120** que contenga el valor;
+si el valor no aparece (por ejemplo, seniority solo en el título), el valor se
+rechaza. La ventana se construye solo con `description_clean`, nunca con
+metadata, y se vuelve a escanear PII después de repararla.
 
 **Comando verificable:**
 `python databricks_notebooks/ai_extraction/cli.py validate --input <jsonl> --report <out>`
