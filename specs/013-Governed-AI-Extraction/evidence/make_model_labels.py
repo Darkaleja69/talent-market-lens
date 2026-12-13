@@ -9,6 +9,10 @@ Only identifiers, hashes and statuses are written to the repository manifest.
 Full descriptions and labels stay in the local data directory, outside the repo.
 No prompt, key or description is printed to stdout.
 
+Real label outputs are merged by ``sample_id`` so a resumed subset preserves the
+labels of earlier batches; ``--dry-run`` writes fresh ``.dryrun`` scratch files
+instead of mixing fake labels.
+
 Usage:
     python specs/013-Governed-AI-Extraction/evidence/make_model_labels.py \
         --split dev --limit 3 --concurrency 1
@@ -307,6 +311,38 @@ def _merge_manifest(path, records):
     _write_jsonl(target, ordered)
 
 
+def _merge_labels(path, records):
+    """Merge label rows by ``sample_id`` and keep the previous rows.
+
+    A resumed subset must not overwrite the labels from earlier batches: rows
+    not present in the new batch are preserved, matching ``sample_id`` rows are
+    updated and the result is sorted by ``(split, sample_id)``. The manifest has
+    its own ``_merge_manifest``; dry-run scratch files use ``_write_jsonl`` so
+    they do not accumulate fake labels.
+    """
+    merged = {}
+    target = Path(path)
+    if target.is_file():
+        with target.open("r", encoding="utf-8-sig") as handle:
+            for line in handle:
+                line = line.strip()
+                if not line:
+                    continue
+                try:
+                    row = json.loads(line)
+                except ValueError:
+                    continue
+                if isinstance(row, dict) and row.get("sample_id"):
+                    merged[str(row["sample_id"])] = row
+    for record in records:
+        merged[str(record["sample_id"])] = record
+    ordered = sorted(
+        merged.values(),
+        key=lambda row: (str(row.get("split")), str(row.get("sample_id"))),
+    )
+    _write_jsonl(target, ordered)
+
+
 def _manifest_row(result, args, labeler):
     return {
         "sample_id": result["sample_id"],
@@ -476,7 +512,10 @@ def main(argv=None):
             for row, result in ordered_results
             if result["status"] != "error"
         ]
-        _write_jsonl(args.output, labels)
+        if args.dry_run:
+            _write_jsonl(args.output, labels)
+        else:
+            _merge_labels(args.output, labels)
         outputs = [Path(args.output)]
     else:
         outputs = []
@@ -485,7 +524,10 @@ def main(argv=None):
             target = defaults.get(split) or (
                 Path(args.input).parent / f"t02-labels-{split}.jsonl"
             )
-            _write_jsonl(target, records)
+            if args.dry_run:
+                _write_jsonl(target, records)
+            else:
+                _merge_labels(target, records)
             outputs.append(target)
 
     manifest_rows = [

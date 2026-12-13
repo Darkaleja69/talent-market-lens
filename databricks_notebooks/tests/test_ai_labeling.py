@@ -3,6 +3,7 @@
 Pure tests: no network, no model and no Spark. The fixtures are the shared
 contract v1 description and extraction used by the extraction suite.
 """
+import importlib.util
 import json
 import sys
 from pathlib import Path
@@ -13,6 +14,17 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from ai_extraction import contract, labeling  # noqa: E402
 from _ai_fixtures import DESCRIPTION, abstained_extraction, valid_extraction  # noqa: E402
+
+_SCRIPT = (
+    Path(__file__).resolve().parents[2]
+    / "specs"
+    / "013-Governed-AI-Extraction"
+    / "evidence"
+    / "make_model_labels.py"
+)
+_SPEC = importlib.util.spec_from_file_location("make_model_labels_tools", _SCRIPT)
+make_model_labels = importlib.util.module_from_spec(_SPEC)
+_SPEC.loader.exec_module(make_model_labels)
 
 
 def _row(description=DESCRIPTION, title="Senior Data Engineer", source="LinkedIn"):
@@ -178,3 +190,106 @@ def test_estimate_tokens_and_cost():
         + labeling.PRICES_USD_PER_MILLION["output"]
     )
     assert labeling.estimate_cost_usd(0, 0) == 0.0
+
+
+def _label(sample_id, split="dev", notes=""):
+    return {
+        "sample_id": sample_id,
+        "split": split,
+        "description_clean": DESCRIPTION,
+        "expected": valid_extraction(),
+        "labeler": "model:test",
+        "labeled_at": "2026-12-13T00:00:00+00:00",
+        "draft": True,
+        "notes": notes,
+        "source": "LinkedIn",
+        "job_id": sample_id,
+        "title": f"Title {sample_id}",
+    }
+
+
+def _read_rows(path):
+    return [
+        json.loads(line)
+        for line in Path(path).read_text(encoding="utf-8").splitlines()
+        if line.strip()
+    ]
+
+
+def test_merge_labels_keeps_previous_rows(tmp_path):
+    path = tmp_path / "labels.jsonl"
+    make_model_labels._write_jsonl(path, [_label("b"), _label("a")])
+    make_model_labels._merge_labels(path, [_label("c")])
+    rows = _read_rows(path)
+    assert [row["sample_id"] for row in rows] == ["a", "b", "c"]
+    assert len(rows) == 3
+
+
+def test_merge_labels_updates_matching_sample_id(tmp_path):
+    path = tmp_path / "labels.jsonl"
+    make_model_labels._write_jsonl(
+        path, [_label("a", notes="old"), _label("b", notes="keep")]
+    )
+    make_model_labels._merge_labels(path, [_label("a", notes="new")])
+    rows = _read_rows(path)
+    assert [row["sample_id"] for row in rows] == ["a", "b"]
+    assert rows[0]["notes"] == "new"
+    assert rows[1]["notes"] == "keep"
+
+
+def test_merge_labels_sorts_by_split_and_sample_id(tmp_path):
+    path = tmp_path / "labels.jsonl"
+    make_model_labels._write_jsonl(
+        path, [_label("z", split="test"), _label("b", split="dev")]
+    )
+    make_model_labels._merge_labels(path, [_label("a", split="dev")])
+    rows = _read_rows(path)
+    assert [(row["split"], row["sample_id"]) for row in rows] == [
+        ("dev", "a"),
+        ("dev", "b"),
+        ("test", "z"),
+    ]
+
+
+def test_merge_manifest_still_merges_and_updates(tmp_path):
+    path = tmp_path / "manifest.jsonl"
+    make_model_labels._write_jsonl(
+        path,
+        [
+            {"sample_id": "b", "split": "dev", "status": "ok"},
+            {"sample_id": "a", "split": "dev", "status": "ok"},
+        ],
+    )
+    make_model_labels._merge_manifest(
+        path,
+        [
+            {"sample_id": "c", "split": "test", "status": "ok"},
+            {"sample_id": "a", "split": "dev", "status": "error"},
+        ],
+    )
+    rows = _read_rows(path)
+    assert [row["sample_id"] for row in rows] == ["a", "b", "c"]
+    assert rows[0]["status"] == "error"
+
+
+def test_dry_run_replaces_scratch_labels_instead_of_accumulating(tmp_path):
+    labels = tmp_path / "labels.jsonl"
+    make_model_labels._write_jsonl(
+        labels, [_label("dry-1"), _label("dry-2")]
+    )
+    output = tmp_path / "dry-labels.jsonl"
+    args = [
+        "--input",
+        str(labels),
+        "--output",
+        str(output),
+        "--split",
+        "dev",
+        "--dry-run",
+        "--concurrency",
+        "1",
+    ]
+    assert make_model_labels.main(args + ["--limit", "1"]) == 0
+    assert len(_read_rows(output)) == 1
+    assert make_model_labels.main(args + ["--limit", "2"]) == 0
+    assert len(_read_rows(output)) == 2

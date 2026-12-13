@@ -121,12 +121,15 @@ no bloquee el proceso por pipes abiertos.
   ~2–3 minutos por llamada; el run completo debe medirse y no forma parte de
   T-02a. Los tiempos y la pasada paralela son mediciones locales sin log
   versionado: `[NO VERIFICADO]`.
-- **Sin reanudación ni backoff sofisticado:** el script no tiene
-  `--skip-existing`; relanzar un lote vuelve a etiquetar todas las ofertas
-  seleccionadas y puede duplicar coste. Para relanzar un lote fallido, usar
-  `--split`/`--limit` sobre un fichero de entrada filtrado o un `--output`
-  separado; el manifiesto se fusiona por `sample_id`. Los reintentos del CLI son
-  inmediatos, sin backoff; con concurrencia 4 puede haber rate limits.
+- **Reanudación segura, sin `--skip-existing`:** relanzar un lote vuelve a
+  etiquetar las ofertas seleccionadas (puede repetir el coste de esas filas),
+  pero `_merge_labels` **mezcla por `sample_id`**: conserva las filas que no
+  vienen en el lote, actualiza las coincidentes y ordena por
+  `(split, sample_id)`. El manifiesto se mezcla igual; el dry-run regenera su
+  fichero `.dryrun` para no acumular etiquetas falsas. Para relanzar un lote
+  fallido, usar `--split`/`--limit` sobre un fichero de entrada filtrado o un
+  `--output` separado. Los reintentos del CLI son inmediatos, sin backoff; con
+  concurrencia 4 puede haber rate limits.
 - **Manifiesto:** guarda `sample_id`, `split`, `description_hash`, `labeler`,
   `model`, `variant`, `status`, `attempts`, tokens y coste, pero no
   `schema_version` ni la versión del prompt de etiquetado; el `MERGE` conserva
@@ -176,8 +179,10 @@ python specs/013-Governed-AI-Extraction/evidence/make_model_labels.py --split te
   al input, siempre fuera del repositorio.
 - `--split dev|test|all`, `--limit N`, `--concurrency` (4), `--retries` (2),
   `--model`, `--variant` y `--dry-run`.
-- El manifiesto se **fusiona por `sample_id`**: un smoke parcial no borra las
-  filas de otras pasadas.
+- Las etiquetas reales y el manifiesto se **fusionan por `sample_id`**: un lote
+  parcial no borra las filas de otras pasadas; las coincidentes se actualizan y
+  el resultado se ordena por `(split, sample_id)`. El dry-run regenera su
+  fichero `.dryrun` para no acumular etiquetas falsas.
 - La lógica pura (prompt, parser, validador, tokens y coste) vive en
   `databricks_notebooks/ai_extraction/labeling.py` y se prueba en
   `databricks_notebooks/tests/test_ai_labeling.py`.
