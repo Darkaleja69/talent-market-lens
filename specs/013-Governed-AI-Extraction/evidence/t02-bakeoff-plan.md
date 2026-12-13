@@ -31,7 +31,9 @@ persona lo aprueba.
 ## Muestra y ejecución
 
 1. **Piloto:** 10 ofertas `dev` etiquetadas (draft o humanas) para validar el
-   harness, el parser y las métricas. No decide nada.
+   harness, el parser y las métricas. Las etiquetas conservan
+   `description_clean`; sin ella `eval` no mide evidencia/alucinación y falla o
+   las marca `[NO VERIFICADO]`. No decide nada.
 2. **Bake-off:** 90 `dev` × 3 prompts × 2 modelos = 540 llamadas. Si el coste
    estimado supera 1 €, se recorta a 2 prompts o a 45 ofertas y se documenta.
 3. **Test:** una sola pasada de la combinación elegida sobre 60 `test`, después

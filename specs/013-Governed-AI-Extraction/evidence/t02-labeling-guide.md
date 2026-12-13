@@ -26,6 +26,7 @@
 {
   "sample_id": "linkedin-123",
   "split": "dev",
+  "description_clean": "<texto completo de la oferta>",
   "expected": {
     "seniority": {"v": "Senior", "c": "high", "e": "Senior Data Engineer", "r": null},
     "years": {"min": 5, "max": null, "c": "high", "e": "5+ years of experience", "r": null},
@@ -192,7 +193,10 @@ evidencia puede ser el título.
 ## Registro
 
 - Un JSONL por split: `t02-labels-dev.jsonl` y `t02-labels-test.jsonl`, con
-  `sample_id`, `split`, `expected` y `labeler`/`labeled_at` opcionales.
+  `sample_id`, `split`, `description_clean`, `expected` y
+  `labeler`/`labeled_at` opcionales. **La descripción es obligatoria**: sin ella
+  `eval` no puede medir evidencia/alucinación y falla o las marca
+  `[NO VERIFICADO]`.
 - No se versionan las descripciones completas en el repositorio; el manifiesto
   (`t02-goldset.jsonl`) solo lleva IDs, hash, split y estrato.
 - Al terminar, ejecuta `cli.py eval --gold <labels> --predictions <pred> --split

@@ -217,7 +217,10 @@ Métricas mínimas a medir y reportar: validez de esquema, validez de evidencia,
 tasa de alucinación (valor sin evidencia o evidencia que no lo sostiene),
 precisión/recall/F1 por campo, exactitud de escalares, cobertura, tasa de
 abstención, latencia p50/p95 y coste por 1.000 ofertas. Los umbrales se guardan
-en `thresholds_v1.json`; el comando `eval` falla si **cualquiera** incumple.
+en `thresholds_v1.json`; el comando `eval` falla si **cualquiera** incumple. Las
+etiquetas del gold set conservan `description_clean`; sin ella, `eval` no puede
+medir evidencia/alucinación y las marca `[NO VERIFICADO]` o falla, nunca las da
+por verdes.
 
 **Comando verificable:**
 `python databricks_notebooks/ai_extraction/cli.py eval --gold <gold.jsonl> --predictions <pred.jsonl> --split test --thresholds <thresholds_v1.json> --report <out>`

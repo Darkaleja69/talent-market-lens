@@ -85,18 +85,20 @@ La salida del modelo es un objeto JSON; no se aceptan textos fuera del objeto.
   "languages": [{"name": "English", "level": "C1", "c": "high", "e": "..."}],
   "skills": [{"name": "Python", "must": true, "c": "high", "e": "Python is required"}],
   "benefits": [{"name": "health_insurance", "c": "high", "e": "..."}],
-  "contract": {"type": "permanent", "schedule": "full_time", "c": "high", "e": "..."},
-  "ai_usage": {"uses": true, "type": "build", "c": "high", "e": "..."},
+  "contract": {"type": "permanent", "schedule": "full_time", "c": "high", "e": "...", "r": null},
+  "ai_usage": {"uses": true, "type": "build", "c": "high", "e": "...", "r": null},
   "salary_mentioned": {"mentioned": true, "raw": "40k-55k", "min": 40000, "max": 55000,
-                       "currency": "EUR", "period": "YEAR", "c": "high", "e": "..."}
+                       "currency": "EUR", "period": "YEAR", "c": "high", "e": "...", "r": null}
 }
 ```
 
 Claves cortas (`v`, `c`, `e`, `r`, `must`) para reducir tokens de salida; el
 mapeo a columnas legibles se hace en el normalizador. `e` = evidencia; `c` =
 confianza (`high`/`medium`/`low`); `r` = motivo de abstención cuando el valor es
-`null`/`unknown`; `must` = imprescindible (`true`/`false`/`null` si no se puede
-afirmar).
+`null`/`unknown`, también en `contract`, `ai_usage` y `salary_mentioned`;
+`must` = imprescindible (`true`/`false`/`null` si no se puede afirmar). Si
+`salary_mentioned.mentioned=true`, debe haber importe numérico o `min`/`max`;
+"competitive salary" es `mentioned=false` con `r="no amount"`.
 
 ### 4.2. Enums, normalización y evidencia
 
@@ -132,6 +134,9 @@ Reglas transversales:
   validador solo comprueba subcadena + enum.
 - Se rechazan emails y teléfonos; los nombres de contacto no se extraen como
   campo y la detección fiable de nombres propios queda `[NO VERIFICADO]`.
+- El gold set conserva `description_clean` en cada etiqueta. Sin descripción,
+  `eval` no puede medir evidencia/alucinación: falla o las marca
+  `[NO VERIFICADO]`, nunca las da por verdes.
 - Si el modelo devuelve un campo fuera del esquema, se descarta; si devuelve JSON
   inválido, la fila queda `error` y se reintenta según el plan.
 - `ai_confidence` en gold = mínimo de las confianzas de los valores aceptados
