@@ -19,6 +19,7 @@
 | 2026-12-13 | T-03 | Contrato, normalización, evidencia, PII, coste, eval y CLI | 89 tests; `contract --check` 0 | `t03-contract.md`, `t03-security.md` | 0 € |
 | 2026-12-13 | T-03 | Verificación independiente ronda 1 | NO APTA: 1 bloqueante (PII en currency) | verifier T-03 | 0 € |
 | 2026-12-13 | T-03 | Corrección y verificación ronda 2 | APTA CON CAMBIOS: 0 bloqueantes; residuales R-01/R-02/R-04 | verifier T-03 | 0 € |
+| 2026-12-13 | T-02 | Piloto de 3 ofertas con GPT-OSS-20B structured | Schema 1.0; skills F1 0.754; evidencia/cobertura a corregir | `t02-pilot.md` | céntimos |
 
 ## T-01 — Factibilidad, corpus y línea base
 

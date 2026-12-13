@@ -116,14 +116,17 @@
     está registrado; `prompt_v1`, `schema_v1` y `thresholds_v1.json` están
     versionados.
   - **Evidencia:** `t02-goldset.md`, `t02-labeling-guide.md`, `t02-bakeoff.md`,
-    `t02-metrics.json`, `databricks_notebooks/ai_extraction/thresholds_v1.json`.
-    **Coste: 1–2 €.**
+    `t02-pilot.md`, `t02-prompt-v2.md`, `t02-metrics.json`,
+    `databricks_notebooks/ai_extraction/thresholds_v1.json`. **Coste: 1–2 €.**
+    Piloto de 3 ofertas ejecutado: schema 1.0, skills F1 0.754, pero `r`
+    ausente, evidencia desde título y sobre-extracción; prompt v2 y eval
+    corregido en curso.
   - **Estimación:** 6–8 h (incluye 3–5 h de etiquetado); diff ~300–450 líneas.
     **Punto de parada y revisión del grupo.**
 
 ## 2. Núcleo de extracción
 
-- [ ] **T-03 — Contrato, prompt, normalización y validación puros**
+- [x] **T-03 — Contrato, prompt, normalización y validación puros**
   - **Objetivo:** implementar la lógica comprobable sin Spark ni red: construir
     el prompt, validar el JSON, normalizar enums/skills, comprobar evidencia con
     alias ES/EN y rechazar PII de contacto (email/teléfono).
@@ -138,8 +141,9 @@
   - **Comando:** `python -m pytest databricks_notebooks/tests/test_ai_contract.py databricks_notebooks/tests/test_ai_validation.py databricks_notebooks/tests/test_ai_security.py -q`
   - **Hecho cuando:** los tests pasan, el contrato se valida con
     `cli.py contract --check` y no hay dependencias nuevas sin justificar.
-  - **Evidencia:** `evidence/t03-contract.md`, `evidence/t03-security.md`.
-    **Coste: 0 €.**
+  - **Evidencia:** `evidence/t03-contract.md`, `evidence/t03-security.md`,
+    `verifier-T-03.md`. **Coste: 0 €.** Cerrada con 89 tests y verificación
+    independiente **APTA** (commit `02621e2`).
   - **Estimación:** 5–7 h; diff ~350–450 líneas (se puede dividir en T-03a
     contrato/normalización y T-03b validación/seguridad si supera 400).
 

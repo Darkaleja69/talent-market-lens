@@ -17,7 +17,7 @@
 | RF-3 | Prompt injection y PII email/teléfono | `pytest test_ai_security.py` | T-03/T-10; `t03-security.md` | En curso | Nombres propios `[NO VERIFICADO]` |
 | RF-4 | Caché por contenido, mapa e idempotencia | `pytest test_ai_idempotency.py` | T-04/T-05; `t05-idempotency.txt` | Pendiente | Reconciliación con cola |
 | RF-5 | Degradación controlada | `pytest test_ai_runner.py` | T-04; `t04-runner.md` | Pendiente | |
-| RF-6 | Gold set, bake-off y umbrales | `cli.py eval --thresholds ...` | T-02; `t02-metrics.json`, `thresholds_v1.json` | En curso | Eval implementado; falta bake-off |
+| RF-6 | Gold set, bake-off y umbrales | `cli.py eval --thresholds ...` | T-02; `t02-metrics.json`, `thresholds_v1.json` | En curso | Piloto 3 ofertas; prompt v2/eval en curso |
 | RF-7 | Coste, hard stop run/mes y cola | `cli.py cost ...` + `docs/costs.md` | T-02/T-10; `t10-cost.md` | En curso | Coste implementado; falta prueba T-10 |
 | RF-8 | 19 escalares y puentes en gold sin regresión | `pytest test_ai_gold.py` + conteos | T-06; `t06-gold.md` | Pendiente | |
 | RF-9 | Export 31→50, sin puentes, refresh real | `pytest test_pbi_export.py` + refresh | T-07/T-12; `t07-export.md` | Pendiente | Refresh o `[NO VERIFICADO]` |
