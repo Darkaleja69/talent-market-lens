@@ -183,6 +183,11 @@ evidencia puede ser el título.
 - Si la evidencia contiene un email/teléfono, elige otra cita o descarta el
   valor. La detección fiable de nombres propios no está implementada
   (`[NO VERIFICADO]`).
+- La copia local del gold set puede contener teléfonos/emails de reclutadores;
+  **no se versiona**. No los copies a la etiqueta ni a la evidencia.
+- La redacción automática de teléfonos se retiró del muestreo porque corrompía
+  salarios (`CHF110,[PHONE],000`); solo se redactan emails y URLs. El prompt y
+  el validador rechazan emails/teléfonos en la **salida**, no en la entrada.
 
 ## Registro
 

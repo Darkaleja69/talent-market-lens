@@ -4,14 +4,17 @@
 > versionado (`t02-goldset.jsonl`) no contiene descripciones, títulos, empresas
 > ni datos personales: solo identificadores, split, estrato y hash. La copia
 > local con el texto vive fuera del repositorio y se usa para etiquetar y
-> ejecutar el bake-off.
+> ejecutar el bake-off. La copia local redacta emails/URLs pero conserva
+> teléfonos para no corromper salarios; no se versiona.
 >
-> Semilla: `20261213`. Población local: 14.198 descripciones únicas de LinkedIn
-> y 503 de Multi-site (tras deduplicar por hash y fuente). La diferencia con las
-> 14.228 del corpus sin sanear es el saneado de URLs/email/teléfono y el colapso
-> de espacios (30 descripciones). La selección es estratificada por fuente,
-> idioma, longitud y señal de IA; el split `test` no se usa para elegir prompt ni
-> modelo.
+> Semilla: `20261213`. Población local: **14.202** descripciones únicas de
+> LinkedIn y **503** de Multi-site (tras deduplicar por hash y fuente). El
+> corpus sin sanear tiene 14.228; la diferencia de 26 es el saneado de
+> emails/URLs y el colapso de espacios. La selección es estratificada por
+> fuente, idioma, longitud y señal de IA; el split `test` no se usa para elegir
+> prompt ni modelo. Multi-site puede incluir roles no data (seguridad, mecánica);
+> el extractor es domain-agnostic y el gold set mide extracción, no el filtro de
+> rol. Los 120 LinkedIn son roles data.
 
 ## Distribución
 
@@ -33,44 +36,45 @@
 
 | Valor | Ofertas | % |
 |---|---:|---:|
-| en | 107 | 71.3 % |
-| es | 43 | 28.7 % |
+| en | 111 | 74.0 % |
+| es | 39 | 26.0 % |
 
 ### Longitud
 
 | Valor | Ofertas | % |
 |---|---:|---:|
-| medium | 75 | 50.0 % |
-| short | 45 | 30.0 % |
-| long | 30 | 20.0 % |
+| medium | 73 | 48.7 % |
+| short | 46 | 30.7 % |
+| long | 31 | 20.7 % |
 
 ### Señal de IA
 
 | Valor | Ofertas | % |
 |---|---:|---:|
-| ai | 86 | 57.3 % |
-| no_ai | 64 | 42.7 % |
+| ai | 85 | 56.7 % |
+| no_ai | 65 | 43.3 % |
 
 ### Seniority (pre-etiqueta existente)
 
 | Valor | Ofertas | % |
 |---|---:|---:|
-| unknown | 80 | 53.3 % |
-| mid | 36 | 24.0 % |
-| senior | 28 | 18.7 % |
-| junior | 6 | 4.0 % |
+| unknown | 85 | 56.7 % |
+| mid | 37 | 24.7 % |
+| senior | 23 | 15.3 % |
+| junior | 5 | 3.3 % |
 
 ## Cobertura de pre-etiquetas
 
-- Ofertas con skills de LinkedIn: 116 / 150
-- Ofertas con benefits de LinkedIn: 44 / 150
-- Ofertas con `experience_level`: 124 / 150
+- Ofertas con skills de LinkedIn: 130 / 150
+- Ofertas con benefits de LinkedIn: 48 / 150
+- Ofertas con `experience_level`: 122 / 150
 
 ## Uso
 
 1. Etiquetar `dev` con la guía `t02-labeling-guide.md` (el humano corrige las
    pre-etiquetas; no ve la salida del modelo).
-2. Ejecutar el bake-off 2–3 prompts × 2–3 modelos sobre `dev`.
+2. Ejecutar el bake-off 2–3 prompts × 2–3 modelos sobre `dev` (T-03 aporta
+   `cli.py eval`; T-02 congela el prompt/modelo).
 3. Congelar `prompt_v1`, `schema_v1` y `model_v1`; medir una sola vez en `test`.
 4. Guardar métricas en `t02-metrics.json` y la decisión en `t02-bakeoff.md`.
 
@@ -80,3 +84,4 @@
   T-08 desde Delta o se documenta la limitación.
 - La etiqueta `seniority` de LinkedIn es ruidosa (`No corresponde`,
   `Intermedio`, etc.); se usa solo para estratificar, no como verdad.
+- Multi-site incluye roles no data; el extractor es domain-agnostic.

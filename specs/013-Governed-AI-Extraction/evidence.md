@@ -33,7 +33,7 @@
 ## T-02 — Gold set y bake-off
 
 - Muestra: 150 ofertas (120 LinkedIn + 30 Multi-site), 90 `dev` / 60 `test`,
-  107 EN / 43 ES; manifiesto en `evidence/t02-goldset.md` y
+  111 EN / 39 ES; manifiesto en `evidence/t02-goldset.md` y
   `evidence/t02-goldset.jsonl` (sin textos ni PII).
 - Guía de etiquetado: `evidence/t02-labeling-guide.md`.
 - Cuaderno local de etiquetas: `make_labeling_worksheet.py` genera 150 filas con

@@ -14,7 +14,7 @@
 | M-03 | El coste de Llama 3.3 70B (4,17 €/mes) no cuadraba con 2.300+700 tokens. | Recalculado: **8,82 €/mes** a 1.000/semana; Llama 3.1 8B **2,65 €/mes**; texto “~6× más caro”. |
 | M-04 | Se mezclaba DBU (~0,07 USD) con precio por token. | Separado: precios de lista **por token**; tarifa DBU real `[NO VERIFICADO]`. |
 | M-05 | Volumen de 4 fuentes atribuido a T-01, pero pendiente de T-04/T-08. | Corregido: T-01 mide LinkedIn/local; T-04/T-08 confirman bronce/silver. §14 actualizada con estado real. |
-| M-06 | 14.228 únicas en el corpus vs 14.198 en el gold set. | Explicado: el muestreo sanea URLs/email/teléfono y colapsa espacios; 30 descripciones se colapsan. |
+| M-06 | 14.228 únicas en el corpus vs 14.198 en el gold set. | Corregido el muestreo (la redacción de teléfonos corrompía salarios); ahora son 14.202 y 26 colapsadas por saneado de emails/URLs y espacios. Explicado en `t02-goldset.md`. |
 | M-07 | T-09 prometía “no PII” pero solo se valida email/teléfono. | Cambiado a “no expone email/teléfono”; nombres propios `[NO VERIFICADO]` y revisión humana. |
 | M-08 | No había fila de la 013 en `docs/costs.md`. | Añadida la fila T-01 (~0,01 €) y las previsiones T-02/T-08/T-12. |
 

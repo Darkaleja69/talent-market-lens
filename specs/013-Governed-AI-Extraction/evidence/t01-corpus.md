@@ -25,9 +25,10 @@ versionados. El script usa solo la biblioteca estándar y no escribe ficheros.
 - Caracteres: **media 4.496**, mediana 4.177, p90 7.375, p95 8.461, p99 11.018,
   máximo 21.597, total 76,7 M.
 - Tokens estimados (`chars/4`): **media 1.124**, total 19,2 M.
-- El muestreo del gold set aplica saneado de URLs/email/teléfono y colapsa
-  espacios; por eso su población única es 14.198 y no 14.228 (30 descripciones
-  colapsadas). No es una contradicción: el corpus sin sanear tiene 14.228.
+- El muestreo del gold set sanea emails/URLs y colapsa espacios; por eso su
+  población única es 14.202 y no 14.228 (26 descripciones colapsadas). No es una
+  contradicción: el corpus sin sanear tiene 14.228. Los teléfonos no se redactan
+  en la copia local para no corromper salarios.
 - Cobertura de campos: `skills` 86,1 %, `requirements` 48,9 %,
   `responsibilities` 45,2 %, `benefits` 29,7 %, `role_summary` 87,2 %.
 - Nuevas descripciones únicas por semana (últimas 12 semanas medidas):
@@ -44,9 +45,9 @@ versionados. El script usa solo la biblioteca estándar y no escribe ficheros.
 
 - 150 ofertas: **120 LinkedIn + 30 Multi-site**.
 - Split: **90 `dev` / 60 `test`**.
-- Idioma: 107 EN / 43 ES.
-- Longitud: 45 cortas / 75 medias / 30 largas.
-- Señal de IA: 86 con señal / 64 sin señal.
+- Idioma: 111 EN / 39 ES.
+- Longitud: 46 cortas / 73 medias / 31 largas.
+- Señal de IA: 85 con señal / 65 sin señal.
 - Manifiesto sin textos ni PII: `t02-goldset.jsonl` y `t02-goldset.md`.
 
 ## Limitaciones
