@@ -371,7 +371,11 @@ al menos un despertar.
   `gpt-oss-120b`, `llama-3.1-8b`, `llama-3.3-70b`) con descripciones sintéticas:
   4 llamadas, sin clúster ni SQL. Detalle en
   `specs/013-Governed-AI-Extraction/evidence/t01-feasibility.md`.
-- **T-02 (pendiente):** gold set y bake-off; presupuesto 1–2 €.
+- **T-02 piloto (2026-12-13): céntimos (estimación).** 12 llamadas a
+  `databricks-gpt-oss-20b` (v1–v4 × 3 ofertas), sin clúster ni SQL. El
+  bake-off completo y las 90 etiquetas humanas siguen pendientes; presupuesto
+  total de T-02 1–2 €. Detalle en
+  `specs/013-Governed-AI-Extraction/evidence/t02-metrics.json`.
 - **T-08/T-12 (pendiente):** run de dev y run programado ordinario; tokens
   ≤1 €/mes con hard stop.
 
