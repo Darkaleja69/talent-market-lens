@@ -130,22 +130,35 @@
   - **Hecho cuando:** la combinación elegida cumple los umbrales provisionales o
     se ha aprobado el escalado a Llama 3.3 70B/OpenCode Go; la calidad absoluta
     queda `[NO VERIFICADO]` hasta el spot-check de 12 y T-12; el coste del
-    etiquetado y del bake-off está registrado; `prompt_v1`, `schema_v1` y
-    `thresholds_v1.json` están versionados.
+    etiquetado y del bake-off está registrado; el techo de T-02 (2,5 €) está
+    aprobado explícitamente; `prompt_v1`, `schema_v1` y `thresholds_v1.json`
+    están versionados.
   - **Evidencia:** `t02-goldset.md`, `t02-labeling-guide.md`,
-    `t02-silver-labels.md`, `t02-silver-manifest.jsonl`, `t02-bakeoff.md`,
-    `t02-pilot.md`, `t02-prompt-v2/v3/v4.md`, `t02-metrics.json`,
-    `make_model_labels.py`, `databricks_notebooks/ai_extraction/thresholds_v1.json`.
-    **Coste:** smoke real **0,019410 USD (≈0,018 €)** con OpenCode Go (fuera del
-    techo de Databricks); aprobado ~0,5 € para las 150, extrapolación medida
-    ~0,8–0,9 €; con el bake-off (~0,65–0,68 € medidos en el smoke T-02b),
-    total ~1,45–1,6 €, dentro de T-02 (1–2 €). Piloto de 3
-    ofertas ejecutado: v1+reparación da schema 1.0, evidencia 0.957, alucinación
-    0.043 y skills F1 0.754; **v2/v3 se descartan; v4 (v1 + anexo mínimo) sigue
-    candidato** y el piloto de 3 no decide. Smoke silver: 3/3 `ok` (intentos
-    1/1/2), evidencia válida y sin PII. Faltan 87 de las 90 etiquetas silver de
-    `dev`, las 60 de `test` y el bake-off completo para fijar
-    prompt/modelo/umbrales.
+    `t02-silver-labels.md`, `t02-silver-manifest.jsonl`, `t02-bakeoff-status.md`,
+    `t02-bakeoff.md`, `t02-pilot.md`, `t02-prompt-v2/v3/v4.md`,
+    `t02-metrics.json`, `make_model_labels.py`,
+    `databricks_notebooks/ai_extraction/thresholds_v1.json`; visor local
+    `...-local-data\t02-spotcheck.html` (no versionado).
+    **Estado 2026-12-14:** **150/150 etiquetas silver** (90 `dev` + 60 `test`)
+    validadas con `labeling.validate_expected`, todas `ok`, sin PII,
+    `labeler="model:deepseek-v4-pro"`, `draft=true`. Visor local de 12 `dev`
+    generado (semilla 20261213, incluye Multi-site; en `dev` no hay
+    `language=es` ni `seniority=Executive`, documentado). Incidencia: la primera
+    reanudación sobrescribió 72 etiquetas `dev` por `_write_jsonl`; corregido en
+    `f7b8df7` con `_merge_labels` y tests, recuperadas en 3 pasadas, sin pérdida
+    final. **Coste:** histórico estimado **1,860070 USD ≈ 1,72 €** en 4 pasadas
+    (0,841963 + 0,317196 + 0,468485 + 0,232426); el manifiesto final suma
+    0,680310 USD porque solo conserva la última pasada de cada fila (no es el
+    libro de costes); factura real `[NO VERIFICADO]`. El smoke previo de 3
+    ofertas (0,019410 USD) y el smoke del bake-off (0,007236 €) son históricos.
+    **Falta para cerrar T-02:** spot-check humano de las 12 ofertas, bake-off
+    completo 2×2 (360 llamadas ≈0,68 €), congelar `prompt_v1`/`schema_v1`/
+    `model_v1` y `thresholds_v1.json`. El techo de T-02 se amplió a **2,5 €** por
+    **aprobación explícita de la persona (2026-12-14)**: etiquetas ≈1,72 € +
+    bake-off ≈0,68 € = **≈2,40 €**, dentro del nuevo techo (el techo global de
+    5 € no se supera). Piloto de 3 ofertas: v1+reparación da schema 1.0,
+    evidencia 0.957, alucinación 0.043 y skills F1 0.754; v2/v3 se descartan;
+    v4 (v1 + anexo mínimo) sigue candidato.
   - **Estimación:** 4–6 h de implementación y ejecución, más el spot-check humano
     de 12 ofertas; diff ~300–450 líneas. **Punto de parada y revisión del grupo.**
 
@@ -394,7 +407,7 @@ T-01 ─> T-03 ─> T-02 ─> T-04 ─> T-05 ─> T-06 ─> T-07 ─> T-08 ─> 
 | Fase | Coste esperado | Techo |
 |---|---:|---:|
 | T-01 | ~0,01 € | 0,05 € |
-| T-02 | 1–2 € | 2,00 € |
+| T-02 | ~2,40 € (etiquetas 1,72 € + bake-off 0,68 €) | 2,50 € (aprobado 2026-12-14) |
 | T-03–T-05 | ≤ 0,05 € | 0,10 € |
 | T-06–T-08 | ~0,30 € | 1,00 € |
 | T-09–T-11 | 0 € | 0 € |

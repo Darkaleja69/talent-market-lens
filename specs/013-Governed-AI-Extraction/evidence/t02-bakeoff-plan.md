@@ -94,11 +94,14 @@ quedan `[NO VERIFICADO]`.
   (≈ 0,06 €).
 - Llama 3.3 70B: 180 llamadas × (2.300 in × 0,50 + 500 out × 1,50) / 1M ≈ 0,34 USD
   (≈ 0,32 €).
-- Total ≈ 0,41 USD (≈ 0,38 €, redondeado ~0,4 €), dentro de los 1–2 €
-  presupuestados. El piloto añade céntimos.
-- **Medición T-02b:** el smoke real de 4 llamadas proyecta **~0,65–0,68 €** para
-  las 360 (20B ~0,51–0,58 €/1.000; 70B ~2,94–3,17 €/1.000); se revisa antes de
-  lanzar el bake-off completo.
+- **Estimación inicial (plan):** total ≈ 0,41 USD (≈ 0,38 €, redondeado
+  **~0,4 €**). El piloto añade céntimos.
+- **Estimación vigente (medición T-02b):** el smoke real de 4 llamadas proyecta
+  **~0,65–0,68 €** para las 360; se adopta **~0,68 €** como estimación
+  conservadora. Rangos medidos: 20B **0,57–0,59 €/1.000**; 70B
+  **2,93–3,15 €/1.000**. Con las etiquetas (≈1,72 €), el total de T-02 sería
+  ≈2,40 €, dentro del techo ampliado a **2,5 €** (aprobación explícita
+  2026-12-14). Se revisa antes de lanzar el bake-off completo.
 
 ## Riesgos
 

@@ -373,15 +373,31 @@ al menos un despertar.
   `specs/013-Governed-AI-Extraction/evidence/t01-feasibility.md`.
 - **T-02 piloto (2026-12-13): céntimos (estimación).** 12 llamadas a
   `databricks-gpt-oss-20b` (v1–v4 × 3 ofertas), sin clúster ni SQL. El
-  bake-off completo sigue pendiente; presupuesto total de T-02 1–2 €. Detalle en
+  bake-off completo sigue pendiente; techo de T-02 ampliado a 2,5 € (aprobación
+  explícita 2026-12-14). Detalle en
   `specs/013-Governed-AI-Extraction/evidence/t02-metrics.json`.
 - **T-02a etiquetas silver (2026-12-13): 0,019410 USD ≈ 0,018 €.** Smoke real de
   3 ofertas `dev` con DeepSeek V4 Pro vía OpenCode Go (`variant=high`,
   concurrencia 1), 3/3 `ok`; 68 evidencias válidas y sin PII de contacto. Es
   gasto de desarrollo **fuera del techo de producción de Databricks**. La
-  proyección para las 150 es **~0,8–0,9 €** (aprobado ~0,5 €; dentro del techo
-  de T-02 de 1–2 €). Detalle en
+  proyección inicial era **~0,8–0,9 €** (aprobado ~0,5 €); el coste real
+  estimado del etiquetado completo se registra abajo. Detalle en
   `specs/013-Governed-AI-Extraction/evidence/t02-silver-labels.md`.
+- **T-02 etiquetado silver final (2026-12-14): 1,860070 USD ≈ 1,72 €
+  (estimado).** 150 etiquetas (90 `dev` + 60 `test`) validadas 150/150 con
+  `labeling.validate_expected`, todas `ok`, sin PII,
+  `labeler="model:deepseek-v4-pro"`, `draft=true`. Desglose histórico:
+  primera pasada **0,841963 USD**; reintento de 78 ofertas **0,317196 USD**;
+  reintento de 72 ofertas **0,468485 USD**; reintento de 51 ofertas
+  **0,232426 USD**. El manifiesto final suma **0,680310 USD** porque solo
+  conserva la última pasada de cada fila: **no es el libro de costes**. Gasto
+  de desarrollo fuera de producción; la factura real de OpenCode Go queda
+  `[NO VERIFICADO]`.
+- **Techo de T-02 ampliado a 2,5 € (aprobación explícita, 2026-12-14).** Con el
+  bake-off pendiente (~0,68 €), el acumulado de T-02 sería **≈2,40 €**, dentro
+  del nuevo techo de 2,5 €; el techo global de desarrollo (5 €) no se supera.
+  La aprobación cubre las 4 pasadas de etiquetado (~1,72 € estimados, incluidos
+  reintentos y la recuperación de 72) + bake-off de 360 llamadas (~0,68 €).
 - **T-02b smoke del bake-off (2026-12-13): 0,007236 €.** 4 llamadas reales
   (1 oferta `dev` × `v1`/`v4` × 20B/70B), 4/4 `ok`, sin errores ni fallbacks.
   Gasto de desarrollo fuera de producción; la factura real de Databricks queda
@@ -391,8 +407,9 @@ al menos un despertar.
   prompts (`prompt_v1`, `prompt_v4`) × 2 modelos (`databricks-gpt-oss-20b`,
   `databricks-meta-llama-3-3-70b-instruct`), 360 llamadas. El plan estimaba
   ~0,4 €; el smoke con tokens medidos proyecta ~0,68 € (20B ~0,57–0,59 €/1.000,
-  70B ~2,93–3,15 €/1.000). Sigue dentro del techo de T-02 (1–2 €). La tarifa
-  real por DBU queda `[NO VERIFICADO]`.
+  70B ~2,93–3,15 €/1.000). Con las etiquetas (≈1,72 €), el acumulado de T-02
+  sería ≈2,40 €, dentro del techo ampliado de 2,5 € (aprobación explícita,
+  2026-12-14). La tarifa real por DBU queda `[NO VERIFICADO]`.
 - **T-08/T-12 (pendiente):** run de dev y run programado ordinario; tokens
   ≤1 €/mes con hard stop.
 

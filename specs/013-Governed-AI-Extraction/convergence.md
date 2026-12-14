@@ -17,8 +17,8 @@
 | RF-3 | Prompt injection y PII email/teléfono | `pytest test_ai_security.py` | T-03/T-10; `t03-security.md` | En curso | Nombres propios `[NO VERIFICADO]` |
 | RF-4 | Caché por contenido, mapa e idempotencia | `pytest test_ai_idempotency.py` | T-04/T-05; `t05-idempotency.txt` | Pendiente | `version_id` determinista; reconciliación con cola |
 | RF-5 | Degradación controlada | `pytest test_ai_runner.py` | T-04; `t04-runner.md` | Pendiente | |
-| RF-6 | Gold set, bake-off y umbrales | `cli.py eval --thresholds ...` | T-02; `t02-metrics.json`, `t02-silver-labels.md`, `thresholds_v1.json` | En curso | Smoke silver 3/3; v1+reparación 0.957; v4 candidato; faltan 87 `dev`, 60 `test`, spot-check 12 y bake-off 2×2; absolutos `[NO VERIFICADO]` |
-| RF-7 | Coste, hard stop run/mes y cola | `cli.py cost ...` + `docs/costs.md` | T-02/T-10; `t10-cost.md` | En curso | Coste implementado; falta prueba T-10 |
+| RF-6 | Gold set, bake-off y umbrales | `cli.py eval --thresholds ...` | T-02; `t02-metrics.json`, `t02-silver-labels.md`, `t02-silver-manifest.jsonl`, `t02-bakeoff-status.md`, `thresholds_v1.json` | En curso | 150/150 etiquetas silver (90 `dev`/60 `test`) validadas; visor local de 12 `dev` generado; spot-check humano pendiente; bake-off 2×2 pendiente (~0,68 €); umbrales provisionales, absolutos `[NO VERIFICADO]` |
+| RF-7 | Coste, hard stop run/mes y cola | `cli.py cost ...` + `docs/costs.md` | T-02/T-10; `t10-cost.md` | En curso | Coste implementado; falta prueba T-10. T-02: etiquetas 1,72 € (4 pasadas) + bake-off ~0,68 € ≈ 2,40 €, dentro del techo ampliado a 2,5 € (aprobación explícita 2026-12-14); factura `[NO VERIFICADO]` |
 | RF-8 | 19 escalares y puentes en gold sin regresión | `pytest test_ai_gold.py` + conteos | T-06; `t06-gold.md` | Pendiente | |
 | RF-9 | Export 31→50, sin puentes, refresh real | `pytest test_pbi_export.py` + refresh | T-07/T-12; `t07-export.md` | Pendiente | Refresh o `[NO VERIFICADO]` |
 | RF-10 | Auditoría, métricas y muestra determinista | `pytest test_ai_metrics.py` + `cli.py metrics --last` | T-09; `t09-metrics.txt` | Pendiente | |
@@ -41,3 +41,4 @@
 | 2026-12-13 | T-02 piloto v2 | `verifier` contexto fresco | 0 BLOQUEANTE, 2 MENOR (conteos/reproducibilidad) | **APTA CON CAMBIOS** | `t02-metrics.json` |
 | 2026-12-13 | T-02 residuales documentales | Implementer + docs | 113 tests entonces; 132 con T-02a; R-01/R-02 cerrados | **APTA (piloto)** | `t02-pilot.md` |
 | 2026-12-13 | T-02a silver + smoke | `verifier` contexto fresco | 0 BLOQUEANTE, 4 MAYOR (docs/`version_id`), 14 MENOR/INFO | **APTA CON CAMBIOS** | `verifier-T-02a.md` |
+| 2026-12-14 | T-02 etiquetado silver final | Implementer + docs | 150/150 `ok`; incidencia de reanudación corregida (`f7b8df7`) y recuperada; coste 1,72 € | **En curso** (spot-check y bake-off pendientes) | `t02-silver-labels.md` |

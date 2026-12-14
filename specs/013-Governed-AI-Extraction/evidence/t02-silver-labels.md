@@ -7,8 +7,12 @@
 > revisará después **12 ofertas estratificadas** (spot-check) y hasta entonces
 > la calidad absoluta queda `[NO VERIFICADO]`.
 >
-> Estado: **T-02a** (método, lógica testeable y smoke de 3 ofertas). Las 150
-> etiquetas, el spot-check de 12 y el bake-off completo quedan pendientes.
+> Estado (2026-12-14): **etiquetado silver completado**. 150/150 etiquetas
+> (**90 `dev` + 60 `test`**) validadas con `labeling.validate_expected`, todas
+> `ok`, sin PII, con `labeler="model:deepseek-v4-pro"` y `draft=true`. El visor
+> local de spot-check de 12 `dev` está generado; el spot-check humano y el
+> bake-off completo siguen pendientes. Coste histórico del etiquetado:
+> **1,860070 USD ≈ 1,72 €** en 4 pasadas (ver Coste).
 
 ## Modelo y etiquetador
 
@@ -153,12 +157,24 @@ no bloquee el proceso por pipes abiertos.
   `[NO VERIFICADO]`).
 - Tokens estimados como `ceil(caracteres / 4)`; el manifiesto guarda la suma de
   los intentos (prompt base + reparación).
-- Aprobado: **~0,5 € para 150 etiquetas**; la extrapolación medida del smoke es
-  **~0,8–0,9 €**, dentro del techo de T-02 (1–2 €) y como gasto de desarrollo
-  **fuera del techo de producción de Databricks**. Se anotará en `docs/costs.md`
-  al ejecutar las 150; si el coste real se aleja del orden aprobado, se avisa.
-- El smoke real de 3 ofertas se detalla abajo; su extrapolación a 150 se calcula
-  con los tokens medidos y se revisa antes de la ejecución completa.
+- Aprobado inicial: ~0,5 € para 150 etiquetas; la extrapolación del smoke fue
+  ~0,8–0,9 €. **Coste histórico real estimado del etiquetado completo (4
+  pasadas):**
+  - primera pasada: **0,841963 USD**;
+  - reintento de 78 ofertas: **0,317196 USD**;
+  - reintento de 72 ofertas: **0,468485 USD**;
+  - reintento de 51 ofertas: **0,232426 USD**;
+  - **total: 1,860070 USD ≈ 1,72 €** (tipo ~1,08 USD/EUR, es decir,
+    ~0,927 EUR/USD; 1,860070 / 1,72 ≈ 1,0814 USD/EUR).
+- El manifiesto final suma **0,680310 USD** porque solo conserva la última
+  pasada de cada fila: **no es el libro de costes**. El libro es el histórico de
+  las 4 pasadas anterior. La factura real de OpenCode Go queda
+  `[NO VERIFICADO]`.
+- Con el bake-off pendiente (~0,68 €), el acumulado de T-02 sería **≈2,40 €**,
+  dentro del techo de T-02 ampliado a **2,5 €** por aprobación explícita de la
+  persona (2026-12-14). El techo de desarrollo global (5 €) no se supera.
+- El smoke real de 3 ofertas (0,019410 USD) se detalla abajo y es histórico; no
+  forma parte del desglose de las 4 pasadas.
 
 ## Reproducibilidad
 
@@ -186,6 +202,22 @@ python specs/013-Governed-AI-Extraction/evidence/make_model_labels.py --split te
 - La lógica pura (prompt, parser, validador, tokens y coste) vive en
   `databricks_notebooks/ai_extraction/labeling.py` y se prueba en
   `databricks_notebooks/tests/test_ai_labeling.py`.
+
+## Estado final (2026-12-14)
+
+- **150/150 etiquetas** (90 `dev` + 60 `test`) validadas con
+  `labeling.validate_expected`: todas `ok`, sin PII, `labeler` y `draft=true`.
+- **Incidencia de reanudación:** la primera reanudación sobrescribió 72
+  etiquetas de `dev` por el bug de `_write_jsonl`; se corrigió en `f7b8df7`
+  con `_merge_labels` y tests de regresión. Se recuperaron con 3 pasadas
+  (reintentos de 78, 72 y 51 ofertas); no se perdió ninguna etiqueta en el
+  resultado final.
+- **Visor local:** `...-local-data\t02-spotcheck.html` (no versionado), 12
+  ofertas `dev`, semilla `20261213`, incluye Multi-site. En `dev` no hay
+  `language=es` ni `seniority=Executive`; el HTML lo documenta. Spot-check
+  humano **pendiente**.
+- **Bake-off:** pendiente (360 llamadas ≈0,68 €); ver
+  `t02-bakeoff-status.md`. Los umbrales siguen siendo provisionales.
 
 ## Smoke real de 3 ofertas (T-02a)
 
@@ -218,8 +250,9 @@ python specs/013-Governed-AI-Extraction/evidence/make_model_labels.py --split te
   tiempos son una medición local sin log versionado: `[NO VERIFICADO]`.
 - **Extrapolación a 150:** con la fila de un solo intento (≈4,3k entrada y
   ≈1,3k salida) son ≈0,84 USD (≈0,78 €); con el patrón del smoke (una de cada
-  tres con reparación) ≈0,97 USD (≈0,90 €). La cifra coherente es **aprobado
-  ~0,5 €; extrapolación medida ~0,8–0,9 €; dentro del techo de T-02 (1–2 €)**.
-  Se avisa antes de lanzar las 150.
+  tres con reparación) ≈0,97 USD (≈0,90 €). La cifra coherente inicial era
+  **aprobado ~0,5 €; extrapolación medida ~0,8–0,9 €**; el coste final fue
+  **1,72 €** en 4 pasadas y el techo de T-02 se amplió a **2,5 €** por aprobación
+  explícita (2026-12-14). Ver la sección Coste.
 
 

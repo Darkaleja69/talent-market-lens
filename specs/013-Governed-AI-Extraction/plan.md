@@ -24,6 +24,10 @@ puente en Power BI y Azure OpenAI quedan fuera.
 Presupuesto: **≤ 5 € de desarrollo** y **≤ 1 €/mes** de tokens en producción.
 El run semanal de producción es ordinario y se imputa al presupuesto de
 producción de la 009; el gasto de tokens se registra aparte en `docs/costs.md`.
+El techo de T-02 se amplió de 2 € a **2,5 €** por **aprobación explícita de la
+persona (2026-12-14)**: 150 etiquetas en 4 pasadas (~1,72 € estimados, incluidos
+los reintentos y la recuperación de 72 por el bug de merge) + bake-off de 360
+llamadas (~0,68 €) ≈ **2,40 €**.
 
 ## 2. Decisiones de diseño
 
@@ -184,11 +188,13 @@ Reglas transversales:
 - Las etiquetas de T-02 son **silver**, no gold humano: **DeepSeek V4 Pro**
   (`opencode-go`, `id=deepseek-v4-pro`, `variant=high`) genera `expected` desde
   `description_clean` con `labeling.build_label_prompt`, `labeler="model:deepseek-v4-pro"`
-  y `draft=true`; cada etiqueta se valida con el contrato v1. Coste aprobado
-  ~0,5 € (0,66/1,98 USD por millón de tokens); la extrapolación medida del smoke
-  es ~0,8–0,9 €, dentro del techo de T-02 (1–2 €), como gasto de desarrollo
-  fuera del techo de producción de Databricks y registrado en `docs/costs.md`;
-  se revisa antes de lanzar las 150.
+  y `draft=true`; cada etiqueta se valida con el contrato v1. Coste histórico
+  estimado **1,860070 USD ≈ 1,72 €** en 4 pasadas (0,841963 + 0,317196 +
+  0,468485 + 0,232426; incluye reintentos y recuperación), dentro del techo de
+  T-02 ampliado a **2,5 €** por aprobación explícita (2026-12-14), como gasto de
+  desarrollo fuera del techo de producción de Databricks y registrado en
+  `docs/costs.md`. El manifiesto final suma 0,680310 USD porque solo conserva la
+  última pasada de cada fila: no es el libro de costes.
 - Las pre-etiquetas de LinkedIn (`skills`, `benefits`, `experience_level`) solo
   sirven para estratificar y como contexto; no son verdad ni se copian a la
   etiqueta. `responsibilities` solo es contexto y no se extrae como campo.
@@ -299,11 +305,11 @@ bake-off de T-02 medirá el schema lean y elegirá el contrato final.
 | Concepto | Estimación |
 |---|---|
 | T-01 factibilidad (CLI/API, sin clúster ni SQL) | ~0,01 € |
-| T-02 etiquetas silver (150, OpenCode Go ~0,8–0,9 € medidos; aprobado ~0,5 €) + bake-off 2×2 (360 llamadas, ~0,65–0,68 € medidos) | 1–2 € |
+| T-02 etiquetas silver (150, 4 pasadas, ~1,72 € estimados) + bake-off 2×2 (360 llamadas, ~0,68 €) | 2,5 € (aprobado 2026-12-14; estimado ~2,40 €) |
 | T-04 prueba de humo (100 filas) | ~0,05 € |
 | T-08 run de dev con la tarea integrada | ~0,30 € |
 | Sesión SQL opcional para verificar tablas (T-06/T-12) | ~0,43 € |
-| **Total esperado** | **≤ 3 €** (techo 5 €) |
+| **Total esperado** | **~3,2 €** (techo 5 €) |
 
 El run programado de RF-14 es ordinario de producción y se registra aparte.
 

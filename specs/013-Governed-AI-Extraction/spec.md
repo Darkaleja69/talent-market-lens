@@ -8,7 +8,11 @@
 > de tokens en producción. Cualquier desviación exige aprobación previa y
 > actualización de spec, plan y tareas antes de gastar. El etiquetado **silver**
 > de T-02 (aprobado ~0,5 €; extrapolación medida ~0,8–0,9 € con OpenCode Go) se
-> registra aparte, fuera del techo de producción de Databricks.
+> registra aparte, fuera del techo de producción de Databricks. El techo de
+> T-02 se amplía a **2,5 €** por **aprobación explícita de la persona
+> (2026-12-14)**: 150 etiquetas en 4 pasadas (~1,72 € estimados, incluidos los
+> reintentos y la recuperación de 72 por el bug de merge) + bake-off de 360
+> llamadas (~0,68 €) ≈ **2,40 €**.
 
 ## Contexto y objetivo
 
@@ -272,7 +276,10 @@ cola y lo registrará. No se hará backfill completo del histórico en esta spec
 Todo gasto de desarrollo y producción se anotará en `docs/costs.md` con motivo,
 identificador y coste. El etiquetado silver de T-02 (aprobado ~0,5 €;
 extrapolación medida ~0,8–0,9 € con OpenCode Go) está aprobado como gasto de
-desarrollo y **no** consume el techo de producción de Databricks.
+desarrollo y **no** consume el techo de producción de Databricks. El techo de
+T-02 se amplió a **2,5 €** por **aprobación explícita de la persona
+(2026-12-14)**: 150 etiquetas en 4 pasadas (~1,72 € estimados, reintentos y
+recuperación incluidos) + bake-off de 360 llamadas (~0,68 €) ≈ **2,40 €**.
 
 **Comando verificable:**
 `python databricks_notebooks/ai_extraction/cli.py cost --pending <n> --input-tokens <i> --output-tokens <o> --model <m> --cap-run-eur 0.25 --cap-month-eur 1.00 --month-to-date-eur <gastado>`
@@ -513,7 +520,9 @@ evidencia en `evidence/t12-prod-run.txt`.
 - Coste marginal ≤ 1 €/mes, hard stop por run y mes probado, cola visible y
   gasto registrado en `docs/costs.md`; presupuesto de desarrollo ≤ 5 € (aprobado
   ~0,5 €; extrapolación medida ~0,8–0,9 € de etiquetas silver de OpenCode Go,
-  fuera del techo de producción).
+  fuera del techo de producción). Techo de T-02 ampliado a **2,5 €** por
+  aprobación explícita (2026-12-14): etiquetas ~1,72 € + bake-off ~0,68 €
+  ≈ 2,40 €.
 - Tarea de IA integrada en el job semanal, run total ≤ 25 min, sin bloquear
   gold/exports/dashboard; un job aparte solo con aprobación explícita.
 - `convergence.md` completo y `cli.py convergence --check` en verde, verificación

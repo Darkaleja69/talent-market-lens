@@ -49,10 +49,16 @@ python specs/013-Governed-AI-Extraction/evidence/run_bakeoff.py `
   envía para evitar un 400 evitable.
 - No se detectó truncamiento: los `finish_reason` fueron `stop`.
 
-## Qué falta para el bake-off completo
+## Estado y qué falta para el bake-off completo
 
-1. Que terminen las 90 etiquetas silver de `dev` (el proceso local puede seguir
-   escribiendo el JSONL; no se ha leído durante el smoke).
+- **Etiquetas listas:** 150/150 (90 `dev` + 60 `test`) `ok` con
+  `labeling.validate_expected`; el JSONL de `dev` está completo. El smoke usó
+  el backup local, no el fichero activo.
+- **Visor local** de 12 `dev` generado (`...-local-data\t02-spotcheck.html`,
+  semilla 20261213); **spot-check humano pendiente**.
+- **Bake-off pendiente:** 360 llamadas.
+
+1. Completar el **spot-check humano** de las 12 ofertas del visor.
 2. Ejecutar las **360 llamadas** (90 `dev` × 2 prompts × 2 modelos) sin `test`:
 
    ```powershell
@@ -66,7 +72,8 @@ python specs/013-Governed-AI-Extraction/evidence/run_bakeoff.py `
 3. Revisar la tabla completa, los fallos de umbral y la recomendación; con 90
    muestras el runner ya recomienda la combinación viable de menor coste.
 4. Decidir si se mantiene `prompt_v1`/`prompt_v4` y si el 70B entra como
-   referencia o se descarta por coste.
+   referencia o se descarta por coste; congelar `prompt_v1`, `schema_v1` y
+   `model_v1` con `thresholds_v1.json`.
 5. Registrar el coste real en `docs/costs.md` (la factura de Databricks queda
    `[NO VERIFICADO]`; el runner solo estima con `usage` y precios de lista).
 
@@ -77,7 +84,9 @@ python specs/013-Governed-AI-Extraction/evidence/run_bakeoff.py `
   ≈2,93–3,15 €/1.000. Para 180 llamadas de cada modelo, el bake-off completo
   sería **≈0,65 €** con este smoke; se mantiene la estimación conservadora
   **≈0,68 €** en `docs/costs.md`, por encima de los ~0,4 € del plan pero dentro
-  del techo de T-02 (1–2 €). Se revisa antes de lanzar las 360.
+  del techo de T-02 ampliado a **2,5 €** (aprobación explícita 2026-12-14):
+  etiquetas ≈1,72 € + bake-off ≈0,68 € ≈ 2,40 €. Se revisa antes de lanzar las
+  360.
 - `databricks auth token --profile vs_code` devolvió rc=1 porque el perfil usa
   un PAT; el runner usa el token literal del `.databrickscfg` **sin imprimirlo**
   como fallback (las referencias `env:`/`profile:` no se resuelven) y obtiene el
