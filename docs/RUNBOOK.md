@@ -603,7 +603,7 @@ blocks whose table the `information_schema` preflight returns.
 
 The pipeline resolves the storage account from
 `scrapers-pipeline/config.local.ps1` (git-ignored) or from the
-`LANDING_STORAGE_ACCOUNT` environment variable. The 23:00 scheduled task runs
+`LANDING_STORAGE_ACCOUNT` environment variable. The 00:00 scheduled task runs
 from `C:\Users\aleja\Documents\projects`, which has that file. **Launching the
 pipeline from another clone** (for example a spec worktree) without it builds the
 destination as `https://.blob.core.windows.net/landing/...` — an empty account
@@ -620,16 +620,16 @@ reason (the empty account name), while `multi_site` failed for a different one
 cycle; the file was created there at **19:10**, after the two failed uploads, and
 both the 22:00 and 23:08 recoveries ran from the worktree.
 
-### 10.4 Night wake: the laptop sleeps, wakes at 23:00 and sleeps again (spec 014)
+### 10.4 Night wake: the laptop sleeps, wakes at 00:00 and sleeps again (spec 014)
 
 The daily cycle no longer needs the laptop left powered on all night. The
 scheduled task `Scrapers_Daily_Upload` has **WakeToRun** enabled and passes
 `-SuspendWhenDone` to `run_pipeline_supervised.ps1`:
 
-- **Awake at 23:00** → the run behaves exactly as before, and the supervisor
+- **Awake at 00:00** → the run behaves exactly as before, and the supervisor
   records a "do not suspend" decision in `logs/suspend-<date>.json`
   (`woken_by_task=false`). Nothing sleeps the machine under you.
-- **Suspended (S3) and plugged in at 23:00** → the task wakes it, the
+- **Suspended (S3) and plugged in at 00:00** → the task wakes it, the
   supervisor waits up to 90 s for Wi-Fi, the pipeline runs, and when the run
   ends the machine goes back to sleep — unless you came back and are using
   it (an input-idle gate checks for that; see `night_sleep.ps1`).

@@ -2,7 +2,9 @@
 
 ## Contexto y objetivo
 
-El ciclo diario depende de que el portátil esté encendido a las 23:00, cuando
+El ciclo diario dependía de que el portátil esté encendido a la hora del
+trigger (23:00 cuando se diagnosticó esta spec; desde el 2026-12-14, a
+petición, la tarea arranca a las **00:00**), cuando
 la tarea programada (`Scrapers_Daily_Upload`) lanza el supervisor
 (`run_pipeline_supervised.ps1`) desde `C:\Users\aleja\Documents\projects`. Hasta
 ahora eso obligaba a dejar la máquina encendida toda la noche (el run de
@@ -19,7 +21,7 @@ Diagnóstico del 2026-12-13 que habilita esta spec:
 - Falta `WakeToRun` (no despierta una máquina suspendida) y falta una forma de
   devolver la máquina al sueño al terminar.
 
-El objetivo: **el portátil duerme, se despierta solo a las 23:00, scrapea
+El objetivo: **el portátil duerme, se despierta solo a las 00:00, scrapea
 desatendido con la tapa cerrada y se vuelve a dormir solo al terminar**. Sin
 coste (0 €/mes, ~1,5–2 €/mes de electricidad frente a la máquina encendida toda
 la noche), sin migrar nada a cloud y sin exponer los scrapers a IPs de
@@ -49,7 +51,7 @@ conservan intactas.
 ### RF-1 — Despertar por la tarea programada
 
 **Criterio de aceptación (EARS):** Cuando la máquina esté suspendida (S3) a las
-23:00 y enchufada a corriente, la tarea programada deberá despertarla
+00:00 y enchufada a corriente, la tarea programada deberá despertarla
 (`WakeToRun`) y ejecutar el supervisor exactamente igual que hoy; cuando la
 máquina ya esté despierta, el comportamiento deberá ser el actual, sin ningún
 cambio observable.
@@ -134,23 +136,38 @@ Integración en `run_pipeline_supervised.ps1`:
 |---|---|---|
 | T-01 | Config de energía: wake timers AC habilitados (`RTCWAKE` AC=1, DC sin cambios a propósito); `LIDACTION` **no existe** en el plan de este equipo (LG gram 13Z990: la tapa no está mapeada a ninguna acción de energía, cerrarla no interrumpe); `powercfg /h off` **innecesario**: verificado que `SetSuspendState(false,...)` entra en S3 real con hibernación habilitada, y "Doze to Hibernate" en AC ya está deshabilitado (`HIBERNATEIDLE` AC=0, DC=60 min) | Hecho el 2026-12-13 |
 | T-02 | Tarea programada: `WakeToRun=true` (replicando `StartWhenAvailable`, límite 36 h, `IgnoreNew`, prioridad 7, permitir batería, principal Interactive sin cambios) y acción con `-SuspendWhenDone`. Verificado con `Get-ScheduledTask` | Hecho el 2026-12-13 |
+| T-02b | Hora del trigger movida de 23:00 a **00:00** a petición (2026-12-14): `Set-ScheduledTask -Trigger (New-ScheduledTaskTrigger -Daily -At 00:00)`, sin tocar acción ni settings (WakeToRun intacto). La primera ejecución con la hora nueva es la noche del 2026-12-15 | Hecho el 2026-12-14 |
 | T-03 | `night_sleep.ps1` + integración en el supervisor (RF-2, RF-3, RF-6) | Hecho el 2026-12-13 |
 | T-04 | Tests: tabla de verdad pura (6 casos) + integración supervisor (4 casos, `TMLS_DISABLE_SLEEP=1`); suite completa del pipeline 1151 passed | Hecho el 2026-12-13 |
-| T-05 | Prueba de humo end-to-end en el clon de producción (`-SuspendWhenDone` aceptado, contexto de despertar leído, decisión registrada, exit code intacto) + intento de despertar real: la máquina durmió en S3 pero **estaba con batería** (BatteryStatus=1), y en DC los wake timers están deshabilitados por diseño → no despertó. Pendiente: repetir con corriente | Parcial el 2026-12-13 |
-| T-06 | Verificación real del despertar **con corriente** y noche completa de producción | Pendiente |
+| T-05 | Prueba de humo end-to-end en el clon de producción (`-SuspendWhenDone` aceptado, contexto de despertar leído, decisión registrada, exit code intacto) + intento de despertar real: la máquina durmió en S3 pero **estaba con batería** (BatteryStatus=1), y en DC los wake timers están deshabilitados por diseño → no despertó | Hecho el 2026-12-13 |
+| T-06a | Despertar con corriente verificado (2026-12-14 17:25): máquina suspendida en S3, temporizador RTC dispara y `powercfg /lastwake` acredita el despertar a nombre de la tarea de prueba (`Windows ejecutará la tarea programada 'NT TASK\TMLS_WakeTest' que solicitó la reactivación`). Nota: el despertar se adelanta hasta ~1 min al trigger; la verificación del marcador del test se hizo antes de la hora del trigger (defecto del script de prueba, no del mecanismo) | Hecho el 2026-12-14 |
+| T-06b | Noche completa de producción (máquina enchufada y dormida a las 00:00, trigger desde T-02b) | Pendiente |
 | T-07 | Documentación: RUNBOOK §10.4, nota en `docs/costs.md`, aviso del flag en `AGENTS.md` | Hecho el 2026-12-13 |
 
 ## Verificación real de cierre de spec
 
+0. **Evidencia intermedia (noche 2026-12-13 → 14, máquina despierta):** el
+   primer run de producción con el supervisor nuevo cerró con `Fin pipeline`
+   (23:00:05 → 03:53:22, `run_state` `closed`, trigger `_READY` escrito) y la
+   decisión nocturna quedó registrada en `suspend-2026-12-13.json`
+   (`woken_by_task=false` — máquina despierta, como se recomendó esa primera
+   noche para no arriesgar el run dominical —, `should_suspend=false`,
+   `idle_seconds=14323`, exit code 1 propagado intacto). La ruta "máquina
+   despierta" está verificada en producción; la tarea se movió a las 00:00
+   (T-02b) después de esa noche.
 1. T-05 (hecho en parte): la suspensión vía `SetSuspendState` funciona (S3 real,
    eventos Kernel-Power 42/107 confirmados) y la prueba de humo del clon de
    producción pasa (flag aceptado, contexto leído, decisión en
    `suspend-<fecha>.json`, exit code intacto). El despertar programado NO se
    llegó a probar con corriente: el primer intento se hizo con la máquina a
    batería y en DC los wake timers están deshabilitados por diseño.
-2. T-06a: repetir el despertar con la máquina **enchufada** (tarea temporal
-   +4 min con wake) → debe escribir el marcador y despertar en S3.
-3. T-06b (noche de producción, máquina enchufada y dormida a las 23:00): en
+2. T-06a (hecho el 2026-12-14): despertar con corriente verificado — la
+   máquina suspendida en S3 fue despertada por el temporizador de la tarea
+   de prueba; `powercfg /lastwake` lo acredita a nombre de
+   `'NT TASK\TMLS_WakeTest'`. El marcador del test no llegó a escribirse por
+   un defecto del propio script de prueba (verificó 25 s antes de la hora
+   del trigger y luego desregistró la tarea), no por el mecanismo.
+3. T-06b (noche de producción, máquina enchufada y dormida a las 00:00): en
    `logs/` del clon de producción: `upload-<fecha>.log` termina en
    `Fin pipeline`; `run_state/<fecha>.json` = `closed`; `suspend-<fecha>.json`
    con `woken_by_task=true` y `suspended=true`; y un evento de suspensión
