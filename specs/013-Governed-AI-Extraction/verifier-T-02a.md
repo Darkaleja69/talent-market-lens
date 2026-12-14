@@ -247,3 +247,87 @@ El bug de reanudación está corregido: `_merge_labels` conserva las filas anter
 **Excluir:** `specs/013-Governed-AI-Extraction/evidence/t02-silver-manifest.jsonl` (proceso), `t02-labels-dev-72.jsonl` y cualquier etiqueta local, y este informe (`verifier-T-02a.md`), que es documentación de verificación.
 
 No hice commit ni push.
+## Revisión cierre de etiquetado
+
+- **Fecha:** 2026-12-14.
+- **Alcance:** diff documental de 9 ficheros: `spec.md`, `plan.md`, `tasks.md`, `docs/costs.md`, `evidence.md`, `convergence.md`, `t02-silver-labels.md`, `t02-bakeoff-plan.md` y `t02-bakeoff-status.md`.
+- **Sin red, sin modificar código y sin tocar** etiquetas, manifiesto ni HTML.
+
+### Veredicto
+
+**APTA CON CAMBIOS.**
+
+El contenido de fondo es coherente: techo de T-02 ampliado a 2,5 € con fecha y motivo, coste de etiquetado 1,860070 USD ≈ 1,72 €, acumulado ~2,40 €, manifiesto 0,680310 USD como última pasada y no como libro, factura `[NO VERIFICADO]`, etiquetas silver no gold humano y spot-check/bake-off pendientes. Hay dos contradicciones documentales `MAYOR` que deben corregirse antes del commit.
+
+### Hallazgos
+
+| ID | Severidad | Hallazgo y evidencia | Corrección |
+|---|---|---|---|
+| C-01 | **MAYOR** | `t02-silver-labels.md:167` dice "1,860070 USD ≈ 1,72 € (tipo ~0,927 USD/EUR)". El tipo correcto es ~1,08 USD/EUR (0,927 EUR/USD): 1,860070 / 1,72 = 1,0814 USD/EUR. `plan.md:268` ya usa 1,08 USD/EUR. Si se aplica 0,927 USD/EUR, el coste sería ~2,01 € y con el bake-off ~2,69 €, por encima del techo de 2,5 €. | Corregir a "tipo ~1,08 USD/EUR (≈0,927 EUR/USD)" o eliminar el paréntesis. |
+| C-02 | **MAYOR** | `t02-bakeoff-status.md:54-55` sigue diciendo "Que terminen las 90 etiquetas silver de `dev` (el proceso local puede seguir escribiendo el JSONL...)" como paso pendiente. El contexto aprobado y el resto de documentos dicen 150/150 `ok` (90 `dev` + 60 `test`) y el visor local ya está generado. | Actualizar el paso 1: etiquetas 150/150 completas; el JSONL de `dev` está listo; el smoke usó el backup. Mantener como pendientes solo spot-check, bake-off y congelación. |
+| C-03 | **MENOR** | `t02-bakeoff-plan.md:97-101` lidera con "Total ≈ 0,41 USD (≈0,38 €, ~0,4 €)" y en la misma frase añade "etiquetas ≈1,72 € + bake-off ≈0,68 € ≈ 2,40 €"; la medición T-02b (0,65–0,68 €) aparece después. Además, los rangos de medición (20B 0,51–0,58; 70B 2,94–3,17 €/1.000) no son los finales del status (0,57–0,59; 2,93–3,15). | Etiquetar 0,4 € como estimación inicial y usar 0,68 € como estimación vigente; alinear los rangos con `t02-bakeoff-status.md`. |
+
+### Lo verificado
+
+- **Techo 2,5 €** con aprobación explícita 2026-12-14 en `spec.md` (cabecera, RF-7 y criterios de finalización), `plan.md` (cabecera, §5.1 y tabla), `tasks.md` (T-02 y tabla de fases), `docs/costs.md`, `evidence.md`, `convergence.md`, `t02-silver-labels.md`, `t02-bakeoff-plan.md` y `t02-bakeoff-status.md`.
+- **Coste de etiquetado:** 0,841963 + 0,317196 + 0,468485 + 0,232426 = **1,860070 USD**; ≈1,72 € a 1,08 USD/EUR. El manifiesto final suma **0,680310 USD** y se documenta como última pasada, no libro, en `docs/costs.md`, `plan.md`, `tasks.md`, `evidence.md` y `t02-silver-labels.md`.
+- **Acumulado:** 1,72 € + bake-off ~0,68 € ≈ **2,40 €**, dentro de 2,5 € y del techo global de 5 €; factura OpenCode Go/Databricks `[NO VERIFICADO]`.
+- **Calidad:** etiquetas silver, no gold humano; calidad absoluta `[NO VERIFICADO]`; spot-check humano de 12 y bake-off/umbrales pendientes; `convergence.md` mantiene RF-6 en curso y `thresholds_v1.json` provisional.
+- **Diff:** solo 9 ficheros documentales; sin código, sin `t02-silver-manifest.jsonl`, sin etiquetas locales y sin HTML. `git diff --check HEAD` → **exit 0**. Sin emails, teléfonos, descripciones ni secretos en el diff.
+- **Tests:** `python -m pytest databricks_notebooks/tests/test_ai_docs.py databricks_notebooks/tests/test_ai_labeling.py -q` → **36 passed in 0.67s**. `cli.py convergence --check` → `ok: true`, 14/14 RF.
+- **No verificado independientemente:** 150/150 etiquetas, manifiesto 0,680310 y composición del HTML local (no se tocaron por instrucción); se aceptan el contexto aprobado y la evidencia documental.
+
+### Commit atómico
+
+**No listo todavía:** C-01 y C-02 son `MAYOR` y deben corregirse. Tras corregirlos (solo docs), el commit documental atómico debe incluir exactamente:
+
+- `docs/costs.md`
+- `specs/013-Governed-AI-Extraction/spec.md`
+- `specs/013-Governed-AI-Extraction/plan.md`
+- `specs/013-Governed-AI-Extraction/tasks.md`
+- `specs/013-Governed-AI-Extraction/evidence.md`
+- `specs/013-Governed-AI-Extraction/convergence.md`
+- `specs/013-Governed-AI-Extraction/evidence/t02-silver-labels.md`
+- `specs/013-Governed-AI-Extraction/evidence/t02-bakeoff-plan.md`
+- `specs/013-Governed-AI-Extraction/evidence/t02-bakeoff-status.md`
+
+**Excluir:** `t02-silver-manifest.jsonl`, etiquetas locales, HTML local y este informe (`verifier-T-02a.md`). No hice commit ni push.
+## Confirmación C-01 a C-03
+
+> Esta sección sustituye los hallazgos C-01/C-02/C-03 de la revisión anterior. No usé red, no modifiqué código y no toqué etiquetas, manifiesto ni HTML.
+
+### Veredicto
+
+**APTA.**
+
+C-01, C-02 y C-03 están corregidos. No hay contradicciones nuevas en los 9 documentos, el techo de 2,5 € y el acumulado ~2,40 € son coherentes y el diff documental está listo para el commit atómico.
+
+### Evidencia
+
+- **C-01 CERRADO:** `t02-silver-labels.md:167-168` dice ahora `1,860070 USD ≈ 1,72 € (tipo ~1,08 USD/EUR, es decir, ~0,927 EUR/USD; 1,860070 / 1,72 ~ 1,0814 USD/EUR)`. No queda `0,927 USD/EUR` en los documentos del cierre; `plan.md:268` ya usaba 1,08 USD/EUR.
+- **C-02 CERRADO:** `t02-bakeoff-status.md:52-61` sustituye "Que terminen las 90 etiquetas" por **150/150** (90 `dev` + 60 `test`) `ok`, JSONL de `dev` completo, visor local generado y **spot-check humano pendiente**; el bake-off de 360 sigue pendiente. No queda "faltan 90 etiquetas".
+- **C-03 CERRADO:** `t02-bakeoff-plan.md:97-105` distingue **estimación inicial ~0,4 €** (0,41 USD/0,38 €) y **estimación vigente ~0,68 €**; rangos 20B **0,57–0,59 €/1.000** y 70B **2,93–3,15 €/1.000**; total T-02 ~2,40 € dentro de 2,5 €.
+- **Coherencia global:** 2,5 € con aprobación explícita 2026-12-14 y ~2,40 € en `spec.md`, `plan.md`, `tasks.md`, `docs/costs.md`, `evidence.md`, `convergence.md`, `t02-silver-labels.md`, `t02-bakeoff-plan.md` y `t02-bakeoff-status.md`. No quedan referencias al techo antiguo de 1–2 € en esos documentos.
+- **Coste:** 0,841963 + 0,317196 + 0,468485 + 0,232426 = **1,860070 USD**; ≈1,72 € a 1,08 USD/EUR. Manifiesto **0,680310 USD** documentado como última pasada, **no libro**; factura real `[NO VERIFICADO]`; acumulado 1,72 + 0,68 ≈ 2,40 €.
+- **Calidad:** silver, no gold humano; calidad absoluta `[NO VERIFICADO]`; spot-check humano de 12 y bake-off/umbrales pendientes.
+- **Tests:** `python -m pytest databricks_notebooks/tests/test_ai_docs.py databricks_notebooks/tests/test_ai_labeling.py -q` → **36 passed in 0.59s**. `cli.py convergence --check` → `ok: true`, 14/14 RF. `git diff --check HEAD` → **exit 0**.
+- **Diff:** solo 9 documentos; sin código, sin `t02-silver-manifest.jsonl`, sin etiquetas locales y sin HTML. Sin emails, teléfonos, descripciones ni secretos en el diff.
+- **No verificado independientemente:** 150/150 etiquetas, manifiesto 0,680310 y composición del HTML local; no se tocaron por instrucción. Se aceptan el contexto aprobado y la evidencia documental.
+
+### Commit atómico
+
+**Sí, listo.** Alcance exacto:
+
+- `docs/costs.md`
+- `specs/013-Governed-AI-Extraction/spec.md`
+- `specs/013-Governed-AI-Extraction/plan.md`
+- `specs/013-Governed-AI-Extraction/tasks.md`
+- `specs/013-Governed-AI-Extraction/evidence.md`
+- `specs/013-Governed-AI-Extraction/convergence.md`
+- `specs/013-Governed-AI-Extraction/evidence/t02-silver-labels.md`
+- `specs/013-Governed-AI-Extraction/evidence/t02-bakeoff-plan.md`
+- `specs/013-Governed-AI-Extraction/evidence/t02-bakeoff-status.md`
+
+**Excluir:** `t02-silver-manifest.jsonl`, etiquetas locales (`t02-labels-*.jsonl`), HTML local y este informe (`verifier-T-02a.md`).
+
+No hice commit ni push.
