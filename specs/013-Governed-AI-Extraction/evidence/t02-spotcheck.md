@@ -4,7 +4,9 @@
 > revisados (10 bloques × 12 ofertas `dev`), **117 están OK** y **3 marcados
 > `Revisar`** (**2,5 %**): **2 correcciones** aplicadas en las etiquetas locales
 > y **1 confirmación** sin cambio. Las 150 etiquetas siguen validadas y fuera del
-> repositorio. El bake-off completo 2×2 sigue pendiente.
+> repositorio. El bake-off completo 2×2 se ejecutó el 2026-12-14 (343/360
+> `ok`, 17 errores; ninguna combinación cumple los umbrales; pendiente de
+> decisión humana; ver `t02-bakeoff.md`).
 
 ## Contexto
 

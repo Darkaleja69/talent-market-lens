@@ -155,15 +155,22 @@
     **3 `Revisar`** (**2,5 %**) = **2 correcciones** de `seniority` aplicadas en
     las etiquetas locales (revalidadas 150/150 `ok`, sin PII, `labeler` y
     `draft=true` intactos) y **1 confirmación** de abstención de `contract`;
-    detalle en `t02-spotcheck.md`. **Falta para cerrar T-02:** bake-off completo
-    2×2 (360 llamadas ≈0,68 €), evaluación final con `test` y congelar
-    `prompt_v1`/`schema_v1`/`model_v1` y `thresholds_v1.json`. El techo de T-02
-    se amplió a **2,5 €** por **aprobación explícita de la persona
-    (2026-12-14)**: etiquetas ≈1,72 € +
-    bake-off ≈0,68 € = **≈2,40 €**, dentro del nuevo techo (el techo global de
-    5 € no se supera). Piloto de 3 ofertas: v1+reparación da schema 1.0,
-    evidencia 0.957, alucinación 0.043 y skills F1 0.754; v2/v3 se descartan;
-    v4 (v1 + anexo mínimo) sigue candidato.
+    detalle en `t02-spotcheck.md`. **Bake-off completo ejecutado
+    (2026-12-14):** 360 llamadas (90 `dev` × `prompt_v1`/`prompt_v4` ×
+    `gpt-oss-20b`/`llama-3.3-70b`, concurrencia 4, perfil `vs_code`, modo real,
+    sin `test`): **343/360 `ok`, 17 errores** (15 HTTP 429 en 20B, 2 timeout en
+    `v1`/70B), 0 fallbacks; **ninguna combinación cumple los umbrales** (la
+    mejor, `v4/70b`, schema 97.8 % y evidencia 92.8 %). **`test` no ejecutado**,
+    sin ganador; la congelación de `prompt_v1`/`schema_v1`/`model_v1` y
+    `thresholds_v1.json` queda **pendiente de decisión humana**; T-02 sigue
+    abierta. **Coste:** 0.592934 € medidos en `usage` (factura real
+    `[NO VERIFICADO]`); T-02 acumula **≈2.31 €** (etiquetas ≈1.72 € + bake-off
+    0.592934 €) de los **2.5 €** aprobados (remanente ≈0.19 €; un eventual
+    reintento de los 17 errores costaría ~0.015 €, no ejecutado). El techo de
+    T-02 se amplió a **2,5 €** por **aprobación explícita de la persona
+    (2026-12-14)**; el techo global de 5 € no se supera. Piloto de 3 ofertas:
+    v1+reparación da schema 1.0, evidencia 0.957, alucinación 0.043 y skills F1
+    0.754; v2/v3 se descartan; v4 (v1 + anexo mínimo) fue candidato.
   - **Estimación:** 4–6 h de implementación y ejecución, más el spot-check humano
     de 12 ofertas; diff ~300–450 líneas. **Punto de parada y revisión del grupo.**
 

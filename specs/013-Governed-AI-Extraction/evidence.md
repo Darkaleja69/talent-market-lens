@@ -20,7 +20,7 @@
 | 2026-12-13 | T-03 | Verificación independiente ronda 1 | NO APTA: 1 bloqueante (PII en currency) | verifier T-03 | 0 € |
 | 2026-12-13 | T-03 | Corrección y verificación ronda 2 | APTA CON CAMBIOS: 0 bloqueantes; residuales R-01/R-02/R-04 | verifier T-03 | 0 € |
 | 2026-12-13 | T-02 | Piloto de 3 ofertas con GPT-OSS-20B structured | v1+reparación: schema 1.0, evidencia 0.957, alucinación 0.043, skills F1 0.754 | `t02-pilot.md` | céntimos |
-| 2026-12-13 | T-02 | Verificación independiente del piloto | APTA CON CAMBIOS: 0 bloqueantes; PII/coverage cerrados; 113 tests entonces (132 con T-02a) | `t02-metrics.json` | 0 € |
+| 2026-12-13 | T-02 | Verificación independiente del piloto | APTA CON CAMBIOS: 0 bloqueantes; PII/coverage cerrados; 113 tests entonces (132 con T-02a) | `t02-pilot-metrics.json` | 0 € |
 | 2026-12-13 | T-02a | Smoke silver de 3 ofertas `dev` con DeepSeek V4 Pro (OpenCode Go, `variant=high`) | 3/3 `ok`; intentos 1/1/2; 68 evidencias ≤120 y subcadenas; 0 PII | `t02-silver-labels.md`, `t02-silver-manifest.jsonl` | 0,019410 USD ≈ 0,018 € |
 | 2026-12-13 | T-02a | Tests de IA | 132 passed (19 nuevos de etiquetado); `contract --check` 0 | `test_ai_labeling.py` | 0 € |
 | 2026-12-13 | T-02a | Suite completa `databricks_notebooks/tests` | 456 passed, 5 skipped, 56m 38s (implementador); el verifier la cortó a 20 min → independiente `[NO VERIFICADO]` | `pytest databricks_notebooks/tests -q` | 0 € |
@@ -29,7 +29,7 @@
 | 2026-12-14 | T-02 | Incidencia de reanudación y recuperación | `_write_jsonl` sobrescribió 72 `dev`; corregido en `f7b8df7` con `_merge_labels` y tests; 3 pasadas de recuperación; 0 etiquetas perdidas | `t02-silver-labels.md` | incluido en el total |
 | 2026-12-14 | T-02 | Visor local de spot-check (12 `dev`, semilla 20261213) | Generado; incluye Multi-site; en `dev` no hay `language=es` ni `seniority=Executive`, documentado | `...-local-data\t02-spotcheck.html` (no versionado) | 0 € |
 | 2026-12-14 | T-02 | Spot-check humano de 12 ofertas `dev` (10 bloques/oferta) | 117/120 bloques OK; 3 `Revisar` (2,5 %): 2 correcciones de `seniority` y 1 confirmación de abstención de `contract`; 150/150 revalidadas `ok` sin PII | `t02-spotcheck.md` | 0 € |
-| 2026-12-14 | T-02 | Bake-off 2×2 | Pendiente; 360 llamadas ~0,68 €; T-02 acumulado ~2,40 €, dentro del techo ampliado a 2,5 € (aprobación explícita 2026-12-14) | `t02-bakeoff-status.md` | 0 € (pendiente) |
+| 2026-12-14 | T-02 | Bake-off completo 2×2 (90 `dev` × `prompt_v1`/`prompt_v4` × `gpt-oss-20b`/`llama-3.3-70b`, 360 llamadas, concurrencia 4) | 343/360 `ok`, 17 errores (15 HTTP 429 en 20B, 2 timeout en `v1`/70B), 0 fallbacks; ninguna combinación cumple umbrales; sin ganador; `test` no ejecutado; no se congela nada | `t02-bakeoff.md`, `t02-metrics.json` | 0.592934 € (T-02 acumulado ≈2.31 € de 2.5 €) |
 
 ## T-01 — Factibilidad, corpus y línea base
 
@@ -55,9 +55,10 @@
 - Plan del bake-off: `evidence/t02-bakeoff-plan.md` (2 prompts × 2 modelos,
   piloto de 3 y bake-off de 90, coste ≈0,68 € medido en el smoke T-02b; el plan
   inicial estimaba ~0,4 €).
-- Piloto de 3 ofertas: `evidence/t02-pilot.md` y `t02-metrics.json`. v2/v3 se
-  descartan; **v4 (v1 + anexo mínimo) sigue candidato** y v1 + reparación es la
-  referencia (schema 1.0, evidencia 0.957, alucinación 0.043, skills F1 0.754).
+- Piloto de 3 ofertas: `evidence/t02-pilot.md` y `t02-pilot-metrics.json`.
+  v2/v3 se descartan; **v4 (v1 + anexo mínimo) fue candidato** y v1 +
+  reparación es la referencia (schema 1.0, evidencia 0.957, alucinación 0.043,
+  skills F1 0.754).
 - **T-02 silver final (2026-12-14):** **150/150 etiquetas** (**90 `dev` + 60
   `test`**) con DeepSeek V4 Pro vía OpenCode Go (`variant=high`,
   `labeler="model:deepseek-v4-pro"`, `draft=true`); todas `ok` con
@@ -81,11 +82,23 @@
   abstención de `contract` sin cambio. Revalidación posterior: 150/150 `ok`,
   0 errores, sin PII, `labeler` y `draft=true` intactos. Detalle en
   `evidence/t02-spotcheck.md`; el JSON de revisión es local y no se versiona.
-- **Bake-off pendiente:** 360 llamadas ≈0,68 €. Con las etiquetas (≈1,72 €), el
-  acumulado de T-02 sería **≈2,40 €**, dentro del techo de T-02 ampliado a
-  **2,5 €** por aprobación explícita de la persona (2026-12-14).
-  `thresholds_v1.json` sigue provisional y los absolutos quedan
-  `[NO VERIFICADO]` hasta T-12. T-02 no está cerrada.
+- **Bake-off completo (2026-12-14):** 90 `dev` × 2 prompts (`prompt_v1`,
+  `prompt_v4`) × 2 modelos (`databricks-gpt-oss-20b`,
+  `databricks-meta-llama-3-3-70b-instruct`) = 360 llamadas, concurrencia 4,
+  perfil `vs_code`, modo real, sin `test`. **343/360 `ok`, 17 errores** (15
+  HTTP 429 de tokens de salida/minuto en 20B: 5 en `v1` y 10 en `v4`; 2
+  `TimeoutError` en `v1`/70B), 0 fallbacks; `v4/70b` sin errores. **Ninguna
+  combinación cumple los umbrales provisionales** (schema ≥ 99 %, evidencia
+  ≥ 98 % y resto; la mejor, `v4/70b`, queda en schema 97.8 % y evidencia
+  92.8 %). **Sin ganador:** no se ejecuta `test`, no se congelan
+  `prompt_v1`/`schema_v1`/`model_v1` y `thresholds_v1.json` no se modifica;
+  decisión pendiente de la persona (detalle y opciones en
+  `evidence/t02-bakeoff.md`). **Coste medido del bake-off: 0.592934 €** (suma
+  de `usage` de las 343 llamadas `ok`; factura real `[NO VERIFICADO]`);
+  T-02 acumula **≈2.31 €** (etiquetas ≈1.72 € + bake-off 0.592934 €) de los
+  **2.5 €** aprobados (remanente ≈0.19 €). `thresholds_v1.json` sigue
+  provisional y los absolutos quedan `[NO VERIFICADO]` hasta T-12. T-02 no
+  está cerrada.
 
 ## T-03 — Contrato y validación
 
@@ -155,13 +168,15 @@
 | Fase | Esperado | Consumido |
 |---|---:|---:|
 | T-01 | ≤ 0,05 € | ~0,01 € |
-| T-02 | 2,5 € (aprobado 2026-12-14) | 1,72 € (etiquetas; bake-off pendiente) |
+| T-02 | 2,5 € (aprobado 2026-12-14) | ≈2.31 € (etiquetas ≈1.72 € + bake-off 0.592934 €; `test` no ejecutado; pendiente de decisión) |
 | T-03–T-05 | ≤ 0,05 € | 0 € |
 | T-06–T-08 | ~0,30 € | 0 € |
 | T-09–T-11 | 0 € | 0 € |
 | T-12 | run ordinario + tokens + refresh | 0 € |
-| **Total desarrollo** | **~3,2 €** | **~1,73 €** |
+| **Total desarrollo** | **~3,2 €** | **~2.32 €** |
 
-Con el bake-off pendiente (~0,68 €), T-02 acumularía ≈2,40 € (dentro del techo
-ampliado de 2,5 €, aprobación explícita 2026-12-14) y el total de desarrollo
-≈2,41 €, aún por debajo del techo global de 5 €.
+Con el bake-off completo medido (0.592934 €), T-02 acumula ≈2.31 € dentro del
+techo ampliado de 2,5 € (aprobación explícita 2026-12-14; remanente ≈0.19 €) y
+el total de desarrollo ≈2.32 €, aún por debajo del techo global de 5 €. El
+split `test` no se ejecutó y T-02 queda pendiente de decisión humana; un
+reintento hipotético de los 17 errores costaría ≈0.015 € (no ejecutado).

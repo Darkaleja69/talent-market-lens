@@ -372,10 +372,9 @@ al menos un despertar.
   4 llamadas, sin clúster ni SQL. Detalle en
   `specs/013-Governed-AI-Extraction/evidence/t01-feasibility.md`.
 - **T-02 piloto (2026-12-13): céntimos (estimación).** 12 llamadas a
-  `databricks-gpt-oss-20b` (v1–v4 × 3 ofertas), sin clúster ni SQL. El
-  bake-off completo sigue pendiente; techo de T-02 ampliado a 2,5 € (aprobación
-  explícita 2026-12-14). Detalle en
-  `specs/013-Governed-AI-Extraction/evidence/t02-metrics.json`.
+  `databricks-gpt-oss-20b` (v1–v4 × 3 ofertas), sin clúster ni SQL; histórico.
+  Detalle en
+  `specs/013-Governed-AI-Extraction/evidence/t02-pilot-metrics.json`.
 - **T-02a etiquetas silver (2026-12-13): 0,019410 USD ≈ 0,018 €.** Smoke real de
   3 ofertas `dev` con DeepSeek V4 Pro vía OpenCode Go (`variant=high`,
   concurrencia 1), 3/3 `ok`; 68 evidencias válidas y sin PII de contacto. Es
@@ -393,23 +392,38 @@ al menos un despertar.
   conserva la última pasada de cada fila: **no es el libro de costes**. Gasto
   de desarrollo fuera de producción; la factura real de OpenCode Go queda
   `[NO VERIFICADO]`.
-- **Techo de T-02 ampliado a 2,5 € (aprobación explícita, 2026-12-14).** Con el
-  bake-off pendiente (~0,68 €), el acumulado de T-02 sería **≈2,40 €**, dentro
-  del nuevo techo de 2,5 €; el techo global de desarrollo (5 €) no se supera.
-  La aprobación cubre las 4 pasadas de etiquetado (~1,72 € estimados, incluidos
-  reintentos y la recuperación de 72) + bake-off de 360 llamadas (~0,68 €).
+- **Techo de T-02 ampliado a 2,5 € (aprobación explícita, 2026-12-14).** La
+  aprobación cubre las 4 pasadas de etiquetado (~1,72 € estimados, incluidos
+  reintentos y la recuperación de 72) + bake-off de 360 llamadas. Con el
+  bake-off completo medido (0.592934 €), el acumulado de T-02 es **≈2.31 €**
+  (etiquetas ≈1.72 € + bake-off 0.592934 €), dentro del techo de 2,5 €
+  (remanente ≈0.19 €); el techo global de desarrollo (5 €) no se supera. El
+  split `test` **no se ejecutó** (ninguna combinación cumple los umbrales) y
+  T-02 queda **pendiente de decisión humana**. Nota de transparencia: la cifra
+  principal de ≈2.31 € sigue la convención aprobada (etiquetas finales ≈1.72 €
+  + bake-off 0.592934 €); si se suman los smokes históricos (0.018 € de
+  etiquetado + 0.007236 € de bake-off + céntimos del piloto), el total ronda
+  **≈2.34 €** con remanente **≈0.16 €**, aún dentro del techo de 2.5 €.
 - **T-02b smoke del bake-off (2026-12-13): 0,007236 €.** 4 llamadas reales
   (1 oferta `dev` × `v1`/`v4` × 20B/70B), 4/4 `ok`, sin errores ni fallbacks.
   Gasto de desarrollo fuera de producción; la factura real de Databricks queda
   `[NO VERIFICADO]`. Detalle en
   `specs/013-Governed-AI-Extraction/evidence/t02-bakeoff-status.md`.
-- **T-02 bake-off completo (pendiente): ~0,68 € estimados.** 90 `dev` × 2
-  prompts (`prompt_v1`, `prompt_v4`) × 2 modelos (`databricks-gpt-oss-20b`,
-  `databricks-meta-llama-3-3-70b-instruct`), 360 llamadas. El plan estimaba
-  ~0,4 €; el smoke con tokens medidos proyecta ~0,68 € (20B ~0,57–0,59 €/1.000,
-  70B ~2,93–3,15 €/1.000). Con las etiquetas (≈1,72 €), el acumulado de T-02
-  sería ≈2,40 €, dentro del techo ampliado de 2,5 € (aprobación explícita,
-  2026-12-14). La tarifa real por DBU queda `[NO VERIFICADO]`.
+- **T-02 bake-off completo (2026-12-14): 0.592934 € (medido en `usage`, factura
+  real `[NO VERIFICADO]`).** 90 `dev` × 2 prompts (`prompt_v1`, `prompt_v4`) ×
+  2 modelos (`databricks-gpt-oss-20b`, `databricks-meta-llama-3-3-70b-instruct`),
+  360 llamadas con concurrencia 4, perfil `vs_code`, modo real y sin `test`:
+  **343/360 `ok` y 17 errores** (15 HTTP 429 de tokens de salida/minuto en
+  GPT-OSS-20B: 5 en `v1` y 10 en `v4`; 2 `TimeoutError` en `v1`/70B), 0
+  fallbacks. **Ninguna combinación cumple los umbrales provisionales** (schema
+  ≥ 99 %, evidencia ≥ 98 % y resto); sin ganador, `test` no ejecutado, sin
+  congelar prompt/esquema/modelo y `thresholds_v1.json` sin cambios; T-02 queda
+  pendiente de decisión humana. El coste es la suma de `usage` de las 343
+  llamadas `ok` (precios de lista, 1,08 USD/EUR): 20B ~0,49–0,51 €/1.000 y 70B
+  ~2,77–2,96 €/1.000. Un eventual reintento de los 17 errores costaría ~0,015 €
+  (no ejecutado; pendiente de decisión). Detalle en
+  `specs/013-Governed-AI-Extraction/evidence/t02-bakeoff.md` y
+  `t02-metrics.json`.
 - **T-08/T-12 (pendiente):** run de dev y run programado ordinario; tokens
   ≤1 €/mes con hard stop.
 

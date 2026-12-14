@@ -12,8 +12,10 @@
 > `ok`, sin PII, con `labeler="model:deepseek-v4-pro"` y `draft=true`. El
 > **spot-check humano está cerrado**: 117/120 bloques OK, 2 correcciones y 1
 > confirmación (2,5 % marcado), con revalidación 150/150 `ok`; ver
-> `t02-spotcheck.md`. El bake-off completo sigue pendiente. Coste histórico del
-> etiquetado: **1,860070 USD ≈ 1,72 €** en 4 pasadas (ver Coste).
+> `t02-spotcheck.md`. El bake-off completo se ejecutó el 2026-12-14 (343/360
+> `ok`, 17 errores; ninguna combinación cumple los umbrales; `test` no
+> ejecutado; ver `t02-bakeoff.md`). Coste histórico del etiquetado:
+> **1,860070 USD ≈ 1,72 €** en 4 pasadas (ver Coste).
 
 ## Modelo y etiquetador
 
@@ -172,9 +174,11 @@ no bloquee el proceso por pipes abiertos.
   pasada de cada fila: **no es el libro de costes**. El libro es el histórico de
   las 4 pasadas anterior. La factura real de OpenCode Go queda
   `[NO VERIFICADO]`.
-- Con el bake-off pendiente (~0,68 €), el acumulado de T-02 sería **≈2,40 €**,
-  dentro del techo de T-02 ampliado a **2,5 €** por aprobación explícita de la
-  persona (2026-12-14). El techo de desarrollo global (5 €) no se supera.
+- Con el bake-off completo medido (0.592934 €), el acumulado de T-02 es
+  **≈2.31 €**, dentro del techo de T-02 ampliado a **2,5 €** por aprobación
+  explícita de la persona (2026-12-14). El techo de desarrollo global (5 €) no
+  se supera; el split `test` no se ejecutó y T-02 queda pendiente de decisión
+  humana.
 - El smoke real de 3 ofertas (0,019410 USD) se detalla abajo y es histórico; no
   forma parte del desglose de las 4 pasadas.
 
@@ -221,8 +225,10 @@ python specs/013-Governed-AI-Extraction/evidence/make_model_labels.py --split te
   (2,5 %): 2 correcciones de `seniority` y 1 confirmación de abstención de
   `contract`; revalidación 150/150 `ok` sin PII, `labeler` y `draft=true`
   intactos. Detalle en `t02-spotcheck.md`.
-- **Bake-off:** pendiente (360 llamadas ≈0,68 €); ver
-  `t02-bakeoff-status.md`. Los umbrales siguen siendo provisionales.
+- **Bake-off completo (2026-12-14):** 343/360 `ok`, 17 errores, 0 fallbacks;
+  ninguna combinación cumple los umbrales; sin ganador y `test` no ejecutado;
+  ver `t02-bakeoff.md` y `t02-bakeoff-status.md`. Los umbrales siguen siendo
+  provisionales; decisión pendiente de la persona.
 
 ## Smoke real de 3 ofertas (T-02a)
 

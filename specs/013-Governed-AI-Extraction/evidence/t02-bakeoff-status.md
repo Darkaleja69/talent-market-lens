@@ -111,3 +111,34 @@ python specs/013-Governed-AI-Extraction/evidence/run_bakeoff.py `
   combinaciones por los umbrales de exactitud con una sola muestra.
 - Los artefactos crudos, el informe y las métricas viven en
   `...-local-data\t02-bakeoff-smoke\` y no se versionan.
+
+## Bake-off completo (2026-12-14)
+
+> Estado posterior al smoke. Sustituye a la lista de «Pendientes» de arriba en
+> lo relativo al bake-off; el historial del smoke se conserva. Detalle completo
+> en `t02-bakeoff.md`; métricas agregadas en `t02-metrics.json`.
+
+- **Ejecución:** 90 `dev` × `prompt_v1`/`prompt_v4` ×
+  `databricks-gpt-oss-20b`/`databricks-meta-llama-3-3-70b-instruct` = **360
+  llamadas**, concurrencia 4, perfil `vs_code`, modo real, sin `test`; fecha
+  2026-12-14.
+- **Resultado:** **343/360 `ok` y 17 errores** (15 HTTP 429 de tokens de
+  salida/minuto en GPT-OSS-20B: 5 en `v1/20b` y 10 en `v4/20b`; 2
+  `TimeoutError` en `v1/70b`), **0 fallbacks**; `v4/70b` sin errores.
+
+| Combinación | `ok`/90 | schema | evidencia | alucinación | skills F1 | must F1 | cobertura | €/1.000 | coste medido € | umbrales |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---|
+| `v1/20b` | 85 | 75.6 % | 91.2 % | 8.8 % | 23.9 % | 20.3 % | 75.6 % | 0.4893 | 0.041587 | No |
+| `v1/70b` | 88 | 95.6 % | 93.6 % | 6.4 % | 31.9 % | 27.8 % | 95.6 % | 2.7741 | 0.244121 | No |
+| `v4/20b` | 80 | 60.0 % | 94.7 % | 5.3 % | 20.5 % | 16.8 % | 60.0 % | 0.5086 | 0.040691 | No |
+| `v4/70b` | 90 | 97.8 % | 92.8 % | 7.2 % | 28.0 % | 26.6 % | 97.8 % | 2.9615 | 0.266534 | No |
+
+- **Decisión:** ninguna combinación cumple los umbrales provisionales (schema
+  ≥ 99 %, evidencia ≥ 98 % y resto); sin ganador, `test` no ejecutado, no se
+  congela `prompt_v1`/`schema_v1`/`model_v1` y `thresholds_v1.json` no cambia.
+  **Pendiente de decisión humana** (reducir alcance/volumen, revisar
+  prompt/esquema y reintentar, o evaluar OpenCode Go; todo con aprobación).
+- **Coste:** **0.592934 €** medidos como suma de `usage` de las 343 llamadas
+  `ok` (factura real `[NO VERIFICADO]`); T-02 acumula **≈2.31 €** de los
+  **2.5 €** aprobados (remanente ≈0.19 €). Los 17 errores no se reintentaron
+  (coste estimado de reintento ~0.015 €, pendiente de decisión).
