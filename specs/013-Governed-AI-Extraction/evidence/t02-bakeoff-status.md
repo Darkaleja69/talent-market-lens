@@ -139,6 +139,34 @@ python specs/013-Governed-AI-Extraction/evidence/run_bakeoff.py `
   **Pendiente de decisión humana** (reducir alcance/volumen, revisar
   prompt/esquema y reintentar, o evaluar OpenCode Go; todo con aprobación).
 - **Coste:** **0.592934 €** medidos como suma de `usage` de las 343 llamadas
-  `ok` (factura real `[NO VERIFICADO]`); T-02 acumula **≈2.31 €** de los
-  **2.5 €** aprobados (remanente ≈0.19 €). Los 17 errores no se reintentaron
-  (coste estimado de reintento ~0.015 €, pendiente de decisión).
+  `ok` (factura real `[NO VERIFICADO]`); en ese momento T-02 acumulaba
+  **≈2.31 €** de los **2.5 €** aprobados entonces (remanente ≈0.19 €; ver la
+  pasada `v5/70b` abajo para el estado actual, techo 3,0 € y acumulado
+  ≈2.61 €). Los 17 errores no se reintentaron (coste estimado de reintento
+  ~0.015 €, pendiente de decisión).
+
+## Pasada nueva `v5/70b` (2026-12-14)
+
+> Estado posterior al bake-off 2×2. Detalle completo en `t02-bakeoff-v5.md`;
+> métricas agregadas en `t02-bakeoff-v5-70b-metrics.json`.
+
+- **Ejecución:** `prompt_v5` × `llama-3.3-70b` sobre **90 `dev`**,
+  `max_tokens=2400`, aprobación explícita de la persona (2026-12-14): primera
+  tanda con concurrencia 4 → 72 `ok` + 18 HTTP 429 (10 QPS + 8 tokens de
+  salida/minuto); reintento de los 18 con concurrencia 1 → 18/18 `ok`;
+  **90/90 `ok`, 0 errores, 0 fallbacks**. Sin `test`.
+- **Re-puntuación offline (90/90 emparejadas, 0 ausentes):** schema 94.44 %
+  (85/90; 4 filas por evidencia >120 en `benefits`/`languages` y 1 JSON
+  truncado por `finish_reason=length`), evidencia 98.06 %, alucinación 1.94 %,
+  skills F1 47.96 %, must F1 42.84 %, seniority 63.33 %, years 84.78 %,
+  education 82.22 %, contract 47.78 %, ai_usage 80.00 %, salary 88.89 %,
+  languages F1 44.44 %, benefits F1 60.64 %, cobertura 94.44 %, abstención
+  0.00 %, latencia p50/p95 10015/16474 ms, 3.2929 €/1.000; `passed=false` con
+  **9 fallos** (pasan evidencia, alucinación, years y cobertura).
+- **Decisión:** sin ganador congelado; `test` no ejecutado;
+  `thresholds_v1.json` sin cambios; T-02 pendiente de decisión humana
+  (recalibración de umbrales/fusión, con aprobación).
+- **Coste:** **0.296362 €** medidos en `usage` (72 primeras `ok` 0.234493 € +
+  18 reintentos 0.061869 €; factura real `[NO VERIFICADO]`). T-02 acumula
+  **≈2.61 €** de los **3,0 €** aprobados (remanente ≈0.39 €); sumando smokes
+  históricos ronda ≈2.64 €; el techo global de 5 € no se supera.

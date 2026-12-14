@@ -392,18 +392,22 @@ al menos un despertar.
   conserva la última pasada de cada fila: **no es el libro de costes**. Gasto
   de desarrollo fuera de producción; la factura real de OpenCode Go queda
   `[NO VERIFICADO]`.
-- **Techo de T-02 ampliado a 2,5 € (aprobación explícita, 2026-12-14).** La
-  aprobación cubre las 4 pasadas de etiquetado (~1,72 € estimados, incluidos
-  reintentos y la recuperación de 72) + bake-off de 360 llamadas. Con el
-  bake-off completo medido (0.592934 €), el acumulado de T-02 es **≈2.31 €**
-  (etiquetas ≈1.72 € + bake-off 0.592934 €), dentro del techo de 2,5 €
-  (remanente ≈0.19 €); el techo global de desarrollo (5 €) no se supera. El
-  split `test` **no se ejecutó** (ninguna combinación cumple los umbrales) y
-  T-02 queda **pendiente de decisión humana**. Nota de transparencia: la cifra
-  principal de ≈2.31 € sigue la convención aprobada (etiquetas finales ≈1.72 €
-  + bake-off 0.592934 €); si se suman los smokes históricos (0.018 € de
-  etiquetado + 0.007236 € de bake-off + céntimos del piloto), el total ronda
-  **≈2.34 €** con remanente **≈0.16 €**, aún dentro del techo de 2.5 €.
+- **Techo de T-02 ampliado a 3,0 € (aprobación explícita, 2026-12-14).** La
+  primera ampliación a 2,5 € cubrió las 4 pasadas de etiquetado (~1,72 €
+  estimados, incluidos reintentos y la recuperación de 72) + bake-off de 360
+  llamadas (0.592934 € medidos), con un acumulado de ≈2.31 €. La aprobación
+  explícita de la persona (2026-12-14) para una **pasada nueva `v5/70b`**
+  (0.296362 €) amplía el techo a **3,0 €**. Con el bake-off y la pasada nueva
+  medidos, el acumulado de T-02 es **≈2.61 €** (etiquetas ≈1.72 € + bake-off
+  0.592934 € + v5/70b 0.296362 €), dentro del techo de 3,0 € (remanente
+  ≈0.39 €); el techo global de desarrollo (5 €) no se supera. El split `test`
+  **no se ejecutó** (ninguna combinación cumple los umbrales) y T-02 queda
+  **pendiente de decisión humana** (recalibración de umbrales/fusión, con
+  aprobación). Nota de transparencia: la cifra principal de ≈2.61 € sigue la
+  convención aprobada (etiquetas finales ≈1.72 € + bake-off 0.592934 € + v5/70b
+  0.296362 €); si se suman los smokes históricos (0.018 € de etiquetado +
+  0.007236 € de bake-off + céntimos del piloto), el total ronda **≈2.64 €**,
+  aún dentro del techo de 3.0 €.
 - **T-02b smoke del bake-off (2026-12-13): 0,007236 €.** 4 llamadas reales
   (1 oferta `dev` × `v1`/`v4` × 20B/70B), 4/4 `ok`, sin errores ni fallbacks.
   Gasto de desarrollo fuera de producción; la factura real de Databricks queda
@@ -424,6 +428,24 @@ al menos un despertar.
   (no ejecutado; pendiente de decisión). Detalle en
   `specs/013-Governed-AI-Extraction/evidence/t02-bakeoff.md` y
   `t02-metrics.json`.
+- **T-02 pasada nueva `v5/70b` (2026-12-14): 0.296362 € (medido en `usage`,
+  factura real `[NO VERIFICADO]`).** Pasada nueva con aprobación explícita de
+  la persona (2026-12-14): `prompt_v5` × `llama-3.3-70b` sobre las 90 `dev`,
+  `max_tokens=2400`, primera tanda con concurrencia 4 (72 `ok` + 18 HTTP 429:
+  10 QPS + 8 tokens de salida/minuto) y reintento de los 18 con concurrencia 1
+  (18/18 `ok`) → **90/90 `ok`, 0 errores, 0 fallbacks**. Desglose: **72 primeras
+  `ok` 0.234493 € + 18 reintentos 0.061869 € = 0.296362 €**. Re-puntuación
+  offline con el código corregido (90/90 emparejadas): schema 94.44 %,
+  evidencia 98.06 %, alucinación 1.94 %, skills F1 47.96 %, must F1 42.84 %,
+  seniority 63.33 %, years 84.78 %, education 82.22 %, contract 47.78 %,
+  ai_usage 80.00 %, salary 88.89 %, languages F1 44.44 %, benefits F1 60.64 %,
+  cobertura 94.44 %, abstención 0.00 %, latencia p50/p95 10015/16474 ms,
+  3.2929 €/1.000; `passed=false` con 9 umbrales incumplidos (pasan evidencia,
+  alucinación, years y cobertura). Sin ganador; `test` no ejecutado;
+  `thresholds_v1.json` sin cambios; pendiente de decisión de
+  recalibración/fusión. Detalle en
+  `specs/013-Governed-AI-Extraction/evidence/t02-bakeoff-v5.md` y
+  `t02-bakeoff-v5-70b-metrics.json`.
 - **T-08/T-12 (pendiente):** run de dev y run programado ordinario; tokens
   ≤1 €/mes con hard stop.
 

@@ -130,12 +130,14 @@
   - **Hecho cuando:** la combinación elegida cumple los umbrales provisionales o
     se ha aprobado el escalado a Llama 3.3 70B/OpenCode Go; la calidad absoluta
     queda `[NO VERIFICADO]` hasta el spot-check de 12 y T-12; el coste del
-    etiquetado y del bake-off está registrado; el techo de T-02 (2,5 €) está
-    aprobado explícitamente; `prompt_v1`, `schema_v1` y `thresholds_v1.json`
-    están versionados.
+    etiquetado, del bake-off y de la pasada nueva `v5/70b` está registrado; el
+    techo de T-02 (3,0 €) está aprobado explícitamente; `prompt_v1`,
+    `schema_v1` y `thresholds_v1.json` están versionados.
   - **Evidencia:** `t02-goldset.md`, `t02-labeling-guide.md`,
     `t02-silver-labels.md`, `t02-silver-manifest.jsonl`, `t02-spotcheck.md`,
-    `t02-bakeoff-status.md`, `t02-bakeoff.md`, `t02-pilot.md`,
+    `t02-bakeoff-status.md`, `t02-bakeoff.md`, `t02-bakeoff-rescore-v4.md`,
+    `t02-prompt-v5.md`, `t02-bakeoff-v5.md`,
+    `t02-bakeoff-v5-70b-metrics.json`, `t02-pilot.md`,
     `t02-prompt-v2/v3/v4.md`, `t02-metrics.json`, `make_model_labels.py`,
     `databricks_notebooks/ai_extraction/thresholds_v1.json`; visor local
     `...-local-data\t02-spotcheck.html` (no versionado).
@@ -163,14 +165,46 @@
     mejor, `v4/70b`, schema 97.8 % y evidencia 92.8 %). **`test` no ejecutado**,
     sin ganador; la congelación de `prompt_v1`/`schema_v1`/`model_v1` y
     `thresholds_v1.json` queda **pendiente de decisión humana**; T-02 sigue
-    abierta. **Coste:** 0.592934 € medidos en `usage` (factura real
-    `[NO VERIFICADO]`); T-02 acumula **≈2.31 €** (etiquetas ≈1.72 € + bake-off
-    0.592934 €) de los **2.5 €** aprobados (remanente ≈0.19 €; un eventual
-    reintento de los 17 errores costaría ~0.015 €, no ejecutado). El techo de
-    T-02 se amplió a **2,5 €** por **aprobación explícita de la persona
-    (2026-12-14)**; el techo global de 5 € no se supera. Piloto de 3 ofertas:
-    v1+reparación da schema 1.0, evidencia 0.957, alucinación 0.043 y skills F1
-    0.754; v2/v3 se descartan; v4 (v1 + anexo mínimo) fue candidato.
+    abierta. **Coste del bake-off:** 0.592934 € medidos en `usage` (factura real
+    `[NO VERIFICADO]`). Piloto de 3 ofertas: v1+reparación da schema 1.0,
+    evidencia 0.957, alucinación 0.043 y skills F1 0.754; v2/v3 se descartan;
+    v4 (v1 + anexo mínimo) fue candidato.
+
+    **Ajuste `ai_usage`/`prompt_v5` (commit `88a985a`, `verifier-T-02-adjust.md`
+    APTA):** normalización de `ai_usage` corregida (`uses=false` + `type=unknown`
+    → abstención) y `prompt_v5` candidato no activo; re-puntuación offline de
+    `v4/70b` con el código corregido (90/90, evidencia 95.6 %, alucinación
+    4.4 %, 10 fallos; `t02-bakeoff-rescore-v4.md`).
+
+    **Pasada nueva `v5/70b` (2026-12-14, aprobación explícita de la persona,
+    `max_tokens=2400`):** 90 `dev`, `prompt_v5` × `llama-3.3-70b`. Primera
+    tanda con concurrencia 4: 72 `ok` + 18 HTTP 429 (10 QPS + 8 tokens de
+    salida/minuto); reintento de los 18 con concurrencia 1: 18/18 `ok`; total
+    **90/90 `ok`, 0 errores, 0 fallbacks**. Re-puntuación offline
+    (`rescore_bakeoff.py`, 90/90 emparejadas, 0 ausentes; copia en
+    `t02-bakeoff-v5-70b-metrics.json`): schema 94.44 % (85/90; 4 filas por
+    evidencia >120 en `benefits`/`languages` y 1 JSON truncado por
+    `finish_reason=length`), evidencia 98.06 %, alucinación 1.94 %, skills F1
+    47.96 % (P/R 72.91/35.73), must F1 42.84 % (62.24/32.66), seniority
+    63.33 %, years 84.78 %, education 82.22 %, contract 47.78 %, ai_usage
+    80.00 %, salary 88.89 %, languages F1 44.44 % (41.94/47.27), benefits F1
+    60.64 % (61.39/59.90), cobertura 94.44 %, abstención 0.00 %, latencia
+    p50/p95 10015/16474 ms, coste/1.000 3.2929 €; **`passed=false` con 9
+    fallos** (schema, skills, must, seniority, education, languages, benefits,
+    ai_usage y salary). Pasan **evidencia, alucinación, years y cobertura**.
+    **Sin ganador congelado**, `test` no ejecutado, `thresholds_v1.json` sin
+    cambios; pendiente de decisión de recalibración de umbrales/fusión.
+    Detalle en `t02-bakeoff-v5.md`.
+
+    **Coste:** la pasada `v5/70b` costó 0.296362 € medidos en `usage` (factura
+    real `[NO VERIFICADO]`): 72 primeras `ok` 0.234493 € + 18 reintentos
+    0.061869 €. **T-02 acumula ≈2.61 €** (etiquetas ≈1.72 € + bake-off
+    0.592934 € + v5/70b 0.296362 €) de los **3,0 €** del techo de T-02
+    ampliado por **aprobación explícita de la persona (2026-12-14)** (remanente
+    ≈0.39 €); sumando smokes históricos ronda ≈2.64 €; el techo global de
+    desarrollo de 5 € no se supera. **T-02 sigue abierta (`[ ]`)** y pendiente
+    de decisión humana (recalibración de umbrales/fusión de modelos o prompts,
+    con aprobación).
   - **Estimación:** 4–6 h de implementación y ejecución, más el spot-check humano
     de 12 ofertas; diff ~300–450 líneas. **Punto de parada y revisión del grupo.**
 
@@ -419,12 +453,12 @@ T-01 ─> T-03 ─> T-02 ─> T-04 ─> T-05 ─> T-06 ─> T-07 ─> T-08 ─> 
 | Fase | Coste esperado | Techo |
 |---|---:|---:|
 | T-01 | ~0,01 € | 0,05 € |
-| T-02 | ~2,40 € (etiquetas 1,72 € + bake-off 0,68 €) | 2,50 € (aprobado 2026-12-14) |
+| T-02 | ~2,61 € (etiquetas 1,72 € + bake-off 0.592934 € + v5/70b 0.296362 €) | 3,00 € (aprobado 2026-12-14) |
 | T-03–T-05 | ≤ 0,05 € | 0,10 € |
 | T-06–T-08 | ~0,30 € | 1,00 € |
 | T-09–T-11 | 0 € | 0 € |
 | T-12 | run ordinario + tokens + refresh | 1 €/mes |
-| **Desarrollo** | **≤ 3 €** | **5 €** |
+| **Desarrollo** | **~3,4 €** | **5 €** |
 
 Si el bake-off o el run de dev superan el techo, se para y se aprueba antes de
 seguir. Todo gasto se anota en `docs/costs.md` con motivo, identificador y coste.

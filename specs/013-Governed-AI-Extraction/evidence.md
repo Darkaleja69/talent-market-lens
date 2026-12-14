@@ -29,7 +29,9 @@
 | 2026-12-14 | T-02 | Incidencia de reanudación y recuperación | `_write_jsonl` sobrescribió 72 `dev`; corregido en `f7b8df7` con `_merge_labels` y tests; 3 pasadas de recuperación; 0 etiquetas perdidas | `t02-silver-labels.md` | incluido en el total |
 | 2026-12-14 | T-02 | Visor local de spot-check (12 `dev`, semilla 20261213) | Generado; incluye Multi-site; en `dev` no hay `language=es` ni `seniority=Executive`, documentado | `...-local-data\t02-spotcheck.html` (no versionado) | 0 € |
 | 2026-12-14 | T-02 | Spot-check humano de 12 ofertas `dev` (10 bloques/oferta) | 117/120 bloques OK; 3 `Revisar` (2,5 %): 2 correcciones de `seniority` y 1 confirmación de abstención de `contract`; 150/150 revalidadas `ok` sin PII | `t02-spotcheck.md` | 0 € |
-| 2026-12-14 | T-02 | Bake-off completo 2×2 (90 `dev` × `prompt_v1`/`prompt_v4` × `gpt-oss-20b`/`llama-3.3-70b`, 360 llamadas, concurrencia 4) | 343/360 `ok`, 17 errores (15 HTTP 429 en 20B, 2 timeout en `v1`/70B), 0 fallbacks; ninguna combinación cumple umbrales; sin ganador; `test` no ejecutado; no se congela nada | `t02-bakeoff.md`, `t02-metrics.json` | 0.592934 € (T-02 acumulado ≈2.31 € de 2.5 €) |
+| 2026-12-14 | T-02 | Bake-off completo 2×2 (90 `dev` × `prompt_v1`/`prompt_v4` × `gpt-oss-20b`/`llama-3.3-70b`, 360 llamadas, concurrencia 4) | 343/360 `ok`, 17 errores (15 HTTP 429 en 20B, 2 timeout en `v1`/70B), 0 fallbacks; ninguna combinación cumple umbrales; sin ganador; `test` no ejecutado; no se congela nada | `t02-bakeoff.md`, `t02-metrics.json` | 0.592934 € |
+| 2026-12-14 | T-02 | Ajuste `ai_usage`/`prompt_v5` y re-puntuación offline de `v4/70b` | `uses=false` + `type=unknown` → abstención; `prompt_v5` candidato no activo; `v4/70b` 90/90: evidencia 95.6 %, alucinación 4.4 %, 10 fallos; `thresholds_v1.json` sin cambios; verificación APTA | `88a985a`, `verifier-T-02-adjust.md`, `t02-bakeoff-rescore-v4.md`, `t02-prompt-v5.md` | 0 € |
+| 2026-12-14 | T-02 | Pasada nueva `v5/70b` (90 `dev`, `max_tokens=2400`; concurrencia 4 + reintento de 18 a concurrencia 1) | 90/90 `ok`, 0 errores, 0 fallbacks; schema 94.44 %, evidencia 98.06 %, alucinación 1.94 %, skills F1 47.96 %, must F1 42.84 %, seniority 63.33 %, years 84.78 %, education 82.22 %, contract 47.78 %, ai_usage 80.00 %, salary 88.89 %, languages F1 44.44 %, benefits F1 60.64 %, cobertura 94.44 %, abstención 0.00 %; `passed=false` con 9 fallos (pasan evidencia, alucinación, years y cobertura); sin ganador; `test` no ejecutado; `thresholds_v1.json` sin cambios; pendiente de decisión | `t02-bakeoff-v5.md`, `t02-bakeoff-v5-70b-metrics.json` | 0.296362 € (T-02 acumulado ≈2.61 € de 3.0 €) |
 
 ## T-01 — Factibilidad, corpus y línea base
 
@@ -94,11 +96,43 @@
   `prompt_v1`/`schema_v1`/`model_v1` y `thresholds_v1.json` no se modifica;
   decisión pendiente de la persona (detalle y opciones en
   `evidence/t02-bakeoff.md`). **Coste medido del bake-off: 0.592934 €** (suma
-  de `usage` de las 343 llamadas `ok`; factura real `[NO VERIFICADO]`);
-  T-02 acumula **≈2.31 €** (etiquetas ≈1.72 € + bake-off 0.592934 €) de los
-  **2.5 €** aprobados (remanente ≈0.19 €). `thresholds_v1.json` sigue
-  provisional y los absolutos quedan `[NO VERIFICADO]` hasta T-12. T-02 no
-  está cerrada.
+  de `usage` de las 343 llamadas `ok`; factura real `[NO VERIFICADO]`).
+  `thresholds_v1.json` sigue provisional y los absolutos quedan
+  `[NO VERIFICADO]` hasta T-12. T-02 no está cerrada.
+- **Ajuste `ai_usage`/`prompt_v5` (2026-12-14, commit `88a985a`,
+  `verifier-T-02-adjust.md` APTA):** en `normalize.py`, `uses=false` con
+  `type=unknown` pasa a abstención (`uses=null`); `prompt_v5` es candidato no
+  activo (`PROMPT_VERSION` sigue `v1`); `max_tokens` configurable en el
+  bake-off; re-puntuación offline de `v4/70b` con el código corregido (90/90:
+  evidencia 95.6 %, alucinación 4.4 %, 10 fallos; `thresholds_v1.json` sin
+  cambios). Detalle en `evidence/t02-bakeoff-rescore-v4.md` y
+  `t02-prompt-v5.md`.
+- **Pasada nueva `v5/70b` (2026-12-14, aprobación explícita de la persona):**
+  `prompt_v5` × `llama-3.3-70b` sobre 90 `dev`, `max_tokens=2400`: primera
+  tanda con concurrencia 4 → 72 `ok` + 18 HTTP 429 (10 QPS + 8 tokens de
+  salida/minuto); reintento de los 18 con concurrencia 1 → 18/18 `ok`; total
+  **90/90 `ok`, 0 errores, 0 fallbacks**. Re-puntuación offline
+  (`rescore_bakeoff.py`, 90/90 emparejadas, 0 ausentes): schema 94.44 % (85/90;
+  4 filas por evidencia >120 en `benefits`/`languages` y 1 JSON truncado por
+  `finish_reason=length`; `stop` 89/90), evidencia 98.06 % (1240 valores, 24
+  inválidos, 1212 aceptados), alucinación 1.94 %, skills F1 47.96 % (P/R
+  72.91/35.73), must F1 42.84 % (62.24/32.66), seniority 63.33 %, years
+  84.78 %, education 82.22 %, contract 47.78 %, ai_usage 80.00 %, salary
+  88.89 %, languages F1 44.44 % (41.94/47.27), benefits F1 60.64 %
+  (61.39/59.90), cobertura 94.44 %, abstención 0.00 %, latencia p50/p95
+  10015/16474 ms, coste/1.000 3.2929 €; **`passed=false` con 9 fallos**
+  (schema, skills, must, seniority, education, languages, benefits, ai_usage y
+  salary). Pasan **evidencia, alucinación, years y cobertura**. **Sin ganador
+  congelado**, `test` no ejecutado, `thresholds_v1.json` sin cambios;
+  pendiente de decisión de recalibración de umbrales/fusión. Detalle en
+  `evidence/t02-bakeoff-v5.md` y `t02-bakeoff-v5-70b-metrics.json`.
+  **Coste medido: 0.296362 €** (72 primeras `ok` 0.234493 € + 18 reintentos
+  0.061869 €; factura real `[NO VERIFICADO]`); **T-02 acumula ≈2.61 €**
+  (etiquetas ≈1.72 € + bake-off 0.592934 € + v5/70b 0.296362 €) de los
+  **3.0 €** del techo de T-02 ampliado por aprobación explícita (2026-12-14),
+  remanente ≈0.39 €; sumando smokes históricos ronda ≈2.64 €; el techo global
+  de 5 € no se supera. `thresholds_v1.json` sigue provisional y los absolutos
+  quedan `[NO VERIFICADO]` hasta T-12. T-02 no está cerrada.
 
 ## T-03 — Contrato y validación
 
@@ -168,15 +202,16 @@
 | Fase | Esperado | Consumido |
 |---|---:|---:|
 | T-01 | ≤ 0,05 € | ~0,01 € |
-| T-02 | 2,5 € (aprobado 2026-12-14) | ≈2.31 € (etiquetas ≈1.72 € + bake-off 0.592934 €; `test` no ejecutado; pendiente de decisión) |
+| T-02 | 3,0 € (aprobado 2026-12-14) | ≈2.61 € (etiquetas ≈1.72 € + bake-off 0.592934 € + v5/70b 0.296362 €; `test` no ejecutado; pendiente de decisión) |
 | T-03–T-05 | ≤ 0,05 € | 0 € |
 | T-06–T-08 | ~0,30 € | 0 € |
 | T-09–T-11 | 0 € | 0 € |
 | T-12 | run ordinario + tokens + refresh | 0 € |
-| **Total desarrollo** | **~3,2 €** | **~2.32 €** |
+| **Total desarrollo** | **~3,4 €** | **~2.62 €** |
 
-Con el bake-off completo medido (0.592934 €), T-02 acumula ≈2.31 € dentro del
-techo ampliado de 2,5 € (aprobación explícita 2026-12-14; remanente ≈0.19 €) y
-el total de desarrollo ≈2.32 €, aún por debajo del techo global de 5 €. El
-split `test` no se ejecutó y T-02 queda pendiente de decisión humana; un
-reintento hipotético de los 17 errores costaría ≈0.015 € (no ejecutado).
+Con el bake-off completo (0.592934 €) y la pasada nueva `v5/70b` (0.296362 €)
+medidos, T-02 acumula ≈2.61 € dentro del techo ampliado de 3,0 € (aprobación
+explícita 2026-12-14; remanente ≈0.39 €) y el total de desarrollo ≈2.62 €, aún
+por debajo del techo global de 5 €. Sumando los smokes históricos ronda
+≈2.64 €. El split `test` no se ejecutó y T-02 queda pendiente de decisión
+humana (recalibración de umbrales/fusión, con aprobación).
