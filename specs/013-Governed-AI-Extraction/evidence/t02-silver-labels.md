@@ -9,10 +9,11 @@
 >
 > Estado (2026-12-14): **etiquetado silver completado**. 150/150 etiquetas
 > (**90 `dev` + 60 `test`**) validadas con `labeling.validate_expected`, todas
-> `ok`, sin PII, con `labeler="model:deepseek-v4-pro"` y `draft=true`. El visor
-> local de spot-check de 12 `dev` está generado; el spot-check humano y el
-> bake-off completo siguen pendientes. Coste histórico del etiquetado:
-> **1,860070 USD ≈ 1,72 €** en 4 pasadas (ver Coste).
+> `ok`, sin PII, con `labeler="model:deepseek-v4-pro"` y `draft=true`. El
+> **spot-check humano está cerrado**: 117/120 bloques OK, 2 correcciones y 1
+> confirmación (2,5 % marcado), con revalidación 150/150 `ok`; ver
+> `t02-spotcheck.md`. El bake-off completo sigue pendiente. Coste histórico del
+> etiquetado: **1,860070 USD ≈ 1,72 €** en 4 pasadas (ver Coste).
 
 ## Modelo y etiquetador
 
@@ -107,7 +108,8 @@ no bloquee el proceso por pipes abiertos.
 
 - **No es gold humano.** Las métricas con estas etiquetas miden concordancia con
   el etiquetador, no verdad humana; la calidad absoluta y los umbrales absolutos
-  quedan `[NO VERIFICADO]` hasta el spot-check de 12 y T-12.
+  siguen `[NO VERIFICADO]` hasta T-12. El spot-check humano de 12 ofertas `dev`
+  ya se cerró (`t02-spotcheck.md`).
 - El etiquetador puede heredar sesgos (sobre/sub-extracción de skills,
   beneficios, seniority). El spot-check de **12 ofertas `dev`** (el visor no usa
   `test`) se estratifica por `source` (LinkedIn/Multi-site), idioma, longitud,
@@ -214,8 +216,11 @@ python specs/013-Governed-AI-Extraction/evidence/make_model_labels.py --split te
   resultado final.
 - **Visor local:** `...-local-data\t02-spotcheck.html` (no versionado), 12
   ofertas `dev`, semilla `20261213`, incluye Multi-site. En `dev` no hay
-  `language=es` ni `seniority=Executive`; el HTML lo documenta. Spot-check
-  humano **pendiente**.
+  `language=es` ni `seniority=Executive`; el HTML lo documenta.
+- **Spot-check humano cerrado (2026-12-14):** 117/120 bloques OK, 3 `Revisar`
+  (2,5 %): 2 correcciones de `seniority` y 1 confirmación de abstención de
+  `contract`; revalidación 150/150 `ok` sin PII, `labeler` y `draft=true`
+  intactos. Detalle en `t02-spotcheck.md`.
 - **Bake-off:** pendiente (360 llamadas ≈0,68 €); ver
   `t02-bakeoff-status.md`. Los umbrales siguen siendo provisionales.
 

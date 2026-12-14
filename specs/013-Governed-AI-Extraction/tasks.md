@@ -134,9 +134,9 @@
     aprobado explícitamente; `prompt_v1`, `schema_v1` y `thresholds_v1.json`
     están versionados.
   - **Evidencia:** `t02-goldset.md`, `t02-labeling-guide.md`,
-    `t02-silver-labels.md`, `t02-silver-manifest.jsonl`, `t02-bakeoff-status.md`,
-    `t02-bakeoff.md`, `t02-pilot.md`, `t02-prompt-v2/v3/v4.md`,
-    `t02-metrics.json`, `make_model_labels.py`,
+    `t02-silver-labels.md`, `t02-silver-manifest.jsonl`, `t02-spotcheck.md`,
+    `t02-bakeoff-status.md`, `t02-bakeoff.md`, `t02-pilot.md`,
+    `t02-prompt-v2/v3/v4.md`, `t02-metrics.json`, `make_model_labels.py`,
     `databricks_notebooks/ai_extraction/thresholds_v1.json`; visor local
     `...-local-data\t02-spotcheck.html` (no versionado).
     **Estado 2026-12-14:** **150/150 etiquetas silver** (90 `dev` + 60 `test`)
@@ -151,10 +151,15 @@
     0,680310 USD porque solo conserva la última pasada de cada fila (no es el
     libro de costes); factura real `[NO VERIFICADO]`. El smoke previo de 3
     ofertas (0,019410 USD) y el smoke del bake-off (0,007236 €) son históricos.
-    **Falta para cerrar T-02:** spot-check humano de las 12 ofertas, bake-off
-    completo 2×2 (360 llamadas ≈0,68 €), congelar `prompt_v1`/`schema_v1`/
-    `model_v1` y `thresholds_v1.json`. El techo de T-02 se amplió a **2,5 €** por
-    **aprobación explícita de la persona (2026-12-14)**: etiquetas ≈1,72 € +
+    **Spot-check humano cerrado (2026-12-14):** **117/120 bloques OK**,
+    **3 `Revisar`** (**2,5 %**) = **2 correcciones** de `seniority` aplicadas en
+    las etiquetas locales (revalidadas 150/150 `ok`, sin PII, `labeler` y
+    `draft=true` intactos) y **1 confirmación** de abstención de `contract`;
+    detalle en `t02-spotcheck.md`. **Falta para cerrar T-02:** bake-off completo
+    2×2 (360 llamadas ≈0,68 €), evaluación final con `test` y congelar
+    `prompt_v1`/`schema_v1`/`model_v1` y `thresholds_v1.json`. El techo de T-02
+    se amplió a **2,5 €** por **aprobación explícita de la persona
+    (2026-12-14)**: etiquetas ≈1,72 € +
     bake-off ≈0,68 € = **≈2,40 €**, dentro del nuevo techo (el techo global de
     5 € no se supera). Piloto de 3 ofertas: v1+reparación da schema 1.0,
     evidencia 0.957, alucinación 0.043 y skills F1 0.754; v2/v3 se descartan;

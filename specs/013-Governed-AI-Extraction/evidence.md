@@ -27,7 +27,8 @@
 | 2026-12-13 | T-02a | Verificación independiente | APTA CON CAMBIOS: 0 bloqueantes; H-01–H-04 mayores y H-05–H-18 menores/info | `verifier-T-02a.md` | 0 € |
 | 2026-12-14 | T-02 | Etiquetado silver final (150: 90 `dev` + 60 `test`) y validación | 150/150 `ok` con `validate_expected`; sin PII; `labeler=model:deepseek-v4-pro`; `draft=true` | `t02-silver-labels.md`, `t02-silver-manifest.jsonl` | 1,860070 USD ≈ 1,72 € (4 pasadas) |
 | 2026-12-14 | T-02 | Incidencia de reanudación y recuperación | `_write_jsonl` sobrescribió 72 `dev`; corregido en `f7b8df7` con `_merge_labels` y tests; 3 pasadas de recuperación; 0 etiquetas perdidas | `t02-silver-labels.md` | incluido en el total |
-| 2026-12-14 | T-02 | Visor local de spot-check (12 `dev`, semilla 20261213) | Generado; incluye Multi-site; en `dev` no hay `language=es` ni `seniority=Executive`, documentado; spot-check humano pendiente | `...-local-data\t02-spotcheck.html` (no versionado) | 0 € |
+| 2026-12-14 | T-02 | Visor local de spot-check (12 `dev`, semilla 20261213) | Generado; incluye Multi-site; en `dev` no hay `language=es` ni `seniority=Executive`, documentado | `...-local-data\t02-spotcheck.html` (no versionado) | 0 € |
+| 2026-12-14 | T-02 | Spot-check humano de 12 ofertas `dev` (10 bloques/oferta) | 117/120 bloques OK; 3 `Revisar` (2,5 %): 2 correcciones de `seniority` y 1 confirmación de abstención de `contract`; 150/150 revalidadas `ok` sin PII | `t02-spotcheck.md` | 0 € |
 | 2026-12-14 | T-02 | Bake-off 2×2 | Pendiente; 360 llamadas ~0,68 €; T-02 acumulado ~2,40 €, dentro del techo ampliado a 2,5 € (aprobación explícita 2026-12-14) | `t02-bakeoff-status.md` | 0 € (pendiente) |
 
 ## T-01 — Factibilidad, corpus y línea base
@@ -74,12 +75,17 @@
 - **Visor local de spot-check:** `...-local-data\t02-spotcheck.html` (no
   versionado), 12 ofertas `dev`, semilla `20261213`, incluye Multi-site. En
   `dev` no hay `language=es` ni `seniority=Executive`; el HTML lo documenta.
-  Spot-check humano **pendiente**.
+- **Spot-check humano cerrado (2026-12-14):** **117/120 bloques OK**;
+  **3 bloques marcados `Revisar`** (**2,5 %**) = **2 correcciones** de
+  `seniority` aplicadas en las etiquetas locales y **1 confirmación** de la
+  abstención de `contract` sin cambio. Revalidación posterior: 150/150 `ok`,
+  0 errores, sin PII, `labeler` y `draft=true` intactos. Detalle en
+  `evidence/t02-spotcheck.md`; el JSON de revisión es local y no se versiona.
 - **Bake-off pendiente:** 360 llamadas ≈0,68 €. Con las etiquetas (≈1,72 €), el
   acumulado de T-02 sería **≈2,40 €**, dentro del techo de T-02 ampliado a
   **2,5 €** por aprobación explícita de la persona (2026-12-14).
   `thresholds_v1.json` sigue provisional y los absolutos quedan
-  `[NO VERIFICADO]` hasta el spot-check/T-12. T-02 no está cerrada.
+  `[NO VERIFICADO]` hasta T-12. T-02 no está cerrada.
 
 ## T-03 — Contrato y validación
 

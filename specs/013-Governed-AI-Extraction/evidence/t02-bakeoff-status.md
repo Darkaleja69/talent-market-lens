@@ -55,11 +55,13 @@ python specs/013-Governed-AI-Extraction/evidence/run_bakeoff.py `
   `labeling.validate_expected`; el JSONL de `dev` está completo. El smoke usó
   el backup local, no el fichero activo.
 - **Visor local** de 12 `dev` generado (`...-local-data\t02-spotcheck.html`,
-  semilla 20261213); **spot-check humano pendiente**.
-- **Bake-off pendiente:** 360 llamadas.
+  semilla 20261213). **Spot-check humano cerrado (2026-12-14):** 117/120 bloques
+  OK, 3 `Revisar` (2,5 %) = 2 correcciones y 1 confirmación; ver
+  `t02-spotcheck.md`.
+- **Pendientes:** bake-off completo (360 llamadas), split `test` y congelación
+  de `prompt_v1`/`schema_v1`/`model_v1` y `thresholds_v1.json`.
 
-1. Completar el **spot-check humano** de las 12 ofertas del visor.
-2. Ejecutar las **360 llamadas** (90 `dev` × 2 prompts × 2 modelos) sin `test`:
+1. Ejecutar las **360 llamadas** (90 `dev` × 2 prompts × 2 modelos) sin `test`:
 
    ```powershell
    python specs/013-Governed-AI-Extraction/evidence/run_bakeoff.py `
@@ -69,11 +71,13 @@ python specs/013-Governed-AI-Extraction/evidence/run_bakeoff.py `
      --metrics C:\Users\aleja\Documents\talent-market-lens-013-local-data\t02-bakeoff-full\metrics.json
    ```
 
-3. Revisar la tabla completa, los fallos de umbral y la recomendación; con 90
+2. Revisar la tabla completa, los fallos de umbral y la recomendación; con 90
    muestras el runner ya recomienda la combinación viable de menor coste.
-4. Decidir si se mantiene `prompt_v1`/`prompt_v4` y si el 70B entra como
+3. Decidir si se mantiene `prompt_v1`/`prompt_v4` y si el 70B entra como
    referencia o se descarta por coste; congelar `prompt_v1`, `schema_v1` y
    `model_v1` con `thresholds_v1.json`.
+4. Evaluar el split `test` solo al final, sin usarlo para elegir prompt ni
+   modelo.
 5. Registrar el coste real en `docs/costs.md` (la factura de Databricks queda
    `[NO VERIFICADO]`; el runner solo estima con `usage` y precios de lista).
 
