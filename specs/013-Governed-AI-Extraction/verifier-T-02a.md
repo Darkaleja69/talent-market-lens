@@ -194,3 +194,56 @@ H-18 (falsos positivos de `find_pii` en IDs/hashes) no requería documentación;
 ### Commit
 
 **Sí, el diff completo de T-02a está listo para un commit atómico.** No hay `BLOQUEANTE` ni `MAYOR`; H-01 a H-04 están cerrados, H-05 queda documentado como riesgo menor y C-01/C-02/C-03 son informativos. Si se quiere dejar la documentación impecable, C-01 se puede aclarar en el mismo commit, pero no es condición para commitear. No hice commit ni push.
+## Revisión merge de etiquetas
+
+- **Fecha:** 2026-12-13.
+- **Alcance:** `specs/013-Governed-AI-Extraction/evidence/make_model_labels.py`, `databricks_notebooks/tests/test_ai_labeling.py` y `specs/013-Governed-AI-Extraction/evidence/t02-silver-labels.md`.
+- **Sin red, sin modificar código y sin tocar** `t02-labels-dev-72.jsonl`, las etiquetas locales ni el manifiesto que sigue escribiendo el proceso.
+
+### Veredicto
+
+**APTA.**
+
+El bug de reanudación está corregido: `_merge_labels` conserva las filas anteriores, actualiza las coincidentes, no duplica y ordena por `(split, sample_id)`. Se usa en las dos rutas reales (`--output` y ficheros por defecto); el manifiesto sigue con `_merge_manifest` y el dry-run escribe ficheros `.dryrun` frescos. No hay `BLOQUEANTE` ni `MAYOR`.
+
+### Evidencia
+
+- `_merge_labels` (`make_model_labels.py:314-343`) lee el JSONL existente, indexa por `str(sample_id)`, actualiza con el lote nuevo, ordena por `(str(split), str(sample_id))` y escribe el resultado. Las filas no presentes se conservan; las coincidentes se actualizan.
+- `main` usa `_merge_labels` en `--output` real (`:515-518`) y en los ficheros por defecto reales (`:527-530`). El dry-run usa `_write_jsonl` (`:515-516`, `:527-528`) para no acumular etiquetas falsas.
+- El manifiesto no cambia: `_merge_manifest` sigue siendo el merge por `sample_id` (`:537-540`); el test `test_merge_manifest_still_merges_and_updates` lo verifica.
+- Regresión cubierta:
+  - 2+1 → 3 (`test_merge_labels_keeps_previous_rows`).
+  - Mismo `sample_id` → 1 actualizada (`test_merge_labels_updates_matching_sample_id`).
+  - Orden por split/`sample_id` (`test_merge_labels_sorts_by_split_and_sample_id`).
+  - Manifiesto (`test_merge_manifest_still_merges_and_updates`).
+  - Dry-run no acumula (`test_dry_run_replaces_scratch_labels_instead_of_accumulating`).
+- Documentación coherente en `t02-silver-labels.md:124-133,179-188`: reanudación segura, merge por `sample_id`, manifiesto y `.dryrun` fresco.
+- **Tests:** `python -m pytest databricks_notebooks/tests/test_ai_labeling.py -q` → **24 passed in 1.37s**. Suite de IA (contrato, validación, seguridad, eval, cost, docs, labeling, spotcheck, bakeoff) → **163 passed in 5.88s**.
+- `git diff --check HEAD` → **exit 0**.
+- No se tocó `labeling.py` ni ninguna ruta de red; las pruebas usan `--dry-run` y fixtures sintéticos.
+
+### Hallazgos no bloqueantes
+
+| ID | Severidad | Hallazgo | Corrección |
+|---|---|---|---|
+| M-01 | **MENOR** | `_merge_labels` escribe el JSONL destino en el mismo fichero que acaba de leer (`make_model_labels.py:323-343`), sin `tempfile` + `os.replace`; una caída a mitad de escritura podría truncar. El bug lógico de sobrescritura está resuelto; esto es resistencia a interrupciones. | Escribir a un temporal en el mismo directorio y reemplazar de forma atómica. |
+| M-02 | **MENOR** | No se bloquea `--output == --input`; el merge leería el gold set como si fueran etiquetas y lo reescribiría. Es un riesgo previo, no introducido por este fix. | Rechazar la igualdad de rutas en `main`. |
+| I-01 | **INFORMATIVO** | El dry-run con `--output` explícito escribe fresco en esa ruta; si el usuario apunta al fichero real, lo sobrescribe. Los defaults usan `.dryrun`, como se pide. | Mantener el uso por defecto; no reutilizar el output real en dry-run. |
+
+### Secretos/PII y manifiesto
+
+- No hay secretos ni PII reales en el diff del fix; los tests usan descripciones y etiquetas sintéticas.
+- `t02-silver-manifest.jsonl` sigue modificado por el proceso de etiquetas; **no lo he leído ni tocado** y no forma parte de este fix.
+- `t02-labels-dev-72.jsonl` y las etiquetas locales no se han tocado.
+
+### Commit atómico
+
+**Sí, listo.** Alcance exacto del fix:
+
+- `specs/013-Governed-AI-Extraction/evidence/make_model_labels.py`
+- `databricks_notebooks/tests/test_ai_labeling.py`
+- `specs/013-Governed-AI-Extraction/evidence/t02-silver-labels.md`
+
+**Excluir:** `specs/013-Governed-AI-Extraction/evidence/t02-silver-manifest.jsonl` (proceso), `t02-labels-dev-72.jsonl` y cualquier etiqueta local, y este informe (`verifier-T-02a.md`), que es documentación de verificación.
+
+No hice commit ni push.
