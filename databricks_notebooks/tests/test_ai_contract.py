@@ -312,6 +312,64 @@ def test_prompt_v4_adds_only_the_annex_rules():
     assert "only one json object" in system
 
 
+def test_prompt_v5_is_a_candidate_not_active():
+    assert contract.PROMPT_VERSION == "v1"
+    assert contract.load_prompt()["prompt_version"] == "v1"
+    assert contract.PROMPT_CANDIDATES["v5"].name == "prompt_v5.md"
+
+    v1 = contract.load_prompt()
+    candidate = contract.load_candidate("v5")
+    assert candidate["prompt_version"] == "v5"
+    assert candidate["schema_version"] == contract.SCHEMA_VERSION
+    assert candidate["system"].startswith(v1["system"])
+    assert candidate["user"] == v1["user"]
+    assert "{{description}}" in candidate["user"]
+    assert contract.DELIMITER_OPEN in candidate["user"]
+    assert contract.DELIMITER_CLOSE in candidate["user"]
+    assert contract.METADATA_OPEN in candidate["user"]
+    assert contract.METADATA_CLOSE in candidate["user"]
+
+    messages = prompt_module.build_messages("Some job text.", prompt=candidate)
+    assert messages[0]["content"] == candidate["system"]
+    assert contract.validate_contract() == []
+
+
+def test_prompt_v5_updates_ai_usage_and_adds_skills_evidence_selfcheck():
+    system = " ".join(contract.load_candidate("v5")["system"].lower().split())
+    # Rule 17 (contract) keeps the v4 semantics.
+    assert "17. contract without inference" in system
+    assert '"hybrid" does not justify `permanent` or `full_time`' in system
+    # Rule 18: canonical ai_usage abstention.
+    assert "18. `ai_usage`" in system
+    assert "`uses=null`" in system
+    assert 'type="unknown"' in system
+    assert "`e=null`" in system
+    assert 'r="not mentioned"' in system
+    assert '`uses=false` only when `type="none"`' in system
+    assert "explicitly says there is no ai" in system
+    # Rule 21: exhaustive skills.
+    assert "21. skills exhaustive" in system
+    assert "all technical skills" in system
+    assert "requirements, responsibilities, nice-to-have" in system
+    assert "not only the main ones" in system
+    assert "one entry per distinct skill" in system
+    assert "canonical names when you know them" in system
+    assert "exclude soft skills" in system
+    assert "each item needs an exact evidence" in system
+    # Rule 22: exact evidence.
+    assert "22. exact evidence" in system
+    assert "literal, exact quote" in system
+    assert "exact fragment that contains the skill name" in system
+    assert "abstain from that item or value" in system
+    # Rule 23: final self-check.
+    assert "23. final self-check" in system
+    assert "exact substring" in system
+    assert "every non-abstained block has `e`" in system
+    assert "unknown subfield" in system
+    assert "arrays do not carry `r`" in system
+    assert "no extra fields" in system
+
+
 def test_cli_contract_check_returns_versions():
     completed = subprocess.run(
         [sys.executable, str(PACKAGE / "cli.py"), "contract", "--check"],

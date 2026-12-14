@@ -263,6 +263,7 @@ def _call_json(
     schema,
     model_key,
     dry_run=False,
+    max_tokens=1200,
 ):
     """Call one combo, falling back when a capability field is rejected."""
     model = bakeoff.MODELS[model_key]
@@ -287,6 +288,7 @@ def _call_json(
             schema,
             include_response_format=flags["include_response_format"],
             include_reasoning_effort=flags["include_reasoning_effort"],
+            max_tokens=max_tokens,
         )
         started = time.perf_counter()
         try:
@@ -348,7 +350,7 @@ def _save_raw(output_dir, combo, row, result):
     return path
 
 
-def _call_one(row, combo, schema, host, token, dry_run):
+def _call_one(row, combo, schema, host, token, dry_run, max_tokens=1200):
     prompt_id, model_key = combo
     prompt = bakeoff.load_prompt(prompt_id)
     messages = bakeoff.build_messages(row, prompt)
@@ -362,6 +364,7 @@ def _call_one(row, combo, schema, host, token, dry_run):
             schema,
             model_key,
             dry_run=dry_run,
+            max_tokens=max_tokens,
         )
         if dry_run:
             payload = bakeoff.fake_completion(
@@ -417,7 +420,8 @@ def _write_report(path, results, recommendation, incidents, meta):
         "",
         f"> Generado: {meta['generated_at']}. Muestra: **{meta['samples']}** ofertas "
         f"`dev`; prompts: {', '.join(meta['prompts'])}; modelos: "
-        f"{', '.join(meta['models'])}; perfil: `{meta['profile']}`; modo: "
+        f"{', '.join(meta['models'])}; perfil: `{meta['profile']}`; "
+        f"max_tokens: {meta.get('max_tokens', 1200)}; modo: "
         f"**{mode}**. Sin descripciones ni PII; solo agregados.",
         "",
         "## Tabla por combinación",
@@ -471,6 +475,7 @@ def _write_metrics(path, results, meta, errors, fallbacks):
         "prompts": meta["prompts"],
         "models": meta["models"],
         "profile": meta["profile"],
+        "max_tokens": meta.get("max_tokens", 1200),
         "dry_run": meta["dry_run"],
         "results": results,
         "errors": safe_errors,
@@ -497,6 +502,7 @@ def build_parser():
     parser.add_argument("--metrics", default=str(DEFAULT_METRICS), help="JSON de métricas")
     parser.add_argument("--profile", default=DEFAULT_PROFILE)
     parser.add_argument("--concurrency", type=int, default=4)
+    parser.add_argument("--max-tokens", type=int, default=1200)
     return parser
 
 
@@ -507,6 +513,9 @@ def main(argv=None):
         return 2
     if args.concurrency < 1:
         print("--concurrency debe ser >= 1", file=sys.stderr)
+        return 2
+    if args.max_tokens < 1:
+        print("--max-tokens debe ser >= 1", file=sys.stderr)
         return 2
     if _is_inside_repo(args.output_dir):
         print(
@@ -552,7 +561,14 @@ def main(argv=None):
     with ThreadPoolExecutor(max_workers=args.concurrency) as executor:
         futures = {
             executor.submit(
-                _call_one, row, combo, schema, host, token, args.dry_run
+                _call_one,
+                row,
+                combo,
+                schema,
+                host,
+                token,
+                args.dry_run,
+                max_tokens=args.max_tokens,
             ): (row, combo)
             for row, combo in tasks
         }
@@ -618,6 +634,7 @@ def main(argv=None):
         "prompts": prompts,
         "models": models,
         "profile": args.profile,
+        "max_tokens": args.max_tokens,
         "dry_run": bool(args.dry_run),
     }
     _write_report(args.report, results, recommendation, incidents, meta)

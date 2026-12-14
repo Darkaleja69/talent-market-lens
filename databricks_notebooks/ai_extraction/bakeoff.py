@@ -12,7 +12,7 @@ import re
 
 from ai_extraction import contract, cost, eval as evaluation, prompt as prompt_module, validate
 
-PROMPT_CHOICES = ("v1", "v4", "both")
+PROMPT_CHOICES = ("v1", "v4", "v5", "both")
 MODEL_CHOICES = ("20b", "70b", "both")
 
 MODELS = {
@@ -190,7 +190,7 @@ def retry_delay(attempt, base=1.0, cap=8.0):
 def resolve_prompts(value):
     if value == "both":
         return ["v1", "v4"]
-    if value in ("v1", "v4"):
+    if value in ("v1", "v4", "v5"):
         return [value]
     raise ValueError(f"prompt desconocido: {value!r}")
 
@@ -222,12 +222,13 @@ def request_body(
     schema,
     include_response_format=True,
     include_reasoning_effort=True,
+    max_tokens=1200,
 ):
     """Build the OpenAI-compatible serving request body (no credentials)."""
     body = {
         "messages": messages,
         "temperature": 0,
-        "max_tokens": 1200,
+        "max_tokens": max_tokens,
     }
     if include_response_format:
         body["response_format"] = {

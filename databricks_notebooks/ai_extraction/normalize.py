@@ -667,9 +667,15 @@ def normalize_extraction(extraction):
     if "ai_usage" in extraction:
         block = extraction["ai_usage"] if isinstance(extraction["ai_usage"], dict) else {}
         uses = block.get("uses")
+        uses_value = uses if isinstance(uses, bool) else None
+        usage_type = normalize_ai_usage_type(block.get("type"))
+        # Canonical abstention is uses=null with type="unknown"; uses=false is
+        # reserved for an explicit type="none" statement.
+        if usage_type == "unknown" and uses_value is False:
+            uses_value = None
         out["ai_usage"] = {
-            "uses": uses if isinstance(uses, bool) else None,
-            "type": normalize_ai_usage_type(block.get("type")),
+            "uses": uses_value,
+            "type": usage_type,
             "c": normalize_confidence(block.get("c")),
             "e": _clean_text(block.get("e")),
             "r": _clean_text(block.get("r")),

@@ -24,6 +24,7 @@ PROMPT_CANDIDATES = {
     "v2": PACKAGE_DIR / "prompt_v2.md",
     "v3": PACKAGE_DIR / "prompt_v3.md",
     "v4": PACKAGE_DIR / "prompt_v4.md",
+    "v5": PACKAGE_DIR / "prompt_v5.md",
 }
 THRESHOLDS_PATH = PACKAGE_DIR / "thresholds_v1.json"
 

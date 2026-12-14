@@ -63,6 +63,13 @@ def test_request_body_has_strict_schema_without_secrets():
     )
     assert "response_format" not in without
     assert "reasoning_effort" not in without
+    larger = bakeoff.request_body(
+        [{"role": "user", "content": "x"}],
+        contract.load_schema(),
+        max_tokens=2400,
+    )
+    assert larger["max_tokens"] == 2400
+    assert larger["temperature"] == 0
 
 
 def test_parse_response_and_content_valid_and_invalid():
@@ -273,6 +280,7 @@ def test_script_report_marks_dry_run_and_metrics(tmp_path):
         "prompts": ["v1"],
         "models": ["20b"],
         "profile": "vs_code",
+        "max_tokens": 2400,
         "dry_run": True,
     }
     report_path = tmp_path / "report.md"
@@ -303,6 +311,8 @@ def test_script_report_marks_dry_run_and_metrics(tmp_path):
     assert "abc123" not in report
     assert metrics["dry_run"] is True
     assert metrics["samples"] == 1
+    assert metrics["max_tokens"] == 2400
+    assert "max_tokens: 2400" in report
     assert "a@b.com" not in json.dumps(metrics)
     assert "supersecret" not in json.dumps(metrics)
 
@@ -415,8 +425,87 @@ def test_save_raw_redacts_secrets_but_keeps_scoring_text(tmp_path):
     assert saved["response"]["X-Api-Key"] == "[redacted]"
 
 
+def test_script_call_json_passes_max_tokens(monkeypatch):
+    bodies = []
+
+    def fake_invoke(host, token, endpoint, body, timeout=120):
+        bodies.append(body)
+        return {"choices": [{"message": {"content": "{}"}}]}
+
+    monkeypatch.setattr(run_bakeoff, "_invoke", fake_invoke)
+    run_bakeoff._call_json(
+        "https://host",
+        "synthetic-token",
+        "endpoint",
+        [{"role": "user", "content": "x"}],
+        contract.load_schema(),
+        "20b",
+        max_tokens=2400,
+    )
+    assert bodies[0]["max_tokens"] == 2400
+
+
+def test_script_parser_accepts_max_tokens():
+    parser = run_bakeoff.build_parser()
+    assert parser.parse_args([]).max_tokens == 1200
+    assert parser.parse_args(["--max-tokens", "2400"]).max_tokens == 2400
+    assert "v5" in parser.parse_args(["--prompt", "v5"]).prompt
+
+
+@pytest.mark.parametrize("value", ["0", "-5"])
+def test_script_main_rejects_non_positive_max_tokens(value):
+    assert run_bakeoff.main(["--max-tokens", value]) == 2
+
+
+def test_script_main_dry_run_records_max_tokens(tmp_path):
+    labels = tmp_path / "labels.jsonl"
+    row = {
+        "sample_id": "sample-1",
+        "split": "dev",
+        "description_clean": DESCRIPTION,
+        "title": "Synthetic role",
+        "source": "LinkedIn",
+        "expected": valid_extraction(),
+    }
+    labels.write_text(json.dumps(row) + "\n", encoding="utf-8")
+    output_dir = tmp_path / "runs"
+    report = tmp_path / "report.md"
+    metrics = tmp_path / "metrics.json"
+    code = run_bakeoff.main(
+        [
+            "--labels",
+            str(labels),
+            "--output-dir",
+            str(output_dir),
+            "--report",
+            str(report),
+            "--metrics",
+            str(metrics),
+            "--prompt",
+            "v1",
+            "--model",
+            "20b",
+            "--limit",
+            "1",
+            "--concurrency",
+            "1",
+            "--dry-run",
+            "--max-tokens",
+            "2400",
+        ]
+    )
+    assert code == 0
+    payload = json.loads(metrics.read_text(encoding="utf-8"))
+    assert payload["max_tokens"] == 2400
+    assert "max_tokens: 2400" in report.read_text(encoding="utf-8")
+
+
 def test_resolve_choices():
     assert bakeoff.resolve_prompts("both") == ["v1", "v4"]
+    assert bakeoff.resolve_prompts("v1") == ["v1"]
+    assert bakeoff.resolve_prompts("v4") == ["v4"]
+    assert bakeoff.resolve_prompts("v5") == ["v5"]
+    assert "v5" in bakeoff.PROMPT_CHOICES
     assert bakeoff.resolve_models("both") == ["20b", "70b"]
     with pytest.raises(ValueError):
         bakeoff.resolve_prompts("v2")

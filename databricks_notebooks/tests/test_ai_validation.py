@@ -190,6 +190,87 @@ def test_partial_abstention_requires_a_reason():
     )
 
 
+def test_ai_usage_abstention_normalization_is_canonical():
+    unknown = n.normalize_extraction(
+        {"ai_usage": {"uses": False, "type": "unknown", "c": "low", "e": None, "r": "not mentioned"}}
+    )["ai_usage"]
+    assert unknown["uses"] is None
+    assert unknown["type"] == "unknown"
+    assert unknown["r"] == "not mentioned"
+
+    none = n.normalize_extraction(
+        {"ai_usage": {"uses": False, "type": "none", "c": "high", "e": "no AI", "r": None}}
+    )["ai_usage"]
+    assert none["uses"] is False
+    assert none["type"] == "none"
+
+    for usage_type in ("build", "use", "govern"):
+        active = n.normalize_extraction(
+            {
+                "ai_usage": {
+                    "uses": True,
+                    "type": usage_type,
+                    "c": "high",
+                    "e": "AI work",
+                    "r": None,
+                }
+            }
+        )["ai_usage"]
+        assert active["uses"] is True, usage_type
+        assert active["type"] == usage_type
+
+
+def test_ai_usage_uses_false_with_unknown_type_is_abstained():
+    extraction = abstained_extraction()
+    extraction["ai_usage"] = {
+        "uses": False,
+        "type": "unknown",
+        "c": "low",
+        "e": None,
+        "r": "not mentioned",
+    }
+    result = v.validate_extraction(extraction, DESCRIPTION)
+    assert result["status"] == "abstained"
+    assert result["errors"] == []
+    assert not any(error["error"] == "missing_evidence" for error in result["errors"])
+    assert result["normalized"]["ai_usage"]["uses"] is None
+    assert result["normalized"]["ai_usage"]["type"] == "unknown"
+    assert "ai_usage" in result["abstained_fields"]
+
+    extraction["ai_usage"]["r"] = None
+    result = v.validate_extraction(extraction, DESCRIPTION)
+    assert result["status"] == "invalid"
+    assert any(
+        error["path"] == "ai_usage" and error["error"] == "missing_reason"
+        for error in result["errors"]
+    )
+
+
+def test_ai_usage_none_still_requires_evidence_and_keeps_uses_false():
+    description = "No AI tools are used in this role."
+    extraction = abstained_extraction()
+    extraction["ai_usage"] = {
+        "uses": False,
+        "type": "none",
+        "c": "high",
+        "e": None,
+        "r": None,
+    }
+    result = v.validate_extraction(extraction, description)
+    assert result["status"] == "invalid"
+    assert any(
+        error["path"] == "ai_usage" and error["error"] == "missing_evidence"
+        for error in result["errors"]
+    )
+
+    extraction["ai_usage"]["e"] = "No AI tools are used"
+    result = v.validate_extraction(extraction, description)
+    assert result["status"] == "ok"
+    assert result["errors"] == []
+    assert result["normalized"]["ai_usage"]["uses"] is False
+    assert result["normalized"]["ai_usage"]["type"] == "none"
+
+
 def test_invalid_json_is_rejected():
     result = v.validate_extraction("{not valid json", DESCRIPTION)
     assert result["status"] == "invalid"

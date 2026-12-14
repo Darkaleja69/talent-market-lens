@@ -160,7 +160,11 @@ ni la metadata como evidencia.
   (por ejemplo, automatizar informes con Copilot) sin construirlas.
 - `uses=true`, `type=govern` si el puesto gobierna, audita o asegura IA.
 - `uses=false`, `type=none` si el texto dice explícitamente que no hay IA.
-- `uses=false`, `type=unknown` si no se menciona. No infieras por la empresa.
+- Si no se menciona la IA: `uses=null`, `type="unknown"`, `e=null`,
+  `r="not mentioned"`. No infieras por la empresa.
+- `uses=false` solo se usa con `type="none"` (ausencia explícita de IA). Nota
+  de compatibilidad: `uses=false` con `type="unknown"` se normaliza a
+  `uses=null` en `normalize.py` para tratarlo como abstención.
 - Una mención genérica a "AI" en la descripción de la empresa no basta; busca
   responsabilidades o requisitos del rol.
 

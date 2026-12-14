@@ -175,6 +175,22 @@ def test_validate_expected_rejects_pii_in_values_or_evidence():
     assert any("pii_phone" in error for error in result["errors"])
 
 
+def test_validate_expected_normalizes_ai_usage_abstention():
+    expected = abstained_extraction()
+    expected["ai_usage"] = {
+        "uses": False,
+        "type": "unknown",
+        "c": "low",
+        "e": None,
+        "r": "not mentioned",
+    }
+    result = labeling.validate_expected(expected, DESCRIPTION)
+    assert result["status"] == "abstained"
+    assert result["errors"] == []
+    assert result["normalized"]["ai_usage"]["uses"] is None
+    assert result["normalized"]["ai_usage"]["type"] == "unknown"
+
+
 def test_validate_expected_requires_a_description():
     result = labeling.validate_expected(valid_extraction(), "")
     assert result["status"] == "invalid"
