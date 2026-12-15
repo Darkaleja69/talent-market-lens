@@ -232,7 +232,10 @@ Reglas transversales:
   queda en `evidence/t02-thresholds.md`. La pasada única de `test` se ejecutó el
   2026-12-15: `passed=false` con 3 fallos (`evidence_valid_rate`,
   `hallucination_rate`, `languages_f1`), 10/13 umbrales cumplidos y 2
-  truncamientos; T-02 sigue abierta pendiente de decisión de la persona.
+  truncamientos; la persona aceptó explícitamente los resultados el 2026-12-15
+  como **desviación aprobada** y T-02 se cerró con el contrato congelado, sin
+  cambiar umbrales ni usar `test` para ajustar; absolutos `[NO VERIFICADO]` hasta
+  T-12.
 - Evidencia: `evidence/t02-bakeoff.md`, `evidence/t02-bakeoff-v5.md`,
   `evidence/t02-thresholds.md`, `evidence/t02-bakeoff-v5-frozen-dev.md`,
   `evidence/t02-bakeoff-v5-70b-frozen-metrics.json`, `evidence/t02-test.md` y
@@ -331,7 +334,7 @@ visible. Factura real `[NO VERIFICADO]`.
 | Concepto | Estimación |
 |---|---|
 | T-01 factibilidad (CLI/API, sin clúster ni SQL) | ~0,01 € |
-| T-02 etiquetas silver (150, 4 pasadas, ~1,72 € estimados) + bake-off 2×2 (360 llamadas, 0.592934 €) + pasada nueva `v5/70b` (90 `dev`, 0.296362 €) + retry `dev` (0,008153 €) + pasada única `test` (0,203084 €) | 3,0 € (aprobado 2026-12-14; acumulado ≈2,82 €; abierta pendiente de decisión) |
+| T-02 etiquetas silver (150, 4 pasadas, ~1,72 € estimados) + bake-off 2×2 (360 llamadas, 0.592934 €) + pasada nueva `v5/70b` (90 `dev`, 0.296362 €) + retry `dev` (0,008153 €) + pasada única `test` (0,203084 €) | 3,0 € (aprobado 2026-12-14; acumulado ≈2,82 €; cerrada por aceptación explícita/desviación aprobada 2026-12-15) |
 | T-04 prueba de humo (100 filas) | ~0,05 € |
 | T-08 run de dev con la tarea integrada | ~0,30 € |
 | Sesión SQL opcional para verificar tablas (T-06/T-12) | ~0,43 € |
@@ -575,9 +578,11 @@ Se presentará este diff antes de aplicarlo:
    umbrales provisionales recalibrados en `thresholds_v1.json` y
    `evidence/t02-thresholds.md`. La pasada única de `test` se ejecutó el
    2026-12-15 con `passed=false` (3 fallos: `evidence_valid_rate`,
-   `hallucination_rate`, `languages_f1`) y 2 truncamientos; T-02 sigue abierta
-   pendiente de decisión de la persona. La calidad absoluta y los umbrales
-   absolutos siguen `[NO VERIFICADO]` hasta T-12.
+   `hallucination_rate`, `languages_f1`; 10/13 umbrales cumplidos) y 2
+   truncamientos; la persona aceptó explícitamente los resultados el 2026-12-15
+   como **desviación aprobada** y T-02 se cerró con `prompt_v5`/`schema_v1`/
+   `llama-3.3-70b`, sin cambiar umbrales ni usar `test` para ajustar. La calidad
+   absoluta y los umbrales absolutos siguen `[NO VERIFICADO]` hasta T-12.
 4. **Encaje en el job:** pendiente de T-08; un job aparte exige aprobación.
 5. **Power BI:** pendiente de T-07/T-12 con refresh real y warehouse `STOPPED`.
 6. **Clave de OpenCode Go:** aprobada para el etiquetado **silver de desarrollo**

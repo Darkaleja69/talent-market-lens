@@ -470,8 +470,9 @@ al menos un despertar.
   umbrales cumplidos**; schema 95,00 % (57/60), 2 truncamientos (`length` a
   4000 tokens: `linkedin-4304179362`, `linkedin-4486866248`) y 1 evidencia >120
   no reparable (`linkedin-4485483859`); 311098 tokens de entrada + 42521 de
-  salida; **3,384730 €/1.000**. No se cambia nada con `test`; T-02 sigue abierta
-  (`[ ]`) pendiente de decisión de la persona. Detalle en
+  salida; **3,384730 €/1.000**. No se cambia nada con `test`; la persona aceptó
+  explícitamente estos resultados el 2026-12-15 como desviación aprobada y T-02
+  se cerró (umbrales sin cambios; ver abajo). Detalle en
   `specs/013-Governed-AI-Extraction/evidence/t02-test.md` y
   `t02-test-v5-70b-metrics.json`.
 - **Acumulado T-02 (actualizado 2026-12-15): ≈2,82 € de 3,0 € (remanente
@@ -480,6 +481,16 @@ al menos un despertar.
   desarrollo (5 €) no se supera; sumando los smokes históricos (0,018 € +
   0,007236 € + céntimos del piloto) el total ronda ≈2,85 €, aún dentro del techo
   de 3,0 €. Facturas reales `[NO VERIFICADO]` en todos los casos.
+- **T-02 aceptación explícita de resultados y cierre (2026-12-15): 0 € de gasto
+  nuevo.** La persona acepta los resultados de `test` (10/13 umbrales; 3 fallos:
+  `evidence_valid_rate` 97,64 % < 98 %, `hallucination_rate` 2,36 % > 2 %,
+  `languages_f1` 30,00 % < 40 %) como **desviación aprobada** y decide seguir
+  con `prompt_v5`/`schema_v1`/`llama-3.3-70b`; umbrales sin cambios, `test` no
+  se usa para ajustar ni se repite la pasada. T-02 se cierra con acumulado
+  **≈2,82 € de 3,0 €** (remanente ≈0,18 €), factura real `[NO VERIFICADO]` y
+  umbrales absolutos `[NO VERIFICADO]` hasta T-12. Detalle en
+  `specs/013-Governed-AI-Extraction/evidence/t02-test.md` y
+  `t02-test-v5-70b-metrics.json`.
 - **T-08/T-12 (pendiente):** run de dev y run programado ordinario; tokens
   ≤1 €/mes con hard stop.
 

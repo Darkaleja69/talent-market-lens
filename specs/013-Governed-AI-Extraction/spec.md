@@ -256,9 +256,16 @@ los umbrales provisionales se recalibran con la línea base y el bake-off en
 ≥ 0,95 (bajado de 0,99 por aprobación explícita de la persona el 2026-12-15);
 la pasada única de `test` se ejecutó el 2026-12-15 sin haber elegido el prompt
 con los datos de `test` y dio `passed=false` con 3 fallos
-(`evidence_valid_rate`, `hallucination_rate`, `languages_f1`;
-`evidence/t02-test.md`), con T-02 abierta pendiente de decisión de la persona.
-El cierre deberá demostrar en `test` lo que el spot-check y T-12 confirmen.
+(`evidence_valid_rate` 97,64 % < 98 %, `hallucination_rate` 2,36 % > 2 % y
+`languages_f1` 30,00 % < 40 %; 10/13 umbrales cumplidos;
+`evidence/t02-test.md`). **Aceptación y cierre de T-02 (2026-12-15, aprobación
+explícita de la persona):** la persona acepta los resultados de `test` como
+**desviación aprobada** y decide seguir con el contrato congelado
+`prompt_v5`/`schema_v1`/`llama-3.3-70b` (`MAX_TOKENS=4000`); los umbrales
+provisionales no se cambian, `test` no se usa para ajustar ni se repite la
+pasada y T-02 se cierra con los 3 fallos explícitamente registrados. El cierre
+de T-02 no convierte los umbrales en verdes; la calidad absoluta y los umbrales
+absolutos siguen `[NO VERIFICADO]` hasta T-12.
 
 Métricas mínimas a medir y reportar: validez de esquema, validez de evidencia,
 tasa de alucinación (valor sin evidencia o evidencia que no lo sostiene),
@@ -304,8 +311,14 @@ estimados, reintentos y recuperación incluidos) + bake-off de 360 llamadas
 recalibrados (incluido `schema_valid_rate` ≥ 0,95), reparación de evidencia >120
 y contrato congelado `prompt_v5`/`schema_v1`/`llama-3.3-70b` (`MAX_TOKENS=4000`);
 pasada única `test` ejecutada el 2026-12-15 con `passed=false` (3 fallos:
-`evidence_valid_rate`, `hallucination_rate`, `languages_f1`) y T-02 abierta
-pendiente de decisión. El techo global de desarrollo (5 €) sigue sin
+`evidence_valid_rate` 97,64 % < 98 %, `hallucination_rate` 2,36 % > 2 %,
+`languages_f1` 30,00 % < 40 %; 10/13 umbrales cumplidos). **Aceptación y cierre
+de T-02 (2026-12-15, aprobación explícita de la persona):** la persona acepta
+los resultados de `test` como **desviación aprobada** y decide seguir con
+`prompt_v5`/`schema_v1`/`llama-3.3-70b`; los umbrales provisionales no se
+cambian, `test` no se usa para ajustar ni se repite la pasada, T-02 se cierra
+con los 3 fallos registrados y 0 € de gasto nuevo; los umbrales absolutos siguen
+`[NO VERIFICADO]` hasta T-12. El techo global de desarrollo (5 €) sigue sin
 superarse.
 
 **Comando verificable:**
@@ -531,11 +544,16 @@ evidencia en `evidence/t12-prod-run.txt`.
   por aprobación explícita del 2026-12-15); gold set `dev`/`test` con etiquetas
   **silver** documentadas y spot-check humano de 12 ofertas; `thresholds_v1.json`
   provisional recalibrado y aprobado (2026-12-15; `schema_valid_rate` ≥ 0,95),
-  con umbrales absolutos confirmados en T-12.
-- Validez de esquema y evidencia, alucinación y F1 dentro de los umbrales
-  provisionales de T-02, con la comprobación absoluta en el spot-check/T-12;
-  tests adversarios de inyección y PII (email/teléfono) en verde; la detección de
-  nombres propios queda `[NO VERIFICADO]`.
+  con umbrales absolutos confirmados en T-12; T-02 cerrada por aceptación
+  explícita de la persona el 2026-12-15 como desviación aprobada.
+- Validez de esquema y evidencia, alucinación y F1 medidos en `dev`/`test`; en
+  `test` se cumplen 10/13 umbrales provisionales y los 3 incumplidos
+  (`evidence_valid_rate`, `hallucination_rate`, `languages_f1`) quedan
+  registrados y aceptados explícitamente por la persona el 2026-12-15 como
+  **desviación aprobada**, sin cambiar umbrales; la comprobación absoluta y los
+  umbrales absolutos quedan `[NO VERIFICADO]` hasta T-12; tests adversarios de
+  inyección y PII (email/teléfono) en verde; la detección de nombres propios
+  queda `[NO VERIFICADO]`.
 - Idempotencia por contenido y mapa oferta→descripción probados; una descripción
   duplicada genera una sola llamada; `descripciones_pendientes = ok + error +
   omitidas + en_cola` y `ofertas_pendientes = mapeadas + en_cola` reconciliados.

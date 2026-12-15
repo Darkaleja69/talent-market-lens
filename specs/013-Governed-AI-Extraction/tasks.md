@@ -90,7 +90,7 @@
     **Coste: ≤ 0,05 € (sin clúster ni SQL).**
   - **Estimación:** 3–4 h; diff documental ~150–250 líneas.
 
-- [ ] **T-02 — Gold set, etiquetas silver y bake-off**
+- [x] **T-02 — Gold set, etiquetas silver y bake-off**
   - **Objetivo:** elegir prompt, modelo y umbrales con datos, no con intuición, y
     evitar overfitting con un split `dev`/`test`. Las etiquetas son **silver**
     (modelo fuerte), no gold humano; la persona hará un spot-check de 12 y hasta
@@ -131,12 +131,14 @@
     **T-03 se implementa antes de ejecutar este bake-off** porque aporta
     `cli.py eval`, `eval.py` y `thresholds_v1.json`.
   - **Hecho cuando:** la combinación elegida cumple los umbrales provisionales o
-    se ha aprobado el escalado a Llama 3.3 70B/OpenCode Go; la calidad absoluta
-    queda `[NO VERIFICADO]` hasta el spot-check de 12 y T-12; el coste del
-    etiquetado, del bake-off y de la pasada nueva `v5/70b` está registrado; el
-    techo de T-02 (3,0 €) está aprobado explícitamente; `prompt_v5`,
-    `schema_v1`, `llama-3.3-70b` (`MAX_TOKENS=4000`) y `thresholds_v1.json`
-    están versionados y congelados por aprobación explícita (2026-12-15).
+    se ha aprobado el escalado a Llama 3.3 70B/OpenCode Go, o la persona acepta
+    explícitamente los resultados de `test` como desviación aprobada
+    (2026-12-15); la calidad absoluta queda `[NO VERIFICADO]` hasta el
+    spot-check de 12 y T-12; el coste del etiquetado, del bake-off y de la
+    pasada nueva `v5/70b` está registrado; el techo de T-02 (3,0 €) está
+    aprobado explícitamente; `prompt_v5`, `schema_v1`, `llama-3.3-70b`
+    (`MAX_TOKENS=4000`) y `thresholds_v1.json` están versionados y congelados
+    por aprobación explícita (2026-12-15).
   - **Evidencia:** `t02-goldset.md`, `t02-labeling-guide.md`,
     `t02-silver-labels.md`, `t02-silver-manifest.jsonl`, `t02-spotcheck.md`,
     `t02-bakeoff-status.md`, `t02-bakeoff.md`, `t02-bakeoff-rescore-v4.md`,
@@ -226,8 +228,9 @@
     cumplen los 13 umbrales en `dev`** (con el umbral anterior 0,99 el informe
     daba `passed=false` con 1 fallo de schema). Etiquetas locales revalidadas
     150/150 `ok`, sin PII, `labeler`/`draft` intactos. La pasada `test` se
-    ejecutó después el 2026-12-15 (ver abajo); T-02 sigue abierta (`[ ]`)
-    pendiente de decisión.
+    ejecutó después el 2026-12-15 (ver abajo) y su resultado se cerró por
+    aceptación explícita de la persona el 2026-12-15 (ver «Aceptación y cierre
+    de T-02»).
 
     **Retry `dev`, `rescore-frozen` y pasada única `test` (2026-12-15):** retry
     de la fila truncada `dev` `linkedin-4489695428` con `max_tokens=4000` y
@@ -261,9 +264,25 @@
     `t02-test-v5-70b-metrics.json`. **Coste acumulado T-02 ≈2,82 €**
     (etiquetas ≈1,72 € + bake-off 0,592934 € + v5/70b 0,296362 € + retry
     0,008153 € + test 0,203084 €) de los **3,0 €** del techo, remanente ≈0,18 €
-    (smokes históricos ≈2,85 €); el techo global de 5 € no se supera. **T-02
-    sigue abierta (`[ ]`), pendiente de decisión de la persona; no se cambia
-    nada con `test` ni se maquilla el resultado.**
+    (smokes históricos ≈2,85 €); el techo global de 5 € no se supera. **T-02 se
+    cierra por aceptación explícita de la persona (ver abajo); no se cambia nada
+    con `test` ni se maquilla el resultado.**
+
+    **Aceptación y cierre de T-02 (2026-12-15, aprobación explícita de la
+    persona):** la persona acepta los resultados de la pasada única `test` pese
+    a los 3 umbrales provisionales incumplidos (`evidence_valid_rate` 97,64 % <
+    98 %, `hallucination_rate` 2,36 % > 2 % y `languages_f1` 30,00 % < 40 %;
+    10/13 umbrales cumplidos, `schema_valid_rate` 95,00 % en el límite; 2
+    truncamientos a 4000 tokens y 1 evidencia >120 no reparable; 0 PII; 60/60
+    `ok`; coste 0,203084 €) y decide seguir con el contrato congelado
+    `prompt_v5`/`schema_v1`/`llama-3.3-70b`. Los umbrales provisionales **no se
+    cambian**; `test` no se usa para ajustar y no se repite la pasada. T-02 se
+    cierra como **desviación aprobada**, con los 3 fallos explícitamente
+    registrados sin maquillar; el cierre no convierte los umbrales en verdes.
+    Coste acumulado de T-02 **≈2,82 €** de los **3,0 €** del techo (remanente
+    ≈0,18 €). Los umbrales absolutos siguen `[NO VERIFICADO]` hasta T-12. Un
+    eventual ajuste posterior del contrato se tramitará como tarea aparte
+    (T-02b), fuera de este cierre.
   - **Estimación:** 4–6 h de implementación y ejecución, más el spot-check humano
     de 12 ofertas; diff ~300–450 líneas. **Punto de parada y revisión del grupo.**
 
@@ -514,7 +533,7 @@ T-01 ─> T-03 ─> T-02 ─> T-04 ─> T-05 ─> T-06 ─> T-07 ─> T-08 ─> 
 | Fase | Coste esperado | Techo |
 |---|---:|---:|
 | T-01 | ~0,01 € | 0,05 € |
-| T-02 | ~2,82 € (etiquetas 1,72 € + bake-off 0.592934 € + v5/70b 0.296362 € + retry 0.008153 € + test 0.203084 €; abierta pendiente de decisión) | 3,00 € (aprobado 2026-12-14) |
+| T-02 | ~2,82 € (etiquetas 1,72 € + bake-off 0.592934 € + v5/70b 0.296362 € + retry 0.008153 € + test 0.203084 €; cerrada por aceptación explícita/desviación aprobada 2026-12-15) | 3,00 € (aprobado 2026-12-14) |
 | T-03–T-05 | ≤ 0,05 € | 0,10 € |
 | T-06–T-08 | ~0,30 € | 1,00 € |
 | T-09–T-11 | 0 € | 0 € |

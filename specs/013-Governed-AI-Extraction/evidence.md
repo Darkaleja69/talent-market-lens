@@ -38,6 +38,7 @@
 | 2026-12-15 | T-02 | Aprobación explícita de `schema_valid_rate` 0,95 (bajado de 0,99) y actualización de `thresholds_v1.json` y referencias | Aprobado 0,95 por la persona el 2026-12-15; con el `rescore-fixed` de `v5/70b` en `dev` (schema 96.67 % = 87/90) se cumplen los 13 umbrales; 2 de las 4 filas originales con evidencia >120 no eran reparables (no subcadenas normalizadas exactas) y 1 era JSON truncado a 2400 tokens; `test` no ejecutado; T-02 sigue `[ ]` | `thresholds_v1.json`, `t02-thresholds.md` | 0 € |
 | 2026-12-15 | T-02 | Retry de la fila truncada `dev` (`linkedin-4489695428`) a `max_tokens=4000` (concurrencia 1) y re-puntuación offline final de las 90 `dev` (`rescore-frozen`) | Retry: HTTP 200 `status=ok`, 0 fallback, `finish_reason=length` con 4000 tokens de salida (5610 entrada + 4000 salida = 9610), JSON inválido (`Unterminated string`): el truncamiento persiste; coste incremental 0,008153 €. `rescore-frozen`: 90/90 emparejadas, `passed=true`, `failures=[]`, 1280 valores (25 evidencia inválida, 1251 aceptados), schema 96,67 % (87/90; 3 inválidas: 2 evidencia >120 no reparables + 1 JSON truncado), evidencia 98,05 %, alucinación 1,95 %, skills F1 48,91 %, must F1 43,12 %, seniority 64,44 %, years 89,13 %, education 84,44 %, contract 50,00 %, ai_usage 82,22 %, salary 91,11 %, languages F1 47,93 %, benefits F1 63,66 %, cobertura 96,67 %, abstención 0,00 %, coste/1.000 3,3176 € (90 crudas actuales con fila retry) | `t02-bakeoff-v5-frozen-dev.md`, `t02-bakeoff-v5-70b-frozen-metrics.json` | 0,008153 € (T-02 acumulado ≈2,82 € de 3,0 €) |
 | 2026-12-15 | T-02 | Pasada única `test` (60 ofertas, contrato congelado `prompt_v5`/`schema_v1`/`llama-3.3-70b`, `max_tokens=4000`, concurrencia 1, sin reintentos, 642,9 s) | 60/60 `ok`, 0 errores, 0 fallbacks; **`passed=false` con 3 fallos** (`evidence_valid_rate` 97,64 % < 98 %, `hallucination_rate` 2,36 % > 2 %, `languages_f1` 30,00 % < 40 %); 10/13 umbrales cumplidos; schema 95,00 % (57/60), skills F1 58,39 %, must F1 52,05 %, seniority 75,00 %, years 91,18 %, education 88,33 %, contract 41,67 %, ai_usage 83,33 %, salary 90,00 %, benefits F1 72,05 %, cobertura 95,00 %, abstención 0,00 %, p50/p95 7984,21/19930,66 ms; 2 truncamientos (`length`: `linkedin-4304179362`, `linkedin-4486866248`) + 1 evidencia >120 no reparable (`linkedin-4485483859`); 0 PII; `test` no cumple, no se cambia nada con `test`, T-02 sigue `[ ]` pendiente de decisión | `t02-test.md`, `t02-test-v5-70b-metrics.json` | 0,203084 € (T-02 acumulado ≈2,82 € de 3,0 €) |
+| 2026-12-15 | T-02 | Aceptación explícita de los resultados de `test` y cierre de T-02 (aprobación explícita de la persona) | **Desviación aprobada**; la persona acepta los resultados de `test` pese a 3 fallos provisionales (`evidence_valid_rate` 97,64 % < 98 %, `hallucination_rate` 2,36 % > 2 %, `languages_f1` 30,00 % < 40 %; 10/13 umbrales cumplidos) y decide seguir con `prompt_v5`/`schema_v1`/`llama-3.3-70b`; umbrales sin cambios; `test` no se usa para ajustar ni se repite; T-02 cerrada (`[x]`); absolutos `[NO VERIFICADO]` hasta T-12 | `t02-test.md`, `t02-test-v5-70b-metrics.json` | 0 € |
 
 ## T-01 — Factibilidad, corpus y línea base
 
@@ -189,9 +190,22 @@
   ai_usage 83,33 %, salary 90,00 %, benefits F1 72,05 %, cobertura 95,00 %,
   abstención 0,00 %, p50/p95 7984,21/19930,66 ms; 0 PII; coste **0,203084 €**
   (factura real `[NO VERIFICADO]`). `test` no se usa para elegir y **no se
-  cambia nada con `test`**; **T-02 sigue abierta (`[ ]`) pendiente de decisión
-  de la persona** (opciones en `evidence/t02-test.md`). Detalle en
+  cambia nada con `test`**; la persona aceptó explícitamente estos resultados el
+  2026-12-15 como **desviación aprobada** y T-02 se cerró (`[x]`) con el
+  contrato congelado y los umbrales sin cambios (detalle en
+  `evidence/t02-test.md` y la fila de cierre). Detalle en
   `evidence/t02-test.md` y `t02-test-v5-70b-metrics.json`.
+- **Aceptación y cierre de T-02 (2026-12-15, aprobación explícita de la
+  persona):** la persona acepta los resultados de la pasada única `test` pese a
+  los 3 umbrales provisionales incumplidos (`evidence_valid_rate` 97,64 % <
+  98 %, `hallucination_rate` 2,36 % > 2 %, `languages_f1` 30,00 % < 40 %;
+  10/13 umbrales cumplidos; 2 truncamientos a 4000 tokens; 0 PII; 60/60 `ok`) y
+  decide seguir con `prompt_v5`/`schema_v1`/`llama-3.3-70b`. Los umbrales no se
+  cambian, `test` no se usa para ajustar ni se repite la pasada; T-02 se cierra
+  como **desviación aprobada**, con los 3 fallos explícitamente registrados (el
+  cierre no convierte los umbrales en verdes). **0 € de gasto nuevo**; acumulado
+  de T-02 ≈2,82 € de 3,0 € (remanente ≈0,18 €); factura real `[NO VERIFICADO]`.
+  Los umbrales absolutos siguen `[NO VERIFICADO]` hasta T-12.
 
 ## T-03 — Contrato y validación
 
@@ -261,7 +275,7 @@
 | Fase | Esperado | Consumido |
 |---|---:|---:|
 | T-01 | ≤ 0,05 € | ~0,01 € |
-| T-02 | 3,0 € (aprobado 2026-12-14) | ≈2,82 € (etiquetas ≈1,72 € + bake-off 0,592934 € + v5/70b 0,296362 € + retry dev 0,008153 € + test 0,203084 €; `test` ejecutado 2026-12-15 `passed=false` con 3 fallos; T-02 abierta pendiente de decisión) |
+| T-02 | 3,0 € (aprobado 2026-12-14) | ≈2,82 € (etiquetas ≈1,72 € + bake-off 0,592934 € + v5/70b 0,296362 € + retry dev 0,008153 € + test 0,203084 €; `test` ejecutado 2026-12-15 `passed=false` con 3 fallos; T-02 cerrada por aceptación explícita/desviación aprobada 2026-12-15; umbrales sin cambios; 0 € de gasto nuevo) |
 | T-03–T-05 | ≤ 0,05 € | 0 € |
 | T-06–T-08 | ~0,30 € | 0 € |
 | T-09–T-11 | 0 € | 0 € |
@@ -280,6 +294,7 @@ congelado y dio **`passed=false` con 3 fallos** (`evidence_valid_rate`,
 `hallucination_rate`, `languages_f1`), 2 truncamientos y 10/13 umbrales
 cumplidos. No se cambia nada con `test`; los umbrales provisionales quedaron
 aprobados el 2026-12-15 (incluido `schema_valid_rate` ≥ 0,95), los absolutos
-siguen `[NO VERIFICADO]` hasta T-12 y **T-02 sigue abierta (`[ ]`) pendiente de
-decisión de la persona**. Detalle en `evidence/t02-bakeoff-v5-frozen-dev.md` y
-`evidence/t02-test.md`.
+siguen `[NO VERIFICADO]` hasta T-12 y **T-02 se cerró el 2026-12-15 por
+aceptación explícita de la persona como desviación aprobada** (10/13 umbrales en
+`test`; 3 fallos documentados; umbrales sin cambios; 0 € de gasto nuevo).
+Detalle en `evidence/t02-bakeoff-v5-frozen-dev.md` y `evidence/t02-test.md`.
