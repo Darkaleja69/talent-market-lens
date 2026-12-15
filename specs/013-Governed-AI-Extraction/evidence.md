@@ -32,6 +32,10 @@
 | 2026-12-14 | T-02 | Bake-off completo 2×2 (90 `dev` × `prompt_v1`/`prompt_v4` × `gpt-oss-20b`/`llama-3.3-70b`, 360 llamadas, concurrencia 4) | 343/360 `ok`, 17 errores (15 HTTP 429 en 20B, 2 timeout en `v1`/70B), 0 fallbacks; ninguna combinación cumple umbrales; sin ganador; `test` no ejecutado; no se congela nada | `t02-bakeoff.md`, `t02-metrics.json` | 0.592934 € |
 | 2026-12-14 | T-02 | Ajuste `ai_usage`/`prompt_v5` y re-puntuación offline de `v4/70b` | `uses=false` + `type=unknown` → abstención; `prompt_v5` candidato no activo; `v4/70b` 90/90: evidencia 95.6 %, alucinación 4.4 %, 10 fallos; `thresholds_v1.json` sin cambios; verificación APTA | `88a985a`, `verifier-T-02-adjust.md`, `t02-bakeoff-rescore-v4.md`, `t02-prompt-v5.md` | 0 € |
 | 2026-12-14 | T-02 | Pasada nueva `v5/70b` (90 `dev`, `max_tokens=2400`; concurrencia 4 + reintento de 18 a concurrencia 1) | 90/90 `ok`, 0 errores, 0 fallbacks; schema 94.44 %, evidencia 98.06 %, alucinación 1.94 %, skills F1 47.96 %, must F1 42.84 %, seniority 63.33 %, years 84.78 %, education 82.22 %, contract 47.78 %, ai_usage 80.00 %, salary 88.89 %, languages F1 44.44 %, benefits F1 60.64 %, cobertura 94.44 %, abstención 0.00 %; `passed=false` con 9 fallos (pasan evidencia, alucinación, years y cobertura); sin ganador; `test` no ejecutado; `thresholds_v1.json` sin cambios; pendiente de decisión | `t02-bakeoff-v5.md`, `t02-bakeoff-v5-70b-metrics.json` | 0.296362 € (T-02 acumulado ≈2.61 € de 3.0 €) |
+| 2026-12-15 | T-02 | Aprobación explícita de umbrales provisionales, reparación >120 y congelación de contrato `prompt_v5`/`schema_v1`/`llama-3.3-70b` (`MAX_TOKENS=4000`) | Umbrales recalibrados aprobados; contrato congelado; `cli.py contract --check` 0; etiquetas locales 150/150 `ok`, sin PII, `labeler`/`draft` intactos | `t02-thresholds.md`, `thresholds_v1.json`, `contract.py` | 0 € |
+| 2026-12-15 | T-02 | Reparación de evidencia >120 en items y bloques + tests de regresión | `validate.repair_evidence` repara subcadena exacta >120 con ventana ≤120 o prefijo exacto; no-subcadena sigue rechazada; PII sigue rechazada; `test_ai_validation.py` 51 passed | `test_ai_validation.py` | 0 € |
+| 2026-12-15 | T-02 | Re-puntuación offline `v5/70b` con código y umbrales nuevos | 90/90 emparejadas; schema 96.67 % (87/90; 2 filas >120 reparadas, 2 no-subcadena rechazadas + 1 JSON truncado), evidencia 98.05 %, alucinación 1.95 %, skills F1 48.91 %, must F1 43.12 %, seniority 64.44 %, years 89.13 %, education 84.44 %, contract 50.00 %, ai_usage 82.22 %, salary 91.11 %, languages F1 47.93 %, benefits F1 63.66 %, cobertura 96.67 %; con el umbral anterior (schema 0,99) `passed=false` con 1 fallo de schema; `test` no ejecutado | `...-local-data\t02-bakeoff-v5-70b\rescore-fixed.json`, `t02-thresholds.md` | 0 € |
+| 2026-12-15 | T-02 | Aprobación explícita de `schema_valid_rate` 0,95 (bajado de 0,99) y actualización de `thresholds_v1.json` y referencias | Aprobado 0,95 por la persona el 2026-12-15; con el `rescore-fixed` de `v5/70b` en `dev` (schema 96.67 % = 87/90) se cumplen los 13 umbrales; 2 de las 4 filas originales con evidencia >120 no eran reparables (no subcadenas normalizadas exactas) y 1 era JSON truncado a 2400 tokens; `test` no ejecutado; T-02 sigue `[ ]` | `thresholds_v1.json`, `t02-thresholds.md` | 0 € |
 
 ## T-01 — Factibilidad, corpus y línea base
 
@@ -133,6 +137,25 @@
   remanente ≈0.39 €; sumando smokes históricos ronda ≈2.64 €; el techo global
   de 5 € no se supera. `thresholds_v1.json` sigue provisional y los absolutos
   quedan `[NO VERIFICADO]` hasta T-12. T-02 no está cerrada.
+- **Decisión aprobada (2026-12-15, aprobación explícita de la persona):**
+  umbrales provisionales recalibrados (`thresholds_v1.json`, tabla y
+  justificación en `evidence/t02-thresholds.md`; **`schema_valid_rate` ≥ 0,95**
+  aprobado explícitamente el 2026-12-15, bajado de 0,99), reparación de
+  evidencia >120 en items y bloques (`validate.repair_evidence`), congelación de
+  `prompt_v5`/`schema_v1`/`llama-3.3-70b` con `MAX_TOKENS=4000` y pasada única
+  de `test` pendiente (no ejecutada en esta tarea; será el siguiente paso).
+  Re-puntuación offline `v5/70b` con código y umbrales nuevos (`rescore-fixed`):
+  **schema 96.67 % (87/90)**, evidencia 98.05 %, alucinación 1.95 %; con el
+  umbral aprobado de schema 0,95 se cumplen los **13 umbrales en `dev`** (con el
+  umbral anterior 0,99 el informe daba `passed=false` con 1 fallo de schema). La
+  expectativa inicial de 89/90 no se cumple porque 2 de las 4 filas originales
+  con evidencia >120 (`linkedin-4487131048` `benefits[2]` y
+  `linkedin-4488529527` `languages[0]`) no son subcadena normalizada exacta y su
+  valor no tiene alias en la descripción; conforme a la regla aprobada no se
+  reparan y siguen rechazándose (la otra fila inválida es el JSON truncado
+  `linkedin-4489695428`, `finish_reason=length` a 2400 tokens). `test` no
+  ejecutado; T-02 sigue abierta (`[ ]`) hasta la pasada `test`; absolutos
+  `[NO VERIFICADO]` hasta T-12.
 
 ## T-03 — Contrato y validación
 
@@ -202,7 +225,7 @@
 | Fase | Esperado | Consumido |
 |---|---:|---:|
 | T-01 | ≤ 0,05 € | ~0,01 € |
-| T-02 | 3,0 € (aprobado 2026-12-14) | ≈2.61 € (etiquetas ≈1.72 € + bake-off 0.592934 € + v5/70b 0.296362 €; `test` no ejecutado; pendiente de decisión) |
+| T-02 | 3,0 € (aprobado 2026-12-14) | ≈2.61 € (etiquetas ≈1.72 € + bake-off 0.592934 € + v5/70b 0.296362 €; `test` no ejecutado; umbrales aprobados 2026-12-15 con `schema_valid_rate` ≥ 0,95) |
 | T-03–T-05 | ≤ 0,05 € | 0 € |
 | T-06–T-08 | ~0,30 € | 0 € |
 | T-09–T-11 | 0 € | 0 € |
@@ -213,5 +236,6 @@ Con el bake-off completo (0.592934 €) y la pasada nueva `v5/70b` (0.296362 €
 medidos, T-02 acumula ≈2.61 € dentro del techo ampliado de 3,0 € (aprobación
 explícita 2026-12-14; remanente ≈0.39 €) y el total de desarrollo ≈2.62 €, aún
 por debajo del techo global de 5 €. Sumando los smokes históricos ronda
-≈2.64 €. El split `test` no se ejecutó y T-02 queda pendiente de decisión
-humana (recalibración de umbrales/fusión, con aprobación).
+≈2.64 €. El split `test` no se ejecutó; los umbrales provisionales quedaron
+aprobados el 2026-12-15 (incluido `schema_valid_rate` ≥ 0,95) y T-02 sigue
+abierta (`[ ]`) hasta la pasada `test`.

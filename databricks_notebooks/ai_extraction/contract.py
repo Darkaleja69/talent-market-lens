@@ -10,17 +10,20 @@ import json
 import re
 from pathlib import Path
 
-PROMPT_VERSION = "v1"
+# Frozen contract (T-02, approval 2026-12-15): prompt v5, schema v1, Llama 3.3 70B.
+PROMPT_VERSION = "v5"
 SCHEMA_VERSION = "v1"
-MODEL = "gpt-oss-20b"
-ENDPOINT = "databricks-gpt-oss-20b"
+MODEL = "llama-3.3-70b"
+ENDPOINT = "databricks-meta-llama-3-3-70b-instruct"
+# Frozen production/test output-token budget to avoid truncation.
+MAX_TOKENS = 4000
 
 PACKAGE_DIR = Path(__file__).resolve().parent
 SCHEMA_PATH = PACKAGE_DIR / "schema_v1.json"
-PROMPT_PATH = PACKAGE_DIR / "prompt_v1.md"
-# Candidates for the T-02 bake-off; the active prompt stays in PROMPT_PATH.
+PROMPT_PATH = PACKAGE_DIR / "prompt_v5.md"
+# Historical candidates kept for traceability; the active prompt is PROMPT_PATH.
 PROMPT_CANDIDATES = {
-    "v1": PROMPT_PATH,
+    "v1": PACKAGE_DIR / "prompt_v1.md",
     "v2": PACKAGE_DIR / "prompt_v2.md",
     "v3": PACKAGE_DIR / "prompt_v3.md",
     "v4": PACKAGE_DIR / "prompt_v4.md",
@@ -41,7 +44,8 @@ CONTRACT_FIELDS = (
     "salary_mentioned",
 )
 
-# Thresholds fixed by the plan (provisional until T-02 measures the gold set).
+# Provisional thresholds calibrated at T-02 (approved 2026-12-15); absolute
+# thresholds remain [NO VERIFICADO] until the human spot-check/T-12.
 REQUIRED_THRESHOLD_KEYS = (
     "schema_valid_rate",
     "evidence_valid_rate",
@@ -83,7 +87,7 @@ def load_thresholds(path=None):
 
 
 def load_prompt(path=None):
-    """Load ``prompt_v1.md`` and split it into system and user templates."""
+    """Load the active prompt and split it into system and user templates."""
     text = Path(path or PROMPT_PATH).read_text(encoding="utf-8-sig")
     sections = {}
     current = None
@@ -112,10 +116,10 @@ def load_prompt(path=None):
 
 
 def load_candidate(version):
-    """Load a prompt candidate by version without activating it.
+    """Load a prompt candidate by version without changing the active contract.
 
-    The active prompt remains ``PROMPT_PATH``/``PROMPT_VERSION``; the bake-off
-    chooses a candidate and only then changes the active constants.
+    ``PROMPT_PATH``/``PROMPT_VERSION`` point to the frozen active prompt; the
+    historical candidates stay available for traceability and bake-off reruns.
     """
     try:
         path = PROMPT_CANDIDATES[version]
@@ -237,6 +241,7 @@ def contract_summary():
         "schema_version": SCHEMA_VERSION,
         "model": MODEL,
         "endpoint": ENDPOINT,
+        "max_tokens": MAX_TOKENS,
         "schema_path": str(SCHEMA_PATH),
         "prompt_path": str(PROMPT_PATH),
         "thresholds_path": str(THRESHOLDS_PATH),

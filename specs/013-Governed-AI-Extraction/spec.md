@@ -246,9 +246,16 @@ no entra por truncamiento a 1.200 tokens. La persona revisará después **12
 ofertas estratificadas** como spot-check; hasta entonces la calidad absoluta y
 los umbrales absolutos quedan `[NO VERIFICADO]`. El bake-off mide las 90 de `dev`
 con `prompt_v1` y `prompt_v4`, y los modelos `databricks-gpt-oss-20b` y
-`databricks-meta-llama-3-3-70b-instruct`; el plan calibra los umbrales con la
-línea base y el bake-off, y el cierre deberá demostrar en `test` lo que el
-spot-check y T-12 confirmen, sin haber elegido el prompt con los datos de `test`.
+`databricks-meta-llama-3-3-70b-instruct`; la pasada nueva `v5/70b` añade
+`prompt_v5` sobre `llama-3.3-70b`. **Decisión 2026-12-15 (aprobación explícita
+de la persona):** se congelan `prompt_v5`, `schema_v1`, el modelo
+`llama-3.3-70b` (`databricks-meta-llama-3-3-70b-instruct`) y `MAX_TOKENS=4000`;
+los umbrales provisionales se recalibran con la línea base y el bake-off en
+`thresholds_v1.json` (`evidence/t02-thresholds.md`), con `schema_valid_rate`
+≥ 0,95 (bajado de 0,99 por aprobación explícita de la persona el 2026-12-15), y
+la pasada única de `test` queda para el paso siguiente, sin haber elegido el
+prompt con los datos de `test`. El cierre deberá demostrar en `test` lo que el
+spot-check y T-12 confirmen.
 
 Métricas mínimas a medir y reportar: validez de esquema, validez de evidencia,
 tasa de alucinación (valor sin evidencia o evidencia que no lo sostiene),
@@ -284,8 +291,11 @@ T-02 se amplió a **3,0 €** por **aprobación explícita de la persona
 (2026-12-14)**: primero a 2,5 € para 150 etiquetas en 4 pasadas (~1,72 €
 estimados, reintentos y recuperación incluidos) + bake-off de 360 llamadas
 (~0,68 €; 0.592934 € medidos) y después a 3,0 € para una pasada nueva
-`prompt_v5`/`llama-3.3-70b` (0.296362 €); acumulado de T-02 **≈2,61 €**. `test`
-no ejecutado y T-02 pendiente de decisión. El techo global de desarrollo (5 €)
+`prompt_v5`/`llama-3.3-70b` (0.296362 €); acumulado de T-02 **≈2,61 €**.
+**Decisión 2026-12-15 (aprobación explícita):** umbrales provisionales
+recalibrados (incluido `schema_valid_rate` ≥ 0,95), reparación de evidencia >120
+y contrato congelado `prompt_v5`/`schema_v1`/`llama-3.3-70b` (`MAX_TOKENS=4000`);
+`test` aún no ejecutado (siguiente paso). El techo global de desarrollo (5 €)
 sigue sin superarse.
 
 **Comando verificable:**
@@ -506,10 +516,12 @@ evidencia en `evidence/t12-prod-run.txt`.
 
 ## Criterios de finalización
 
-- Contrato, prompt, esquema y modelo elegidos en T-02 con bake-off y métricas;
-  gold set `dev`/`test` con etiquetas **silver** documentadas y spot-check humano
-  de 12 ofertas; `thresholds_v1.json` provisional aprobado y umbrales absolutos
-  confirmados en el spot-check/T-12.
+- Contrato, prompt, esquema y modelo elegidos en T-02 con bake-off y métricas
+  (congelados `prompt_v5`, `schema_v1` y `llama-3.3-70b` con `MAX_TOKENS=4000`
+  por aprobación explícita del 2026-12-15); gold set `dev`/`test` con etiquetas
+  **silver** documentadas y spot-check humano de 12 ofertas; `thresholds_v1.json`
+  provisional recalibrado y aprobado (2026-12-15; `schema_valid_rate` ≥ 0,95),
+  con umbrales absolutos confirmados en T-12.
 - Validez de esquema y evidencia, alucinación y F1 dentro de los umbrales
   provisionales de T-02, con la comprobación absoluta en el spot-check/T-12;
   tests adversarios de inyección y PII (email/teléfono) en verde; la detección de

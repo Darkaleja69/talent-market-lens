@@ -1,9 +1,12 @@
 # T-02 — Prompt candidato v5
 
 > **Fecha:** 2026-12-14. Rama `spec/013-governed-ai-extraction`.
-> **Estado:** candidato, **no activo**. `PROMPT_VERSION` sigue en `v1`,
-> `PROMPT_PATH` en `prompt_v1.md` y `MODEL` en `gpt-oss-20b`; la elección es de
-> T-02. `schema_version: v1`.
+> **Estado (histórico, 2026-12-14):** candidato, **no activo**. `PROMPT_VERSION`
+> sigue en `v1`, `PROMPT_PATH` en `prompt_v1.md` y `MODEL` en `gpt-oss-20b`; la
+> elección es de T-02. `schema_version: v1`.
+> **Actualización 2026-12-15 (aprobación explícita):** `prompt_v5` queda
+> congelado como prompt activo con `schema_v1` y `llama-3.3-70b`
+> (`MAX_TOKENS=4000`); ver `t02-thresholds.md`.
 > **Coste:** 0 €. Sin llamadas reales, sin red y sin Spark.
 
 ## Motivo

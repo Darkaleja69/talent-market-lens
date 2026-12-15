@@ -449,7 +449,8 @@ def repair_evidence(
        never used.
     6. Free text without a concrete value is only truncated to a prefix when the
        original evidence is a real description substring; otherwise it is kept
-       and rejected.
+       and rejected. This applies to both scalar blocks and array items, even
+       when the item value has no alias in the description.
     """
     if not isinstance(extraction, dict) or not isinstance(description, str):
         return extraction
@@ -477,7 +478,7 @@ def repair_evidence(
         is_substring = bool(evidence_norm) and evidence_norm in description_norm
         if is_substring and len(evidence) <= max_chars:
             continue
-        supported, allow_prefix = _supported_texts_for_block(field, block)
+        supported, _ = _supported_texts_for_block(field, block)
         match = _first_value_match(description_norm, supported)
         if match is not None:
             fragment, pii_types = _window_around_value(
@@ -492,7 +493,7 @@ def repair_evidence(
                 block["e"] = fragment
             add_pii(field, pii_types)
             continue
-        if len(evidence) > max_chars and is_substring and allow_prefix:
+        if len(evidence) > max_chars and is_substring:
             position = description_norm.find(evidence_norm)
             evidence_start = index_map[position]
             evidence_end = index_map[position + len(evidence_norm) - 1] + 1
@@ -515,7 +516,7 @@ def repair_evidence(
             is_substring = bool(evidence_norm) and evidence_norm in description_norm
             if is_substring and len(evidence) <= max_chars:
                 continue
-            supported, allow_prefix = _supported_texts_for_item(field, item)
+            supported, _ = _supported_texts_for_item(field, item)
             match = _first_value_match(description_norm, supported)
             if match is not None:
                 fragment, pii_types = _window_around_value(
@@ -530,7 +531,7 @@ def repair_evidence(
                     item["e"] = fragment
                 add_pii(f"{field}[{index}]", pii_types)
                 continue
-            if len(evidence) > max_chars and is_substring and allow_prefix:
+            if len(evidence) > max_chars and is_substring:
                 position = description_norm.find(evidence_norm)
                 evidence_start = index_map[position]
                 evidence_end = index_map[position + len(evidence_norm) - 1] + 1

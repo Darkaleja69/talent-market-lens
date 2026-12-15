@@ -33,12 +33,14 @@ def _walk_objects(node, path="root"):
 def test_contract_is_coherent():
     assert contract.validate_contract() == []
     summary = contract.contract_summary()
-    assert summary["prompt_version"] == "v1"
+    assert summary["prompt_version"] == "v5"
     assert summary["schema_version"] == "v1"
-    assert summary["model"] == contract.MODEL
+    assert summary["model"] == contract.MODEL == "llama-3.3-70b"
+    assert summary["endpoint"] == contract.ENDPOINT == "databricks-meta-llama-3-3-70b-instruct"
+    assert summary["max_tokens"] == contract.MAX_TOKENS == 4000
     assert set(summary["contract_fields"]) == set(summary["schema_fields"])
     assert cost.prices_for(contract.MODEL)
-    assert summary["endpoint"] == contract.ENDPOINT
+    assert summary["prompt_path"] == str(contract.PROMPT_PATH)
 
 
 def test_schema_is_closed_and_requires_every_field():
@@ -105,15 +107,36 @@ def test_thresholds_declare_the_plan_objectives():
         assert isinstance(value, (int, float)) and not isinstance(value, bool)
         assert 0.0 <= value <= 1.0
     assert isinstance(thresholds["_meta"]["version"], str)
-    # T-02 may change the values after the bake-off; keys and range are stable.
-    assert set(contract.REQUIRED_THRESHOLD_KEYS) <= set(thresholds)
+    assert thresholds["_meta"]["status"] == "provisional"
+    assert thresholds["_meta"]["approved_at"] == "2026-12-15"
+    assert "[NO VERIFICADO]" in thresholds["_meta"]["approval"]
+    # T-02 calibrated the provisional values; keys and range stay stable.
+    expected = {
+        "schema_valid_rate": 0.95,
+        "evidence_valid_rate": 0.98,
+        "hallucination_rate": 0.02,
+        "skills_f1": 0.45,
+        "skills_must_f1": 0.40,
+        "seniority_accuracy": 0.60,
+        "years_within_1_accuracy": 0.80,
+        "education_accuracy": 0.80,
+        "languages_f1": 0.40,
+        "benefits_f1": 0.55,
+        "ai_usage_accuracy": 0.75,
+        "salary_accuracy": 0.85,
+        "coverage": 0.70,
+    }
+    assert len(expected) == 13
+    assert set(thresholds) == set(expected) | {"_meta"}
+    for key, value in expected.items():
+        assert thresholds[key] == value
 
 
 def test_contract_rejects_a_prompt_with_another_schema_version(tmp_path, monkeypatch):
-    source = (PACKAGE / "prompt_v1.md").read_text(encoding="utf-8")
+    source = (PACKAGE / "prompt_v5.md").read_text(encoding="utf-8")
     changed = source.replace("schema_version: v1", "schema_version: v2")
     assert changed != source
-    prompt_path = tmp_path / "prompt_v1.md"
+    prompt_path = tmp_path / "prompt_v5.md"
     prompt_path.write_text(changed, encoding="utf-8")
     monkeypatch.setattr(contract, "PROMPT_PATH", prompt_path)
     errors = contract.validate_contract()
@@ -134,10 +157,12 @@ def test_contract_accepts_a_priced_llama_endpoint(monkeypatch, model):
 
 
 def test_prompt_v2_is_a_candidate_not_active():
-    assert contract.PROMPT_VERSION == "v1"
-    assert contract.load_prompt()["prompt_version"] == "v1"
-    assert contract.PROMPT_CANDIDATES["v1"] == contract.PROMPT_PATH
+    assert contract.PROMPT_VERSION == "v5"
+    assert contract.load_prompt()["prompt_version"] == "v5"
+    assert contract.PROMPT_CANDIDATES["v1"].name == "prompt_v1.md"
+    assert contract.PROMPT_CANDIDATES["v5"] == contract.PROMPT_PATH
     assert contract.PROMPT_CANDIDATES["v2"].name == "prompt_v2.md"
+    assert contract.PROMPT_CANDIDATES["v2"] != contract.PROMPT_PATH
 
     candidate = contract.load_candidate("v2")
     assert candidate["prompt_version"] == "v2"
@@ -158,9 +183,10 @@ def test_prompt_v2_is_a_candidate_not_active():
 
 
 def test_prompt_v3_is_a_candidate_not_active():
-    assert contract.PROMPT_VERSION == "v1"
-    assert contract.load_prompt()["prompt_version"] == "v1"
+    assert contract.PROMPT_VERSION == "v5"
+    assert contract.load_prompt()["prompt_version"] == "v5"
     assert contract.PROMPT_CANDIDATES["v3"].name == "prompt_v3.md"
+    assert contract.PROMPT_CANDIDATES["v3"] != contract.PROMPT_PATH
 
     candidate = contract.load_candidate("v3")
     assert candidate["prompt_version"] == "v3"
@@ -250,11 +276,12 @@ def test_prompt_v2_declares_the_pilot_rules():
 
 
 def test_prompt_v4_is_a_candidate_not_active():
-    assert contract.PROMPT_VERSION == "v1"
-    assert contract.load_prompt()["prompt_version"] == "v1"
+    assert contract.PROMPT_VERSION == "v5"
+    assert contract.load_prompt()["prompt_version"] == "v5"
     assert contract.PROMPT_CANDIDATES["v4"].name == "prompt_v4.md"
+    assert contract.PROMPT_CANDIDATES["v4"] != contract.PROMPT_PATH
 
-    v1 = contract.load_prompt()
+    v1 = contract.load_candidate("v1")
     candidate = contract.load_candidate("v4")
     assert candidate["prompt_version"] == "v4"
     assert candidate["schema_version"] == contract.SCHEMA_VERSION
@@ -312,13 +339,16 @@ def test_prompt_v4_adds_only_the_annex_rules():
     assert "only one json object" in system
 
 
-def test_prompt_v5_is_a_candidate_not_active():
-    assert contract.PROMPT_VERSION == "v1"
-    assert contract.load_prompt()["prompt_version"] == "v1"
+def test_prompt_v5_is_the_frozen_active_prompt():
+    assert contract.PROMPT_VERSION == "v5"
+    assert contract.load_prompt()["prompt_version"] == "v5"
     assert contract.PROMPT_CANDIDATES["v5"].name == "prompt_v5.md"
+    assert contract.PROMPT_CANDIDATES["v5"] == contract.PROMPT_PATH
 
-    v1 = contract.load_prompt()
+    v1 = contract.load_candidate("v1")
+    active = contract.load_prompt()
     candidate = contract.load_candidate("v5")
+    assert candidate == active
     assert candidate["prompt_version"] == "v5"
     assert candidate["schema_version"] == contract.SCHEMA_VERSION
     assert candidate["system"].startswith(v1["system"])
@@ -383,4 +413,6 @@ def test_cli_contract_check_returns_versions():
     assert payload["prompt_version"] == contract.PROMPT_VERSION
     assert payload["schema_version"] == contract.SCHEMA_VERSION
     assert payload["model"] == contract.MODEL
+    assert payload["endpoint"] == contract.ENDPOINT
+    assert payload["max_tokens"] == contract.MAX_TOKENS
     assert payload["errors"] == []

@@ -13,6 +13,13 @@
 > **provisionales** de `thresholds_v1.json`; los absolutos quedan
 > `[NO VERIFICADO]` hasta el spot-check humano de 12 y T-12. `test` (60) solo se
 > usa para el informe final.
+>
+> **Nota histórica (actualizada 2026-12-15):** este documento conserva el diseño
+> y los umbrales iniciales del bake-off. La decisión final (aprobación explícita
+> de la persona, 2026-12-15) congela `prompt_v5`/`schema_v1`/`llama-3.3-70b`
+> con `MAX_TOKENS=4000` y recalibra los umbrales provisionales; ver
+> `t02-thresholds.md` y `plan.md` §5.3. Las menciones a `prompt_v1` y a los
+> umbrales iniciales son históricas del bake-off.
 
 ## Prompts candidatos
 

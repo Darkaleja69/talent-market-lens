@@ -85,7 +85,9 @@ def test_eval_measures_missing_skills_as_recall_loss():
     predictions[0]["extraction"]["skills"] = [
         {"name": "Python", "must": True, "c": "high", "e": "Python is required"}
     ]
-    report = evaluation.evaluate(_gold(), predictions, split="test")
+    report = evaluation.evaluate(
+        _gold(), predictions, split="test", thresholds={"skills_f1": 0.8}
+    )
     assert report["metrics"]["skills_f1"] == pytest.approx(2 / 3)
     assert report["metrics"]["skills_must_f1"] == 1.0
     assert any(failure["metric"] == "skills_f1" for failure in report["failures"])

@@ -745,3 +745,126 @@ def test_free_text_without_value_and_not_a_substring_stays_invalid():
         and error["error"] == "evidence_not_in_description"
         for error in result["errors"]
     )
+
+
+NEUTRAL_FILLER = "Filler text without any relevant alias. " * 4
+
+
+def _array_item_extraction(field, item):
+    extraction = abstained_extraction()
+    extraction[field] = [item]
+    return extraction
+
+
+def test_overlong_exact_substring_items_without_alias_are_trimmed():
+    description = NEUTRAL_FILLER + "Join our team today."
+    assert len(description) > v.EVIDENCE_MAX_CHARS
+    items = (
+        ("benefits", {"name": "health_insurance", "c": "high", "e": description}),
+        ("languages", {"name": "English", "level": "unknown", "c": "low", "e": description}),
+        ("skills", {"name": "Python", "must": True, "c": "high", "e": description}),
+        ("certifications", {"name": "AWS Certified Data Engineer", "c": "high", "e": description}),
+    )
+    for field, item in items:
+        result = v.validate_extraction(
+            _array_item_extraction(field, dict(item)), description
+        )
+        repaired = result["normalized"][field][0]["e"]
+        assert result["status"] == "ok", (field, result["errors"])
+        assert result["schema_valid"] is True, field
+        assert len(repaired) <= v.EVIDENCE_MAX_CHARS, field
+        assert repaired in description, field
+        assert v.evidence_in_description(repaired, description), field
+
+
+def test_overlong_exact_substring_items_around_the_supported_value_are_trimmed():
+    description = "We offer health insurance and English training. " + NEUTRAL_FILLER
+    cases = (
+        ("benefits", {"name": "health_insurance", "c": "high", "e": description}, "health insurance"),
+        ("languages", {"name": "English", "level": "unknown", "c": "high", "e": description}, "english"),
+    )
+    for field, item, needle in cases:
+        result = v.validate_extraction(
+            _array_item_extraction(field, item), description
+        )
+        repaired = result["normalized"][field][0]["e"]
+        assert result["status"] == "ok", (field, result["errors"])
+        assert len(repaired) <= v.EVIDENCE_MAX_CHARS, field
+        assert repaired in description, field
+        assert needle in v.normalize_text(repaired), field
+
+
+def test_overlong_exact_substring_ai_usage_and_contract_without_alias_are_trimmed():
+    description = NEUTRAL_FILLER + "We have AI work here."
+    assert len(description) > v.EVIDENCE_MAX_CHARS
+    ai_usage = abstained_extraction()
+    ai_usage["ai_usage"] = {
+        "uses": True,
+        "type": "build",
+        "c": "high",
+        "e": description,
+        "r": None,
+    }
+    result = v.validate_extraction(ai_usage, description)
+    repaired = result["normalized"]["ai_usage"]["e"]
+    assert result["status"] == "ok", result["errors"]
+    assert len(repaired) <= v.EVIDENCE_MAX_CHARS
+    assert repaired in description
+
+    contract = abstained_extraction()
+    contract["contract"] = {
+        "type": "permanent",
+        "schedule": "full_time",
+        "c": "high",
+        "e": description,
+        "r": None,
+    }
+    result = v.validate_extraction(contract, description)
+    repaired = result["normalized"]["contract"]["e"]
+    assert result["status"] == "ok", result["errors"]
+    assert len(repaired) <= v.EVIDENCE_MAX_CHARS
+    assert repaired in description
+
+
+def test_overlong_exact_substring_ai_usage_around_the_value_is_trimmed():
+    description = "We build machine learning systems daily. " + NEUTRAL_FILLER
+    extraction = abstained_extraction()
+    extraction["ai_usage"] = {
+        "uses": True,
+        "type": "build",
+        "c": "high",
+        "e": description,
+        "r": None,
+    }
+    result = v.validate_extraction(extraction, description)
+    repaired = result["normalized"]["ai_usage"]["e"]
+    assert result["status"] == "ok", result["errors"]
+    assert len(repaired) <= v.EVIDENCE_MAX_CHARS
+    assert "build" in v.normalize_text(repaired)
+    assert repaired in description
+
+
+def test_overlong_non_substring_item_evidence_is_not_repaired_and_is_rejected():
+    description = "A short description about gardening and cooking."
+    evidence = "Python is required and AWS Certified Data Engineer is a plus. " + LONG_FILLER
+    extraction = _array_item_extraction(
+        "skills",
+        {"name": "Python", "must": True, "c": "high", "e": evidence},
+    )
+    result = v.validate_extraction(extraction, description)
+    assert result["status"] == "invalid"
+    assert any("longer than" in error["error"] for error in result["errors"])
+    assert result["normalized"] == {}
+
+
+def test_overlong_exact_substring_evidence_with_pii_is_rejected():
+    description = "Contact jobs@example.com. " + NEUTRAL_FILLER
+    extraction = _array_item_extraction(
+        "benefits",
+        {"name": "health_insurance", "c": "high", "e": description},
+    )
+    result = v.validate_extraction(extraction, description)
+    assert result["status"] == "invalid"
+    assert result["normalized"] == {}
+    assert any("pii_email" in error["error"] for error in result["errors"])
+    assert "jobs@example.com" not in json.dumps(result)

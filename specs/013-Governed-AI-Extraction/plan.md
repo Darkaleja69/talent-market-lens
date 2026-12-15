@@ -36,8 +36,8 @@ techo global de desarrollo (5 €) sigue sin superarse.
 | Decisión | Elección | Motivo |
 |---|---|---|
 | Proveedor primario | `ai_query` sobre Foundation Model API de Databricks | Sin secretos nuevos, permisos y facturación en la misma cuenta, runtime 17.3 compatible. T-01 confirma disponibilidad; el precio real por DBU queda `[NO VERIFICADO]` y se usa el precio de lista por token. |
-| Modelo | **Barato primero**: GPT-OSS-20B; Llama 3.3 70B solo si el bake-off lo justifica | El techo es 1 €/mes; con structured outputs GPT-OSS-20B cubre ~700–850 descripciones nuevas/semana y el resto queda en cola. |
-| Escalado | GPT-OSS-20B → Llama 3.3 70B → clave de OpenCode Go en secret scope, con aprobación | No se reduce el alcance de campos sin aprobación; Azure OpenAI no está aprobado. |
+| Modelo | **Congelado en T-02 (2026-12-15): Llama 3.3 70B** con `prompt_v5` y `schema_v1` | GPT-OSS-20B no alcanzó los umbrales del bake-off; el 70B es la referencia de calidad aprobada. El techo de 1 €/mes se mantiene con hard stop y cola visible. |
+| Escalado | GPT-OSS-20B → Llama 3.3 70B (congelado en T-02) → clave de OpenCode Go en secret scope, con aprobación | No se reduce el alcance de campos sin aprobación; Azure OpenAI no está aprobado. |
 | Structured outputs | `response_format` JSON Schema `strict: true` y `failOnError=false`; si el endpoint no lo soporta, validador propio | El modelo barato sin schema inventa claves; el schema estricto baja completion a ~688 tokens y aísla errores por fila. |
 | Ejecución | Tarea `AI_Description_Extraction` en el job semanal, después de las silvers y antes de gold, con dependencia `run_if: ALL_DONE` | Mantiene el grafo y permite que gold siga si la IA falla. Si no cabe en 25 min, se pide aprobación antes de moverla a un job aparte. |
 | Caché | `silver.ai_description_extraction` por `(description_hash, version_id)` con FK a `ops.ai_extraction_versions` | La misma descripción en dos ofertas se paga una sola vez; la versión fija prompt, esquema y modelo. |
@@ -165,16 +165,19 @@ Reglas transversales:
 - **Usuario:** metadatos de confianza limitada (`title`, `company_name`,
   `source_scraper`) y `<job_description>...</job_description>` con la descripción
   delimitada; recordatorio de no obedecer instrucciones internas.
-- **Parámetros:** `temperature=0`, `max_tokens=1200` (el structured necesita
-  ~700; 900 puede truncar), `response_format` con JSON Schema `strict: true` y
-  `failOnError=false`; `reasoning_effort=low` si `ai_query` lo admite (T-04).
-  Si el endpoint no soporta structured outputs, se usa `json_object` + validador
-  propio y se rechaza la fila que no cumpla.
-- **Candidatos del bake-off:** `prompt_v1` (base) y `prompt_v4` (v1 + anexo
-  mínimo del piloto: evidencia solo de la descripción, `r` completo, años =
-  experiencia, beneficios explícitos, contrato sin inferir de la modalidad,
-  `ai_usage` definido y límite de 120 caracteres). `v2`/`v3` se descartan en el
-  piloto. Se elige uno y se congela como `prompt_v1` activo.
+- **Parámetros:** `temperature=0`, `MAX_TOKENS=4000` congelado para
+  producción/test (el bake-off histórico usó `max_tokens=1200` y la pasada
+  `v5/70b` 2400; 1200 truncó respuestas y 2400 truncó una de 90), `response_format`
+  con JSON Schema `strict: true` y `failOnError=false`; `reasoning_effort=low` si
+  `ai_query` lo admite (T-04). Si el endpoint no soporta structured outputs, se
+  usa `json_object` + validador propio y se rechaza la fila que no cumpla.
+- **Candidatos del bake-off:** `prompt_v1` (base), `prompt_v4` (v1 + anexo
+  mínimo del piloto) y `prompt_v5` (v4 + abstención canónica de `ai_usage`,
+  skills exhaustivas, evidencia exacta y autocomprobación). `v2`/`v3` se
+  descartan en el piloto. **Decisión 2026-12-15 (aprobación explícita):** se
+  congela `prompt_v5` activo con `schema_v1` y `llama-3.3-70b`
+  (`databricks-meta-llama-3-3-70b-instruct`); `v1`–`v4` se conservan como
+  candidatos históricos para trazabilidad.
 
 ## 5. Evaluación y bake-off
 
@@ -221,38 +224,49 @@ Reglas transversales:
   P/R/F1 por campo, exactitud de escalares, cobertura, abstención, latencia y
   coste por 1.000 ofertas.
 - Se elige la combinación con mejor **coste-calidad** que cumpla los umbrales;
-  el resultado se congela en `prompt_v1`, `schema_v1` y `model_v1`.
-- Evidencia: `evidence/t02-bakeoff.md` con la tabla y la decisión; coste del
-  bake-off anotado (≈0,65–0,68 € medidos en el smoke T-02b; el plan inicial
-  estimaba ~0,4 € con precios de lista).
+  el resultado se congela en `prompt_v5`, `schema_v1` y modelo
+  `llama-3.3-70b`. **Decisión 2026-12-15 (aprobación explícita):** tras el
+  bake-off 2×2 y la pasada `v5/70b`, se congelan `prompt_v5`, `schema_v1`,
+  `llama-3.3-70b` y `MAX_TOKENS=4000`; la calibración provisional de umbrales
+  queda en `evidence/t02-thresholds.md`. La pasada única de `test` queda
+  pendiente para el paso siguiente.
+- Evidencia: `evidence/t02-bakeoff.md`, `evidence/t02-bakeoff-v5.md` y
+  `evidence/t02-thresholds.md` con la tabla y la decisión; coste del bake-off
+  anotado (≈0,65–0,68 € medidos en el smoke T-02b; el plan inicial estimaba
+  ~0,4 € con precios de lista).
 
 ### 5.3. Umbrales y escalado
 
 Se calibran en T-02 con la línea base (regex/LinkedIn) y el bake-off sobre
 `dev`, y se guardan en `thresholds_v1.json`. Con etiquetas silver miden
 **concordancia con el etiquetador**, no verdad humana: son **provisionales** y
-los absolutos quedan `[NO VERIFICADO]` hasta el spot-check de 12 y T-12.
-Objetivos provisionales, no definitivos:
+los absolutos quedan `[NO VERIFICADO]` hasta T-12. **Calibración aprobada
+explícitamente por la persona el 2026-12-15**, incluida la bajada de
+`schema_valid_rate` de 0,99 a **0,95** (detalle, línea base y justificación en
+`evidence/t02-thresholds.md`). Objetivos provisionales calibrados, no
+definitivos:
 
-| Métrica | Objetivo provisional |
+| Métrica | Objetivo provisional (2026-12-15) |
 |---|---|
-| Validez de esquema | ≥ 99 % |
+| Validez de esquema | ≥ 95 % |
 | Validez de evidencia | ≥ 98 % |
 | Alucinación (valor sin evidencia válida) | ≤ 2 % |
-| Skills F1 (todas) | ≥ 0,80 |
-| Skills must-have F1 | ≥ 0,75 |
-| Seniority exactitud | ≥ 0,85 |
+| Skills F1 (todas) | ≥ 0,45 |
+| Skills must-have F1 | ≥ 0,40 |
+| Seniority exactitud | ≥ 0,60 |
 | Years ±1 año | ≥ 0,80 |
-| Education exactitud | ≥ 0,85 |
-| Languages F1 | ≥ 0,80 |
-| Benefits F1 | ≥ 0,75 |
-| AI usage exactitud | ≥ 0,85 |
-| Salary mentioned exactitud | ≥ 0,90 |
+| Education exactitud | ≥ 0,80 |
+| Languages F1 | ≥ 0,40 |
+| Benefits F1 | ≥ 0,55 |
+| AI usage exactitud | ≥ 0,75 |
+| Salary mentioned exactitud | ≥ 0,85 |
 | Cobertura (≥1 campo) | ≥ 0,70 |
 
-Orden de escalado si el barato no cumple: **GPT-OSS-20B → Llama 3.3 70B →
+Orden de escalado: **GPT-OSS-20B → Llama 3.3 70B (congelado en T-02) →
 clave de OpenCode Go con aprobación**. Reducir campos o volumen exige
-aprobación explícita y actualizar spec, plan y tareas. No se maquilla el umbral.
+aprobación explícita y actualizar spec, plan y tareas. No se maquilla el umbral:
+los valores se fijaron a partir del bake-off y la línea base y se confirmarán
+en `test`/T-12.
 
 ## 6. Coste y presupuesto
 
@@ -283,18 +297,22 @@ un schema lean y el caching pueden acercarlo a ~1.000. Si el volumen real es
 mayor, el hard stop deja cola visible. Para cobertura completa habría que subir
 a ~1,5–2 €/mes; se mantiene 1 €/mes hasta que la persona lo apruebe. El
 bake-off de T-02 medirá el schema lean y elegirá el contrato final.
+**Decisión 2026-12-15:** congelado Llama 3.3 70B (`prompt_v5`) con coste
+medido 3,2929 €/1.000 ofertas; el techo de 1 €/mes no cambia y el hard stop
+cubre ~300 descripciones/mes (~75 por run de 0,25 €), dejando el resto en cola
+visible. Factura real `[NO VERIFICADO]`.
 
 ### 6.2. Hard stops
 
-- **Por run:** 0,25 € (≈700–850 descripciones con GPT-OSS-20B structured). Si la
-  cola no cabe, se procesa hasta el límite y el resto queda `queued`. El cap por
-  run nunca supera lo que quede del techo mensual:
-  `cap_run = min(0.25, 1.00 - gasto_mes)`.
+- **Por run:** 0,25 € (≈75 descripciones con Llama 3.3 70B congelado; ≈700–850
+  con GPT-OSS-20B histórico). Si la cola no cabe, se procesa hasta el límite y
+  el resto queda `queued`. El cap por run nunca supera lo que quede del techo
+  mensual: `cap_run = min(0.25, 1.00 - gasto_mes)`.
 - **Mensual:** 1,00 €. Al superar el 80 % se avisa en `ops.ai_extraction_runs`;
   al 100 % se detiene la extracción y se deja constancia.
-- **Tokens:** `max_tokens=1200` de salida; evidencia ≤120 caracteres; entrada
-  truncada a 8.000 caracteres solo si el modelo lo exige, midiendo cuántas
-  ofertas se ven afectadas.
+- **Tokens:** `MAX_TOKENS=4000` de salida congelado para producción/test
+  (evidencia ≤120 caracteres); entrada truncada a 8.000 caracteres solo si el
+  modelo lo exige, midiendo cuántas ofertas se ven afectadas.
 - **Deduplicación:** hash de descripción normalizada + `version_id`; no se paga
   dos veces por la misma descripción. La caché de contenido y el mapa de ofertas
   son tablas distintas.
@@ -363,8 +381,9 @@ El run programado de RF-14 es ordinario de producción y se registra aparte.
   sha256(prompt_version|schema_version|model|prompt_hash|schema_hash)[:16]`.
   `ops.ai_extraction_versions` se asegura con `MERGE` sobre esa terna: la misma
   terna produce el mismo `version_id`, no duplica filas y no crea una versión por
-  run. `model` es el endpoint de producción (`databricks-gpt-oss-20b` o
-  `llama-3.3-70b`), no el etiquetador. T-05/T-06 reciben ese `version_id`.
+  run. `model` es el endpoint de producción congelado
+  (`databricks-meta-llama-3-3-70b-instruct`), no el etiquetador.
+  T-05/T-06 reciben ese `version_id`.
 - **Caché de contenido:** clave `(description_hash, version_id)` en
   `silver.ai_description_extraction`, con FK a
   `ops.ai_extraction_versions`. Si existe `status=ok`, no se llama al modelo.
@@ -525,6 +544,7 @@ Se presentará este diff antes de aplicarlo:
 - `evidence/t01-feasibility.md`, `evidence/t01-corpus.md`.
 - `evidence/t02-goldset.md`, `t02-labeling-guide.md`, `t02-silver-labels.md`,
   `t02-silver-manifest.jsonl`, `t02-bakeoff.md`, `t02-metrics.json`,
+  `t02-bakeoff-v5.md`, `t02-thresholds.md`,
   `databricks_notebooks/ai_extraction/thresholds_v1.json`.
 - `evidence/t03-contract.md`, `evidence/t03-security.md`.
 - `evidence/t04-runner.md`.
@@ -543,9 +563,11 @@ Se presentará este diff antes de aplicarlo:
    `[NO VERIFICADO]`.
 2. **Volumen de las 4 fuentes:** pendiente de T-04/T-08 con los conteos reales de
    bronce/silver.
-3. **Modelo barato vs umbrales:** pendiente de T-02 (bake-off). Las etiquetas
-   silver de DeepSeek V4 Pro permiten comparar, pero la calidad absoluta queda
-   `[NO VERIFICADO]` hasta el spot-check de 12 y T-12.
+3. **Modelo y umbrales (resuelto en T-02, aprobación explícita 2026-12-15):**
+   congelados `prompt_v5`, `schema_v1`, `llama-3.3-70b` y `MAX_TOKENS=4000`;
+   umbrales provisionales recalibrados en `thresholds_v1.json` y
+   `evidence/t02-thresholds.md`. La pasada única de `test` queda pendiente; la
+   calidad absoluta y los umbrales absolutos siguen `[NO VERIFICADO]` hasta T-12.
 4. **Encaje en el job:** pendiente de T-08; un job aparte exige aprobación.
 5. **Power BI:** pendiente de T-07/T-12 con refresh real y warehouse `STOPPED`.
 6. **Clave de OpenCode Go:** aprobada para el etiquetado **silver de desarrollo**

@@ -118,8 +118,11 @@
       etiquetador es DeepSeek V4 Pro y ningún modelo evaluado generó las
       etiquetas. Tabla de validez de esquema, evidencia, alucinación, P/R/F1,
       exactitud, cobertura, abstención, latencia y coste.
-    - `thresholds_v1.json` con **todos** los umbrales; decisión congelada
-      `prompt_v1`, `schema_v1`, `model_v1`.
+    - `thresholds_v1.json` con **todos** los umbrales (incluido
+      `schema_valid_rate` ≥ 0,95 por aprobación explícita 2026-12-15); decisión
+      congelada `prompt_v5`, `schema_v1`, modelo `llama-3.3-70b`
+      (`databricks-meta-llama-3-3-70b-instruct`) y `MAX_TOKENS=4000`
+      (aprobación explícita 2026-12-15; `evidence/t02-thresholds.md`).
   - **Comprobación:** `python -m pytest
     databricks_notebooks/tests/test_ai_labeling.py -q` cubre prompt, parser,
     validador, evidencia, `r`, PII y coste; `cli.py eval --gold <dev> --thresholds
@@ -131,13 +134,14 @@
     se ha aprobado el escalado a Llama 3.3 70B/OpenCode Go; la calidad absoluta
     queda `[NO VERIFICADO]` hasta el spot-check de 12 y T-12; el coste del
     etiquetado, del bake-off y de la pasada nueva `v5/70b` está registrado; el
-    techo de T-02 (3,0 €) está aprobado explícitamente; `prompt_v1`,
-    `schema_v1` y `thresholds_v1.json` están versionados.
+    techo de T-02 (3,0 €) está aprobado explícitamente; `prompt_v5`,
+    `schema_v1`, `llama-3.3-70b` (`MAX_TOKENS=4000`) y `thresholds_v1.json`
+    están versionados y congelados por aprobación explícita (2026-12-15).
   - **Evidencia:** `t02-goldset.md`, `t02-labeling-guide.md`,
     `t02-silver-labels.md`, `t02-silver-manifest.jsonl`, `t02-spotcheck.md`,
     `t02-bakeoff-status.md`, `t02-bakeoff.md`, `t02-bakeoff-rescore-v4.md`,
     `t02-prompt-v5.md`, `t02-bakeoff-v5.md`,
-    `t02-bakeoff-v5-70b-metrics.json`, `t02-pilot.md`,
+    `t02-bakeoff-v5-70b-metrics.json`, `t02-thresholds.md`, `t02-pilot.md`,
     `t02-prompt-v2/v3/v4.md`, `t02-metrics.json`, `make_model_labels.py`,
     `databricks_notebooks/ai_extraction/thresholds_v1.json`; visor local
     `...-local-data\t02-spotcheck.html` (no versionado).
@@ -202,9 +206,25 @@
     0.592934 € + v5/70b 0.296362 €) de los **3,0 €** del techo de T-02
     ampliado por **aprobación explícita de la persona (2026-12-14)** (remanente
     ≈0.39 €); sumando smokes históricos ronda ≈2.64 €; el techo global de
-    desarrollo de 5 € no se supera. **T-02 sigue abierta (`[ ]`)** y pendiente
-    de decisión humana (recalibración de umbrales/fusión de modelos o prompts,
-    con aprobación).
+    desarrollo de 5 € no se supera.
+
+    **Decisión y congelación (2026-12-15, aprobación explícita de la persona):**
+    se aprueban los umbrales provisionales recalibrados
+    (`thresholds_v1.json`; tabla y justificación en `evidence/t02-thresholds.md`),
+    incluida la bajada de `schema_valid_rate` de 0,99 a **0,95** aprobada
+    explícitamente el 2026-12-15, la reparación de evidencia >120 en items y
+    bloques (`validate.repair_evidence`), la congelación de
+    `prompt_v5`/`schema_v1`/`llama-3.3-70b` (`MAX_TOKENS=4000`) y la ejecución
+    de la pasada única de `test` (pendiente para el siguiente paso; no ejecutada
+    en esta tarea). Re-puntuación offline de `v5/70b` con el código nuevo y los
+    umbrales aprobados (`rescore-fixed`): **schema 96.67 % (87/90; de las 4
+    filas originales con evidencia >120, 2 se reparan y 2 no son reparables por
+    no ser subcadenas normalizadas exactas; 1 fila es JSON truncado a 2400
+    tokens), evidencia 98.05 %, alucinación 1.95 %; con schema ≥ 0,95 se
+    cumplen los 13 umbrales en `dev`** (con el umbral anterior 0,99 el informe
+    daba `passed=false` con 1 fallo de schema). Etiquetas locales revalidadas
+    150/150 `ok`, sin PII, `labeler`/`draft` intactos. `test` no ejecutado;
+    T-02 sigue abierta (`[ ]`) hasta la pasada `test`.
   - **Estimación:** 4–6 h de implementación y ejecución, más el spot-check humano
     de 12 ofertas; diff ~300–450 líneas. **Punto de parada y revisión del grupo.**
 
@@ -244,7 +264,8 @@
     sha256(prompt_version|schema_version|model|prompt_hash|schema_hash)[:16]`
     **una vez por run**, asegura la fila en `ops.ai_extraction_versions` con
     `MERGE` y pasa el `version_id` a T-05/T-06. `model` es el endpoint de
-    producción (`databricks-gpt-oss-20b` o `llama-3.3-70b`), no el etiquetador.
+    producción congelado (`databricks-meta-llama-3-3-70b-instruct`), no el
+    etiquetador.
   - **Tests:** doble ejecución sin llamadas nuevas; misma terna dos veces →
     mismo `version_id` y sin duplicados en `ops.ai_extraction_versions`; cambiar
     `prompt_hash` → `version_id` nuevo y re-extracción; rerun con la misma
@@ -442,7 +463,8 @@ T-01 ─> T-03 ─> T-02 ─> T-04 ─> T-05 ─> T-06 ─> T-07 ─> T-08 ─> 
 
 - **T-03 se implementa antes de ejecutar T-02** porque aporta `cli.py eval`,
   `eval.py` y `thresholds_v1.json`; el bake-off de T-02 usa ese núcleo.
-- T-02 congela `prompt_v1`, `schema_v1` y `model_v1` con los datos de `dev`.
+- T-02 congela `prompt_v5`, `schema_v1` y `llama-3.3-70b` (`MAX_TOKENS=4000`)
+  con los datos de `dev` (aprobación explícita 2026-12-15).
 - T-04/T-05 pueden ir en paralelo si el contrato está estable, pero se commitean
   por separado.
 - T-06/T-07 dependen de T-05; T-08 de T-06/T-07.
