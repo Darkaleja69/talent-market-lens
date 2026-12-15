@@ -165,6 +165,32 @@ def test_evaluate_combinations_perfect_and_partial():
     assert "@" not in failures
 
 
+def test_evaluate_combinations_defaults_to_dev_and_accepts_split():
+    gold = [
+        gold_record("dev-1", valid_extraction(), split="dev", description=DESCRIPTION),
+        gold_record("test-1", valid_extraction(), split="test", description=DESCRIPTION),
+    ]
+    predictions = {
+        ("v1", "20b"): [
+            prediction_record("dev-1", valid_extraction(), usage=_usage()),
+            prediction_record("test-1", valid_extraction(), usage=_usage()),
+        ]
+    }
+    default_results = bakeoff.evaluate_combinations(
+        gold, predictions, thresholds=contract.load_thresholds()
+    )
+    assert default_results[0]["split"] == "dev"
+    assert default_results[0]["samples"] == 1
+    assert default_results[0]["predictions_matched"] == 1
+
+    test_results = bakeoff.evaluate_combinations(
+        gold, predictions, thresholds=contract.load_thresholds(), split="test"
+    )
+    assert test_results[0]["split"] == "test"
+    assert test_results[0]["samples"] == 1
+    assert test_results[0]["predictions_matched"] == 1
+
+
 def test_metrics_table_is_markdown_without_text_or_pii():
     gold = [
         gold_record("a", valid_extraction(), split="dev", description=DESCRIPTION),
@@ -244,6 +270,36 @@ def test_script_sanitize_and_dev_filter(tmp_path):
     assert [row["sample_id"] for row in rows] == ["dev"]
 
 
+def test_script_read_labels_filters_requested_split(tmp_path):
+    labels = tmp_path / "labels.jsonl"
+    labels.write_text(
+        "\n".join(
+            [
+                json.dumps({"sample_id": "dev-1", "split": "dev"}),
+                json.dumps({"sample_id": "test-1", "split": "test"}),
+            ]
+        ),
+        encoding="utf-8",
+    )
+    assert [
+        row["sample_id"] for row in run_bakeoff._read_labels(labels)
+    ] == ["dev-1"]
+    assert [
+        row["sample_id"] for row in run_bakeoff._read_labels(labels, split="dev")
+    ] == ["dev-1"]
+    assert [
+        row["sample_id"] for row in run_bakeoff._read_labels(labels, split="test")
+    ] == ["test-1"]
+
+    dev_only = tmp_path / "dev-only.jsonl"
+    dev_only.write_text(
+        json.dumps({"sample_id": "dev-1", "split": "dev"}) + "\n",
+        encoding="utf-8",
+    )
+    with pytest.raises(ValueError, match="split=test"):
+        run_bakeoff._read_labels(dev_only, split="test")
+
+
 def test_script_call_json_falls_back_by_capability(monkeypatch):
     bodies = []
 
@@ -315,6 +371,47 @@ def test_script_report_marks_dry_run_and_metrics(tmp_path):
     assert "max_tokens: 2400" in report
     assert "a@b.com" not in json.dumps(metrics)
     assert "supersecret" not in json.dumps(metrics)
+
+
+def test_script_report_and_metrics_include_split(tmp_path):
+    gold = [
+        gold_record("test-1", valid_extraction(), split="test", description=DESCRIPTION)
+    ]
+    predictions = [prediction_record("test-1", valid_extraction(), usage=_usage())]
+    results = bakeoff.evaluate_combinations(
+        gold,
+        {("v1", "20b"): predictions},
+        thresholds=contract.load_thresholds(),
+        split="test",
+    )
+    meta = {
+        "generated_at": "2026-12-15T00:00:00+00:00",
+        "labels": "local.jsonl",
+        "samples": 1,
+        "prompts": ["v1"],
+        "models": ["20b"],
+        "profile": "vs_code",
+        "split": "test",
+        "max_tokens": 4000,
+        "dry_run": True,
+    }
+    report_path = tmp_path / "report.md"
+    metrics_path = tmp_path / "metrics.json"
+    run_bakeoff._write_report(report_path, results, "insuficiente", [], meta)
+    run_bakeoff._write_metrics(metrics_path, results, meta, [], [])
+    report = report_path.read_text(encoding="utf-8")
+    metrics = json.loads(metrics_path.read_text(encoding="utf-8"))
+    assert metrics["split"] == "test"
+    assert "**1** ofertas `test`" in report
+    assert "ofertas `dev`" not in report
+
+    legacy_meta = {key: value for key, value in meta.items() if key != "split"}
+    legacy_report = tmp_path / "legacy-report.md"
+    legacy_metrics = tmp_path / "legacy-metrics.json"
+    run_bakeoff._write_report(legacy_report, results, "insuficiente", [], legacy_meta)
+    run_bakeoff._write_metrics(legacy_metrics, results, legacy_meta, [], [])
+    assert json.loads(legacy_metrics.read_text(encoding="utf-8"))["split"] == "dev"
+    assert "ofertas `dev`" in legacy_report.read_text(encoding="utf-8")
 
 
 def test_script_invoke_retries_429(monkeypatch):
@@ -452,6 +549,15 @@ def test_script_parser_accepts_max_tokens():
     assert "v5" in parser.parse_args(["--prompt", "v5"]).prompt
 
 
+def test_script_parser_accepts_split():
+    parser = run_bakeoff.build_parser()
+    assert parser.parse_args([]).split == "dev"
+    assert parser.parse_args(["--split", "dev"]).split == "dev"
+    assert parser.parse_args(["--split", "test"]).split == "test"
+    with pytest.raises(SystemExit):
+        parser.parse_args(["--split", "other"])
+
+
 @pytest.mark.parametrize("value", ["0", "-5"])
 def test_script_main_rejects_non_positive_max_tokens(value):
     assert run_bakeoff.main(["--max-tokens", value]) == 2
@@ -498,6 +604,68 @@ def test_script_main_dry_run_records_max_tokens(tmp_path):
     payload = json.loads(metrics.read_text(encoding="utf-8"))
     assert payload["max_tokens"] == 2400
     assert "max_tokens: 2400" in report.read_text(encoding="utf-8")
+
+
+def test_script_main_dry_run_with_split_test(tmp_path):
+    labels = tmp_path / "labels.jsonl"
+    dev_row = {
+        "sample_id": "dev-sample",
+        "split": "dev",
+        "description_clean": DESCRIPTION,
+        "title": "Synthetic dev role",
+        "source": "LinkedIn",
+        "expected": valid_extraction(),
+    }
+    test_row = {
+        "sample_id": "test-sample",
+        "split": "test",
+        "description_clean": DESCRIPTION,
+        "title": "Synthetic test role",
+        "source": "LinkedIn",
+        "expected": valid_extraction(),
+    }
+    labels.write_text(
+        json.dumps(dev_row) + "\n" + json.dumps(test_row) + "\n",
+        encoding="utf-8",
+    )
+    output_dir = tmp_path / "runs"
+    report = tmp_path / "report.md"
+    metrics = tmp_path / "metrics.json"
+    code = run_bakeoff.main(
+        [
+            "--labels",
+            str(labels),
+            "--split",
+            "test",
+            "--output-dir",
+            str(output_dir),
+            "--report",
+            str(report),
+            "--metrics",
+            str(metrics),
+            "--prompt",
+            "v1",
+            "--model",
+            "20b",
+            "--limit",
+            "1",
+            "--concurrency",
+            "1",
+            "--dry-run",
+        ]
+    )
+    assert code == 0
+    payload = json.loads(metrics.read_text(encoding="utf-8"))
+    assert payload["split"] == "test"
+    assert payload["samples"] == 1
+    assert payload["results"][0]["split"] == "test"
+    assert payload["results"][0]["samples"] == 1
+    report_text = report.read_text(encoding="utf-8")
+    assert "**1** ofertas `test`" in report_text
+    assert "ofertas `dev`" not in report_text
+    assert sorted(path.name for path in output_dir.iterdir()) == [
+        "v1__20b__test-sample.json"
+    ]
 
 
 def test_resolve_choices():

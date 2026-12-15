@@ -58,7 +58,7 @@ def _sanitize(text, limit=MAX_ERROR_CHARS):
     return bakeoff.sanitize_text(text, limit=limit)
 
 
-def _read_labels(path):
+def _read_labels(path, split="dev"):
     rows = []
     with Path(path).open("r", encoding="utf-8-sig") as handle:
         for number, line in enumerate(handle, start=1):
@@ -72,10 +72,10 @@ def _read_labels(path):
             if not isinstance(row, dict) or not row.get("sample_id"):
                 raise ValueError(f"línea {number} no tiene sample_id")
             rows.append(row)
-    dev = [row for row in rows if str(row.get("split")) == "dev"]
-    if not dev:
-        raise ValueError("el JSONL no trae ofertas con split=dev")
-    return dev
+    selected = [row for row in rows if str(row.get("split")) == split]
+    if not selected:
+        raise ValueError(f"el JSONL no trae ofertas con split={split}")
+    return selected
 
 
 def _validate_labels(rows):
@@ -414,12 +414,13 @@ def _is_inside_repo(path):
 
 def _write_report(path, results, recommendation, incidents, meta):
     mode = "dry-run" if meta.get("dry_run") else "real"
+    split = meta.get("split", "dev")
     incidents = [_sanitize(item) for item in incidents]
     lines = [
         "# Bake-off T-02 — informe",
         "",
         f"> Generado: {meta['generated_at']}. Muestra: **{meta['samples']}** ofertas "
-        f"`dev`; prompts: {', '.join(meta['prompts'])}; modelos: "
+        f"`{split}`; prompts: {', '.join(meta['prompts'])}; modelos: "
         f"{', '.join(meta['models'])}; perfil: `{meta['profile']}`; "
         f"max_tokens: {meta.get('max_tokens', 1200)}; modo: "
         f"**{mode}**. Sin descripciones ni PII; solo agregados.",
@@ -475,6 +476,7 @@ def _write_metrics(path, results, meta, errors, fallbacks):
         "prompts": meta["prompts"],
         "models": meta["models"],
         "profile": meta["profile"],
+        "split": meta.get("split", "dev"),
         "max_tokens": meta.get("max_tokens", 1200),
         "dry_run": meta["dry_run"],
         "results": results,
@@ -492,7 +494,13 @@ def build_parser():
     parser = argparse.ArgumentParser(
         description="Bake-off local T-02 contra endpoints de Databricks."
     )
-    parser.add_argument("--labels", default=str(DEFAULT_LABELS), help="JSONL local de dev")
+    parser.add_argument("--labels", default=str(DEFAULT_LABELS), help="JSONL local de etiquetas")
+    parser.add_argument(
+        "--split",
+        choices=("dev", "test"),
+        default="dev",
+        help="split del gold set a evaluar",
+    )
     parser.add_argument("--prompt", choices=bakeoff.PROMPT_CHOICES, default="both")
     parser.add_argument("--model", choices=bakeoff.MODEL_CHOICES, default="both")
     parser.add_argument("--limit", type=int, help="máximo de ofertas a evaluar")
@@ -526,7 +534,7 @@ def main(argv=None):
         return 2
 
     try:
-        rows = _read_labels(args.labels)
+        rows = _read_labels(args.labels, split=args.split)
         if args.limit:
             rows = rows[: args.limit]
         _validate_labels(rows)
@@ -549,7 +557,7 @@ def main(argv=None):
             return 2
 
     print(
-        f"Bake-off: {len(rows)} ofertas dev; {len(combos)} combinaciones; "
+        f"Bake-off: {len(rows)} ofertas {args.split}; {len(combos)} combinaciones; "
         f"{'dry-run' if args.dry_run else 'endpoints reales'}."
     )
     started = time.monotonic()
@@ -606,7 +614,10 @@ def main(argv=None):
 
     try:
         results = bakeoff.evaluate_combinations(
-            rows, results_by_combo, thresholds=contract.load_thresholds()
+            rows,
+            results_by_combo,
+            thresholds=contract.load_thresholds(),
+            split=args.split,
         )
     except (ValueError, OSError) as exc:
         print(f"No se pudo evaluar: {exc}", file=sys.stderr)
@@ -634,6 +645,7 @@ def main(argv=None):
         "prompts": prompts,
         "models": models,
         "profile": args.profile,
+        "split": args.split,
         "max_tokens": args.max_tokens,
         "dry_run": bool(args.dry_run),
     }

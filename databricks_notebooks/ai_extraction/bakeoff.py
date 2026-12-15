@@ -350,14 +350,14 @@ def fake_completion(expected, prompt_text, price_model, latency_ms=1):
     }
 
 
-def evaluate_combinations(gold, predictions_by_combo, thresholds=None):
-    """Evaluate every combo with the existing ``eval.evaluate``."""
+def evaluate_combinations(gold, predictions_by_combo, thresholds=None, split="dev"):
+    """Evaluate every combo on ``split`` with the existing ``eval.evaluate``."""
     thresholds = thresholds if thresholds is not None else contract.load_thresholds()
     results = []
     for combo in sorted(predictions_by_combo):
         prompt, model = combo
         report = evaluation.evaluate(
-            gold, predictions_by_combo[combo], split="dev", thresholds=thresholds
+            gold, predictions_by_combo[combo], split=split, thresholds=thresholds
         )
         report["prompt"] = prompt
         report["model"] = model
