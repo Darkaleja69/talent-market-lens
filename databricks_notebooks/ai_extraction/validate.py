@@ -10,6 +10,14 @@ PII is scanned on the **raw** extraction before normalization, so a contact
 cannot hide in a value that normalization would rewrite or drop (for example
 ``currency``). JSON with duplicate keys or non-finite numbers is rejected.
 
+Contract schedule semantics (T-02b, 2026-12-15): ``contract.schedule`` defaults to
+``full_time`` when it is ``unknown`` before normalization. A block with
+``type=unknown`` and only that default schedule is treated as an abstention (it
+still requires ``r`` because of the unknown type and does not count as an
+extracted value); a declared type with the default schedule requires evidence
+for the type; an explicit ``full_time``/``part_time``/``reduced`` schedule always
+requires evidence.
+
 Proper names are not detected: reliable name detection is ``[NO VERIFICADO]``.
 """
 from __future__ import annotations
@@ -552,7 +560,7 @@ def _has_salary_amount(block):
     return bool(amounts) or block.get("min") is not None or block.get("max") is not None
 
 
-def _is_abstained(field, block):
+def _is_abstained(field, block, contract_schedule_default=False):
     if field == "seniority":
         return block.get("v") == "Unknown"
     if field == "years":
@@ -560,7 +568,11 @@ def _is_abstained(field, block):
     if field == "education":
         return block.get("level") == "unknown" and not block.get("field")
     if field == "contract":
-        return block.get("type") == "unknown" and block.get("schedule") == "unknown"
+        if block.get("type") != "unknown":
+            return False
+        # The default full_time schedule is not a declared value: with an
+        # unknown type the whole block is still an abstention.
+        return bool(contract_schedule_default) or block.get("schedule") == "unknown"
     if field == "ai_usage":
         return block.get("type") == "unknown" and block.get("uses") is None
     if field == "salary_mentioned":
@@ -572,8 +584,8 @@ def _requires_reason(field, block, abstained):
     if abstained:
         return True
     if field == "contract":
-        # A partial abstention is still an unknown value: type or schedule.
-        return block.get("type") == "unknown" or block.get("schedule") == "unknown"
+        # Schedule always normalizes to full_time; only an unknown type needs r.
+        return block.get("type") == "unknown"
     if field == "ai_usage":
         return block.get("type") == "unknown" or block.get("uses") is None
     if field == "salary_mentioned":
@@ -631,8 +643,11 @@ def validate_extraction(extraction, description=None, schema=None):
     extraction is schema-valid but has no accepted values, and ``invalid`` when
     any schema, evidence, reason, enum or PII rule fails. A reason is required
     when the block is abstained and also for a partial abstention
-    (``contract.type``/``schedule`` unknown, ``ai_usage.type`` unknown or
-    ``uses`` null, ``salary_mentioned.period`` unknown).
+    (``contract.type`` unknown, ``ai_usage.type`` unknown or ``uses`` null,
+    ``salary_mentioned.period`` unknown). ``contract.schedule`` defaults to
+    ``full_time`` after normalization; a ``type=unknown`` block with only that
+    default is treated as an abstention, while a declared type or an explicit
+    schedule requires evidence.
     """
     result = {
         "status": "invalid",
@@ -677,6 +692,13 @@ def validate_extraction(extraction, description=None, schema=None):
         return result
 
     result["schema_valid"] = True
+    raw_contract = extraction.get("contract")
+    raw_schedule = (
+        normalize.normalize_contract_schedule(raw_contract.get("schedule"))
+        if isinstance(raw_contract, dict)
+        else "unknown"
+    )
+    contract_schedule_default = raw_schedule == "unknown"
     normalized = normalize.normalize_extraction(extraction)
     result["normalized"] = normalized
 
@@ -685,7 +707,13 @@ def validate_extraction(extraction, description=None, schema=None):
     for field in ("seniority", "years", "education", "contract", "ai_usage", "salary_mentioned"):
         block = normalized[field]
         path = field
-        abstained = _is_abstained(field, block)
+        abstained = _is_abstained(
+            field,
+            block,
+            contract_schedule_default=(
+                contract_schedule_default if field == "contract" else False
+            ),
+        )
         if abstained:
             result["abstained_fields"].append(path)
         if _requires_reason(field, block, abstained):

@@ -10,17 +10,19 @@ import json
 import re
 from pathlib import Path
 
-# Frozen contract (T-02, approval 2026-12-15): prompt v5, schema v1, Llama 3.3 70B.
-PROMPT_VERSION = "v5"
+# Frozen contract: prompt v6 (T-02b, 2026-12-15), schema v1, Llama 3.3 70B.
+# v6 derives from v5 (T-02, kept as a historical candidate) and only changes the
+# contract.schedule default rule.
+PROMPT_VERSION = "v6"
 SCHEMA_VERSION = "v1"
 MODEL = "llama-3.3-70b"
 ENDPOINT = "databricks-meta-llama-3-3-70b-instruct"
-# Frozen production/test output-token budget to avoid truncation.
-MAX_TOKENS = 4000
+# Frozen production/test output-token budget: 4000 (T-02 test cap) + 25 % margin.
+MAX_TOKENS = 5000
 
 PACKAGE_DIR = Path(__file__).resolve().parent
 SCHEMA_PATH = PACKAGE_DIR / "schema_v1.json"
-PROMPT_PATH = PACKAGE_DIR / "prompt_v5.md"
+PROMPT_PATH = PACKAGE_DIR / "prompt_v6.md"
 # Historical candidates kept for traceability; the active prompt is PROMPT_PATH.
 PROMPT_CANDIDATES = {
     "v1": PACKAGE_DIR / "prompt_v1.md",
@@ -28,6 +30,7 @@ PROMPT_CANDIDATES = {
     "v3": PACKAGE_DIR / "prompt_v3.md",
     "v4": PACKAGE_DIR / "prompt_v4.md",
     "v5": PACKAGE_DIR / "prompt_v5.md",
+    "v6": PACKAGE_DIR / "prompt_v6.md",
 }
 THRESHOLDS_PATH = PACKAGE_DIR / "thresholds_v1.json"
 

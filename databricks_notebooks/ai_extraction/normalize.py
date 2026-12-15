@@ -27,6 +27,8 @@ BENEFIT_VALUES = (
 )
 CONTRACT_TYPE_VALUES = ("permanent", "temporary", "freelance", "internship", "unknown")
 CONTRACT_SCHEDULE_VALUES = ("full_time", "part_time", "reduced", "unknown")
+# Contract rule (T-02b, 2026-12-15): absent schedule evidence defaults to full_time.
+DEFAULT_CONTRACT_SCHEDULE = "full_time"
 AI_USAGE_TYPE_VALUES = ("build", "use", "govern", "none", "unknown")
 SALARY_PERIOD_VALUES = ("YEAR", "MONTH", "WEEK", "DAY", "HOUR", "unknown")
 CONFIDENCE_VALUES = ("high", "medium", "low")
@@ -554,7 +556,12 @@ def _dedupe(items, key_of):
 
 
 def normalize_extraction(extraction):
-    """Normalize a (possibly partial) contract without validating it."""
+    """Normalize a (possibly partial) contract without validating it.
+
+    ``contract.schedule`` defaults to ``DEFAULT_CONTRACT_SCHEDULE`` (``full_time``)
+    when the model returns ``unknown`` or omits it; explicit ``full_time``,
+    ``part_time`` and ``reduced`` values are preserved.
+    """
     if not isinstance(extraction, dict):
         return {}
     out = {}
@@ -657,9 +664,12 @@ def normalize_extraction(extraction):
         )
     if "contract" in extraction:
         block = extraction["contract"] if isinstance(extraction["contract"], dict) else {}
+        schedule = normalize_contract_schedule(block.get("schedule"))
+        if schedule == "unknown":
+            schedule = DEFAULT_CONTRACT_SCHEDULE
         out["contract"] = {
             "type": normalize_contract_type(block.get("type")),
-            "schedule": normalize_contract_schedule(block.get("schedule")),
+            "schedule": schedule,
             "c": normalize_confidence(block.get("c")),
             "e": _clean_text(block.get("e")),
             "r": _clean_text(block.get("r")),
@@ -713,7 +723,13 @@ def extraction_confidence(extraction):
     for field in ("certifications", "languages", "skills", "benefits"):
         values.extend(item.get("c") for item in data.get(field, []))
     contract = data.get("contract", {})
-    if contract.get("type") not in (None, "unknown") or contract.get("schedule") not in (
+    raw_contract = extraction.get("contract") if isinstance(extraction, dict) else None
+    raw_schedule = normalize_contract_schedule(
+        raw_contract.get("schedule") if isinstance(raw_contract, dict) else None
+    )
+    # The default full_time schedule is not an extracted value; only a declared
+    # type or an explicit schedule counts towards ai_confidence.
+    if contract.get("type") not in (None, "unknown") or raw_schedule not in (
         None, "unknown",
     ):
         values.append(contract.get("c"))

@@ -39,6 +39,7 @@
 |---|---|---|---|
 | T-01 | RF-1, RF-7, RF-11 | Endpoints, precios, corpus, volumen y coste medidos | CLI/API + `evidence/t01-corpus.md` |
 | T-02 | RF-6, RF-7 | F1/exactitud/evidencia/coste del bake-off; `thresholds_v1.json` | `cli.py eval --thresholds ...` |
+| T-02b | RF-1, RF-2 | Tests de `prompt_v6`, `full_time` por defecto, `MAX_TOKENS=5000`, validación y candidato bakeoff (2026-12-15; no confundir con el smoke histórico T-02b del bake-off, 2026-12-13) | `pytest test_ai_contract.py test_ai_validation.py test_ai_bakeoff.py` + `cli.py contract --check` |
 | T-03 | RF-1, RF-2, RF-3 | Tests de contrato, alias ES/EN, evidencia y PII email/teléfono | `pytest test_ai_contract.py test_ai_validation.py test_ai_security.py` |
 | T-04 | RF-4, RF-5 | Tests de idempotencia, dedup, reintentos, timeout y endpoint caído | `pytest test_ai_idempotency.py test_ai_runner.py` |
 | T-05 | RF-4, RF-10 | MERGE por hash + mapa; reconciliación con cola | `pytest test_ai_storage.py` |
@@ -286,6 +287,61 @@
   - **Estimación:** 4–6 h de implementación y ejecución, más el spot-check humano
     de 12 ofertas; diff ~300–450 líneas. **Punto de parada y revisión del grupo.**
 
+- [x] **T-02b — Contrato post-T-02: `full_time` por defecto y `MAX_TOKENS=5000` (coste 0 €)** (2026-12-15; no confundir con el smoke histórico T-02b del bake-off, 2026-12-13)
+  - **Objetivo:** adecuar el contrato congelado tras el cierre de T-02 (solo
+    desarrollo, sin gasto): inferir `contract.schedule = "full_time"` por defecto
+    cuando no hay declaración ni señal explícita de jornada parcial/reducida;
+    mantener `contract.type` solo declarado; activar `prompt_v6` (derivado de
+    `prompt_v5`, que se conserva como candidato histórico) y `MAX_TOKENS=5000`
+    (4000 de tope en `test` + 25 % de holgura, aprobado 2026-12-15). No se
+    re-etiqueta, no se ejecuta pasada nueva y no se cambian umbrales.
+  - **Entregable:**
+    - `prompt_v6.md` (v5 con `prompt_version: v6`/`schema_version: v1` y solo los
+      cambios de `contract`: `type` solo declarado; `schedule="unknown"` si no
+      hay declaración ni señal (la normalización aplica `full_time` por
+      defecto), `part_time`/`reduced`/`full_time` explícitos con evidencia ≤120;
+      reglas 14, 17 y 23 coherentes).
+    - `contract.py`: `PROMPT_VERSION="v6"`, `PROMPT_PATH=prompt_v6.md`,
+      `PROMPT_CANDIDATES["v6"]`, `MAX_TOKENS=5000`; `prompt_v5` intacto como
+      candidato histórico.
+    - `normalize.py`: default `full_time` al normalizar `contract.schedule`
+      (`unknown` → `full_time`; `part_time`/`reduced` explícitos se conservan) y
+      `ai_confidence` no cuenta el default como valor.
+    - `validate.py`: un `schedule` explícito (`full_time`/`part_time`/`reduced`)
+      sigue exigiendo evidencia; `type=unknown` + schedule `unknown` previo a
+      normalizar se trata como abstención (sin `missing_evidence`, no cuenta como
+      valor, exige `r` por `type` unknown); `type` declarado + schedule por
+      defecto exige evidencia del `type` y no exige `r`; PII cruda y ≤120
+      intactos; `repair_evidence` sigue reparando schedules explícitos con alias.
+    - `labeling.py`: reglas 4 y 8 del prompt del etiquetador actualizadas a la
+      nueva semántica (solo para futuras generaciones; no se re-etiqueta).
+    - `bakeoff.py`: `PROMPT_CHOICES` y `resolve_prompts` aceptan `v6`; `both`
+      sigue siendo `v1`/`v4` histórico; `MAX_TOKENS` no se cablea en el runner.
+  - **Tests:** `test_ai_contract.py` (v6 activo, v5 histórico sin cambios,
+    reglas de contrato), `test_ai_validation.py` (normalización, abstención
+    default-only con `r`, `type` declarado con evidencia, `part_time`/`reduced`
+    explícitos con evidencia, `full_time` explícito sin evidencia inválido,
+    reparación con alias, PII y ≤120), `test_ai_labeling.py` (regla nueva),
+    `test_ai_bakeoff.py` (`resolve_prompts("v6")`, parser, carga de v6 y v5) y
+    `test_ai_eval.py` (caso `missing_reason` de `contract`).
+  - **Comando:** `python -m pytest databricks_notebooks/tests/test_ai_bakeoff.py
+    databricks_notebooks/tests/test_ai_contract.py databricks_notebooks/tests/test_ai_cost.py
+    databricks_notebooks/tests/test_ai_docs.py databricks_notebooks/tests/test_ai_eval.py
+    databricks_notebooks/tests/test_ai_labeling.py databricks_notebooks/tests/test_ai_security.py
+    databricks_notebooks/tests/test_ai_spotcheck.py databricks_notebooks/tests/test_ai_validation.py -q`
+    y `python databricks_notebooks/ai_extraction/cli.py contract --check`.
+  - **Hecho cuando:** el contrato reporta `prompt v6`, `max_tokens 5000`,
+    `errors=[]`, los tests pasan y `evidence/t02b-contract-v6.md` registra la
+    decisión, los cambios, la semántica de validación, los resultados y los
+    límites; `thresholds_v1.json`, `schema_v1.json`, `prompt_v5.md` y los datos
+    locales no se tocan; coste 0 € sin red ni re-etiquetado.
+  - **Evidencia:** `evidence/t02b-contract-v6.md`, `verifier-T-02b.md` y fila en `evidence.md`.
+    **Coste: 0 €.**
+  - **Cierre:** Cerrada con verificación independiente **APTA** (`verifier-T-02b.md`; 0 BLOQUEANTE), 196 tests de IA en verde, `contract --check` rc 0 (prompt v6, max_tokens 5000), 0 €.
+  - **Estimación:** 2–3 h; diff funcional ~80–120 líneas más tests y docs.
+    La medición/re-etiquetado con `prompt_v6` queda pendiente de aprobación y
+    presupuesto (no se ejecuta en T-02b).
+
 ## 2. Núcleo de extracción
 
 - [x] **T-03 — Contrato, prompt, normalización y validación puros**
@@ -516,13 +572,20 @@
 ## 6. Dependencias y orden
 
 ```
-T-01 ─> T-03 ─> T-02 ─> T-04 ─> T-05 ─> T-06 ─> T-07 ─> T-08 ─> T-09 ─> T-10 ─> T-11 ─> T-12 ─> T-13
+T-01 ─> T-03 ─> T-02 ─> T-02b ─> T-04 ─> T-05 ─> T-06 ─> T-07 ─> T-08 ─> T-09 ─> T-10 ─> T-11 ─> T-12 ─> T-13
 ```
 
 - **T-03 se implementa antes de ejecutar T-02** porque aporta `cli.py eval`,
   `eval.py` y `thresholds_v1.json`; el bake-off de T-02 usa ese núcleo.
-- T-02 congela `prompt_v5`, `schema_v1` y `llama-3.3-70b` (`MAX_TOKENS=4000`)
-  con los datos de `dev` (aprobación explícita 2026-12-15).
+- **T-02 está cerrada** (`[x]`, aceptación explícita de la persona el
+  2026-12-15 como desviación aprobada): congeló `prompt_v5`, `schema_v1` y
+  `llama-3.3-70b` (`MAX_TOKENS=4000`).
+- **T-02b va antes de T-04** (decisión 2026-12-15, 0 €): activa `prompt_v6`
+  derivado de `prompt_v5` (histórico), `MAX_TOKENS=5000` y la regla de
+  `contract.schedule`: el modelo abstiene `unknown` si no hay declaración/señal
+  y la normalización infiere `full_time` por defecto; el contrato debe estar
+  estable antes de implementar el runner. La medición/re-etiquetado con v6 queda pendiente de aprobación y
+  presupuesto.
 - T-04/T-05 pueden ir en paralelo si el contrato está estable, pero se commitean
   por separado.
 - T-06/T-07 dependen de T-05; T-08 de T-06/T-07.
@@ -534,6 +597,7 @@ T-01 ─> T-03 ─> T-02 ─> T-04 ─> T-05 ─> T-06 ─> T-07 ─> T-08 ─> 
 |---|---:|---:|
 | T-01 | ~0,01 € | 0,05 € |
 | T-02 | ~2,82 € (etiquetas 1,72 € + bake-off 0.592934 € + v5/70b 0.296362 € + retry 0.008153 € + test 0.203084 €; cerrada por aceptación explícita/desviación aprobada 2026-12-15) | 3,00 € (aprobado 2026-12-14) |
+| T-02b | 0 € (solo desarrollo: sin red, sin re-etiquetado ni pasada) | 0 € |
 | T-03–T-05 | ≤ 0,05 € | 0,10 € |
 | T-06–T-08 | ~0,30 € | 1,00 € |
 | T-09–T-11 | 0 € | 0 € |

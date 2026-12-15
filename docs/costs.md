@@ -491,6 +491,14 @@ al menos un despertar.
   umbrales absolutos `[NO VERIFICADO]` hasta T-12. Detalle en
   `specs/013-Governed-AI-Extraction/evidence/t02-test.md` y
   `t02-test-v5-70b-metrics.json`.
+- **T-02b contrato post-T-02 (2026-12-15): 0 €.** Solo desarrollo, sin red, sin
+  llamadas, sin re-etiquetado y sin pasada nueva. Activa `prompt_v6` (derivado
+  de `prompt_v5`): el modelo abstiene `contract.schedule="unknown"` si no hay
+  declaración/señal y la normalización infiere `full_time` por defecto;
+  `MAX_TOKENS=5000`; `thresholds_v1.json` y `schema_v1.json` no cambian y el
+  acumulado de T-02 (≈2,82 € de 3,0 €) no se modifica. La medición/re-etiquetado
+  con v6 queda pendiente de aprobación y presupuesto. Detalle en
+  `specs/013-Governed-AI-Extraction/evidence/t02b-contract-v6.md`.
 - **T-08/T-12 (pendiente):** run de dev y run programado ordinario; tokens
   ≤1 €/mes con hard stop.
 

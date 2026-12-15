@@ -16,7 +16,12 @@
 > 3,0 € para una pasada nueva `prompt_v5`/`llama-3.3-70b` (0.296362 €), el retry
 > `dev` a 4000 tokens (0,008153 €) y la pasada única `test` (0,203084 €); gasto
 > acumulado de T-02 **≈2,82 €** (remanente ≈0,18 €). No se confunde con el techo
-> global de desarrollo (5 €), que sigue sin superarse.
+> global de desarrollo (5 €), que sigue sin superarse. **Decisión 2026-12-15
+> (T-02b, 0 €):** se activa `prompt_v6` (derivado de `prompt_v5`) con
+> `schema_v1`, `llama-3.3-70b` y `MAX_TOKENS=5000`; el modelo abstiene
+> `contract.schedule="unknown"` si no hay declaración o señal y la normalización
+> infiere `full_time` por defecto; umbrales sin cambios; sin re-etiquetado ni pasada
+> nueva ejecutados; medición pendiente; absolutos `[NO VERIFICADO]` hasta T-12.
 
 ## Contexto y objetivo
 
@@ -135,15 +140,22 @@ sin una FK `version_id` a `ops.ai_extraction_versions` (`prompt_version`,
 tabla se asegurará con `MERGE` sobre esa terna: la misma terna produce siempre el
 mismo `version_id` y no se crea una versión por run. Un cambio en prompt, esquema
 o modelo (hash distinto) insertará una versión nueva y una re-extracción
-explícita, no sobrescribirá resultados antiguos.
+explícita, no sobrescribirá resultados antiguos. **Decisión 2026-12-15 (T-02b,
+0 €):** el contrato activo es `prompt_v6` (derivado de `prompt_v5`, conservado
+como candidato histórico), `schema_v1`, `llama-3.3-70b` y `MAX_TOKENS=5000`
+(4000 de tope en `test` + 25 % de holgura); el modelo abstiene
+`contract.schedule="unknown"` si no hay declaración o señal y la normalización
+infiere `full_time` por defecto; los umbrales no cambian; no se ha re-etiquetado
+ni ejecutado pasada nueva; la medición del contrato v6 queda pendiente de
+aprobación y presupuesto; absolutos `[NO VERIFICADO]` hasta T-12.
 
 **Comando verificable:**
 `python databricks_notebooks/ai_extraction/cli.py contract --check` valida que
 prompt, esquema, modelo y versiones existen, son coherentes y están declarados;
 sale con código 0 y un JSON con las versiones activas.
 
-**Evidencia:** `evidence/t02-bakeoff.md`, `evidence/t03-contract.md` y el test
-`test_ai_contract.py`.
+**Evidencia:** `evidence/t02-bakeoff.md`, `evidence/t03-contract.md`,
+`evidence/t02b-contract-v6.md` y el test `test_ai_contract.py`.
 
 ### RF-2 — Evidencia textual, confianza y abstención
 
@@ -152,7 +164,13 @@ evidencia que sea un fragmento normalizado de la descripción; si la evidencia n
 aparece en el texto o el valor no cumple el enum/formato, el valor deberá
 rechazarse y registrarse como `invalid`; cuando el texto no permita afirmar un
 valor, el modelo deberá devolver `unknown` o `null` con un motivo, y nunca un
-valor inventado. La confianza deberá ser un enum (`high`, `medium`, `low`) y no
+valor inventado. Excepción documentada (decisión 2026-12-15, T-02b): el modelo
+abstiene `contract.schedule="unknown"` cuando no hay declaración ni señal
+explícita de jornada (sin evidencia de schedule) y la normalización del contrato
+infiere `full_time` por defecto como regla de contrato/normalización sin
+evidencia; los valores declarados o con señal explícita (`full_time`,
+`part_time`, `reduced`) siguen exigiendo evidencia válida y `contract.type` sigue
+siendo solo declarado, con `r` obligatorio cuando es `unknown`. La confianza deberá ser un enum (`high`, `medium`, `low`) y no
 una probabilidad inventada por el modelo. La evidencia de un valor canónico en
 inglés no tiene que contener el texto canónico: se usa un mapa de alias
 (`bachelor` ← `grado`/`licenciatura`, `health_insurance` ← `seguro médico`,
@@ -166,12 +184,15 @@ metadata, y se vuelve a escanear PII después de repararla.
 
 **Comando verificable:**
 `python databricks_notebooks/ai_extraction/cli.py validate --input <jsonl> --report <out>`
-sale con 0 solo si el 100 % de los valores tiene evidencia válida y el 100 % de
-los valores desconocidos tiene motivo; los casos adversarios viven en
+sale con 0 solo si el 100 % de los valores tiene evidencia válida (salvo el
+`full_time` inferido por normalización del `schedule="unknown"` por defecto,
+regla de contrato) y el 100 % de los valores desconocidos tiene motivo; los
+casos adversarios viven en
 `test_ai_validation.py`, incluidos ES/EN y alias.
 
 **Evidencia:** informe de validación y tests con evidencia válida, evidencia
-inexistente, evidencia ambigua, abstención y alias.
+inexistente, evidencia ambigua, abstención y alias; `evidence/t02b-contract-v6.md`
+y `test_ai_validation.py`.
 
 ### RF-3 — Entrada no confiable: prompt injection y PII
 
@@ -265,7 +286,14 @@ explícita de la persona):** la persona acepta los resultados de `test` como
 provisionales no se cambian, `test` no se usa para ajustar ni se repite la
 pasada y T-02 se cierra con los 3 fallos explícitamente registrados. El cierre
 de T-02 no convierte los umbrales en verdes; la calidad absoluta y los umbrales
-absolutos siguen `[NO VERIFICADO]` hasta T-12.
+absolutos siguen `[NO VERIFICADO]` hasta T-12. **Decisión 2026-12-15 (T-02b,
+0 €):** se activa `prompt_v6` derivado de `prompt_v5` (conservado como candidato
+histórico) con `schema_v1`, `llama-3.3-70b` y `MAX_TOKENS=5000` (4000 + 25 % de
+holgura) y la regla de `contract.schedule`: el modelo abstiene `unknown` si no
+hay declaración o señal y la normalización infiere `full_time` por defecto; los
+umbrales de `thresholds_v1.json` no cambian; no se ha re-etiquetado ni ejecutado
+pasada nueva (`test` no se repite); la medición del contrato v6 queda pendiente
+de aprobación y presupuesto; absolutos `[NO VERIFICADO]` hasta T-12.
 
 Métricas mínimas a medir y reportar: validez de esquema, validez de evidencia,
 tasa de alucinación (valor sin evidencia o evidencia que no lo sostiene),
@@ -287,7 +315,8 @@ sale con 0 solo si se cumplen todos los umbrales provisionales de T-02.
 `evidence/t02-metrics.json`, `evidence/t02-bakeoff-v5.md`,
 `evidence/t02-thresholds.md`, `evidence/t02-bakeoff-v5-frozen-dev.md`,
 `evidence/t02-bakeoff-v5-70b-frozen-metrics.json`, `evidence/t02-test.md`,
-`evidence/t02-test-v5-70b-metrics.json` y `thresholds_v1.json`.
+`evidence/t02-test-v5-70b-metrics.json`, `evidence/t02b-contract-v6.md` y
+`thresholds_v1.json`.
 
 ### RF-7 — Coste medido, hard stop y presupuesto
 
@@ -318,6 +347,13 @@ los resultados de `test` como **desviación aprobada** y decide seguir con
 `prompt_v5`/`schema_v1`/`llama-3.3-70b`; los umbrales provisionales no se
 cambian, `test` no se usa para ajustar ni se repite la pasada, T-02 se cierra
 con los 3 fallos registrados y 0 € de gasto nuevo; los umbrales absolutos siguen
+`[NO VERIFICADO]` hasta T-12. **Decisión 2026-12-15 (T-02b, 0 €):** contrato
+activo `prompt_v6` (derivado de `prompt_v5`), `schema_v1`, `llama-3.3-70b` y
+`MAX_TOKENS=5000` (4000 + 25 % de holgura); el modelo abstiene
+`contract.schedule="unknown"` si no hay declaración o señal y la normalización
+infiere `full_time` por defecto; umbrales sin cambios; sin gasto nuevo
+(acumulado de T-02 ≈2,82 € sin cambios), sin red, sin re-etiquetado ni pasada
+nueva; medición pendiente de aprobación y presupuesto; absolutos
 `[NO VERIFICADO]` hasta T-12. El techo global de desarrollo (5 €) sigue sin
 superarse.
 
@@ -327,8 +363,8 @@ devuelve el coste estimado, el número máximo de descripciones que caben y un
 código de salida distinto de 0 si el run propuesto supera cualquiera de los dos
 techos.
 
-**Evidencia:** `evidence/t10-cost.md`, tabla de escenarios y fila en
-`docs/costs.md`.
+**Evidencia:** `evidence/t10-cost.md`, `evidence/t02b-contract-v6.md`, tabla de
+escenarios y fila en `docs/costs.md`.
 
 ### RF-8 — Integración en gold sin regresión
 
@@ -545,7 +581,14 @@ evidencia en `evidence/t12-prod-run.txt`.
   **silver** documentadas y spot-check humano de 12 ofertas; `thresholds_v1.json`
   provisional recalibrado y aprobado (2026-12-15; `schema_valid_rate` ≥ 0,95),
   con umbrales absolutos confirmados en T-12; T-02 cerrada por aceptación
-  explícita de la persona el 2026-12-15 como desviación aprobada.
+  explícita de la persona el 2026-12-15 como desviación aprobada. **Decisión
+  2026-12-15 (T-02b, 0 €):** contrato activo `prompt_v6` (derivado de
+  `prompt_v5`, que se conserva como candidato histórico), `schema_v1`,
+  `llama-3.3-70b` y `MAX_TOKENS=5000` (4000 + 25 % de holgura); el modelo
+  abstiene `contract.schedule="unknown"` si no hay declaración o señal y la
+  normalización infiere `full_time` por defecto; umbrales sin cambios; sin
+  re-etiquetado ni pasada nueva ejecutados; medición pendiente de aprobación y
+  presupuesto; absolutos `[NO VERIFICADO]` hasta T-12.
 - Validez de esquema y evidencia, alucinación y F1 medidos en `dev`/`test`; en
   `test` se cumplen 10/13 umbrales provisionales y los 3 incumplidos
   (`evidence_valid_rate`, `hallucination_rate`, `languages_f1`) quedan
@@ -570,7 +613,8 @@ evidencia en `evidence/t12-prod-run.txt`.
   fuera del techo de producción). Techo de T-02 ampliado a **3,0 €** por
   aprobación explícita (2026-12-14): etiquetas ~1,72 € + bake-off 0.592934 € +
   pasada nueva `v5/70b` 0.296362 € + retry `dev` 0,008153 € + `test` 0,203084 €
-  ≈ **2,82 €** (remanente ≈0,18 €; el techo global de 5 € sigue sin superarse).
+  ≈ **2,82 €** (remanente ≈0,18 €; el techo global de 5 € sigue sin superarse);
+  T-02b no añade gasto (0 €).
 - Tarea de IA integrada en el job semanal, run total ≤ 25 min, sin bloquear
   gold/exports/dashboard; un job aparte solo con aprobación explícita.
 - `convergence.md` completo y `cli.py convergence --check` en verde, verificación

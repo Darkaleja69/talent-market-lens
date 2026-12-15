@@ -31,13 +31,19 @@ de merge) + bake-off de 360 llamadas (0.592934 € medidos) + pasada nueva
 `prompt_v5`/`llama-3.3-70b` (0.296362 €) + retry `dev` a 4000 tokens
 (0,008153 €) + pasada única `test` (0,203084 €); acumulado de T-02 **≈2,82 €**
 (remanente ≈0,18 €). El techo global de desarrollo (5 €) sigue sin superarse.
+**Decisión 2026-12-15 (T-02b, 0 €):** contrato activo `prompt_v6` (derivado de
+`prompt_v5`), `schema_v1`, `llama-3.3-70b` y `MAX_TOKENS=5000` (4000 + 25 % de
+holgura); el modelo abstiene `contract.schedule="unknown"` si no hay declaración
+o señal y la normalización infiere `full_time` por defecto; umbrales sin
+cambios; sin re-etiquetado ni pasada nueva; medición pendiente; absolutos
+`[NO VERIFICADO]` hasta T-12.
 
 ## 2. Decisiones de diseño
 
 | Decisión | Elección | Motivo |
 |---|---|---|
 | Proveedor primario | `ai_query` sobre Foundation Model API de Databricks | Sin secretos nuevos, permisos y facturación en la misma cuenta, runtime 17.3 compatible. T-01 confirma disponibilidad; el precio real por DBU queda `[NO VERIFICADO]` y se usa el precio de lista por token. |
-| Modelo | **Congelado en T-02 (2026-12-15): Llama 3.3 70B** con `prompt_v5` y `schema_v1` | GPT-OSS-20B no alcanzó los umbrales del bake-off; el 70B es la referencia de calidad aprobada. El techo de 1 €/mes se mantiene con hard stop y cola visible. |
+| Modelo | **Congelado en T-02 (2026-12-15): Llama 3.3 70B** con `schema_v1`; desde T-02b (2026-12-15) el prompt activo es `prompt_v6` derivado de `prompt_v5` (candidato histórico) y `MAX_TOKENS=5000` | GPT-OSS-20B no alcanzó los umbrales del bake-off; el 70B es la referencia de calidad aprobada. El techo de 1 €/mes se mantiene con hard stop y cola visible. `prompt_v6` abstiene `contract.schedule="unknown"` si no hay declaración/señal y la normalización infiere `full_time` por defecto, sin cambiar umbrales. |
 | Escalado | GPT-OSS-20B → Llama 3.3 70B (congelado en T-02) → clave de OpenCode Go en secret scope, con aprobación | No se reduce el alcance de campos sin aprobación; Azure OpenAI no está aprobado. |
 | Structured outputs | `response_format` JSON Schema `strict: true` y `failOnError=false`; si el endpoint no lo soporta, validador propio | El modelo barato sin schema inventa claves; el schema estricto baja completion a ~688 tokens y aísla errores por fila. |
 | Ejecución | Tarea `AI_Description_Extraction` en el job semanal, después de las silvers y antes de gold, con dependencia `run_if: ALL_DONE` | Mantiene el grafo y permite que gold siga si la IA falla. Si no cabe en 25 min, se pide aprobación antes de moverla a un job aparte. |
@@ -119,8 +125,8 @@ confianza (`high`/`medium`/`low`); `r` = motivo de abstención cuando el valor e
 | `languages` | nombre canónico en inglés; `level` ∈ `A1..C2`, `native`, `fluent`, `intermediate`, `basic`, `unknown` |
 | `skills` | catálogo existente (`DATA_SKILLS_KEYWORDS` + `_EXTRA_SKILLS` + alias); si no está, nombre crudo + `canonical=false` |
 | `benefits` | `health_insurance`, `pension`, `stock_options`, `training_budget`, `flexible_hours`, `remote_allowance`, `relocation`, `paid_leave`, `gym`, `meal_vouchers`, `other` |
-| `contract.type` | `permanent`, `temporary`, `freelance`, `internship`, `unknown` |
-| `contract.schedule` | `full_time`, `part_time`, `reduced`, `unknown` |
+| `contract.type` | `permanent`, `temporary`, `freelance`, `internship`, `unknown`; solo si está declarado (sin inferencia); `r` obligatorio si es `unknown` |
+| `contract.schedule` | `full_time`, `part_time`, `reduced`, `unknown`; el modelo devuelve `unknown` si no hay declaración ni señal explícita de jornada y la normalización aplica `full_time` por defecto; `part_time`/`reduced` solo con señal explícita (p. ej. "part-time", "media jornada", "jornada reducida", "20 horas/semana"); `full_time`/`part_time`/`reduced` explícitos exigen evidencia válida ≤120 |
 | `ai_usage.type` | `build` (construye IA/ML), `use` (usa herramientas de IA), `govern` (gobierna IA), `none`, `unknown` |
 | `salary_mentioned.period` | `YEAR`, `MONTH`, `WEEK`, `DAY`, `HOUR`, `unknown`; no sustituye `salary_*` estructurado |
 
@@ -129,6 +135,18 @@ Reglas transversales:
 - Los valores canónicos van en **inglés**; la evidencia conserva el idioma
   original.
 - `null`/`unknown` es una respuesta válida; inventar no lo es.
+- **Contrato (`contract.schedule` por defecto, T-02b 2026-12-15):** si no hay
+  declaración ni señal explícita de jornada, el modelo devuelve
+  `contract.schedule = "unknown"` (abstención sin evidencia de schedule) y el
+  normalizador fija `contract.schedule = "full_time"` como regla de contrato (no
+  requiere evidencia para ese default). Un `schedule` explícito (`full_time`,
+  `part_time`, `reduced`) sí exige evidencia válida ≤120; `contract.type` sigue
+  siendo solo declarado, `r` es obligatorio si es `unknown` y el modo de trabajo
+  (remote/hybrid/on-site) no es señal de jornada parcial/reducida ni cambia el
+  default. En validación, un bloque con `type=unknown` y `schedule=unknown`
+  previo a normalizar se trata como abstención (con `r` por `type` unknown y sin
+  contar como valor extraído); con `type` declarado exige evidencia del `type` y
+  `r` no es obligatorio.
 - La evidencia debe ser una subcadena exacta de `description_clean` tras
   normalizar espacios, mayúsculas y acentos; se recorta a 120 caracteres y se
   rechaza si no aparece en el texto.
@@ -166,19 +184,28 @@ Reglas transversales:
 - **Usuario:** metadatos de confianza limitada (`title`, `company_name`,
   `source_scraper`) y `<job_description>...</job_description>` con la descripción
   delimitada; recordatorio de no obedecer instrucciones internas.
-- **Parámetros:** `temperature=0`, `MAX_TOKENS=4000` congelado para
-  producción/test (el bake-off histórico usó `max_tokens=1200` y la pasada
-  `v5/70b` 2400; 1200 truncó respuestas y 2400 truncó una de 90), `response_format`
-  con JSON Schema `strict: true` y `failOnError=false`; `reasoning_effort=low` si
-  `ai_query` lo admite (T-04). Si el endpoint no soporta structured outputs, se
-  usa `json_object` + validador propio y se rechaza la fila que no cumpla.
+- **Parámetros:** `temperature=0`, `MAX_TOKENS=5000` activo desde T-02b
+  (decisión 2026-12-15: 4000 de tope en `test` + 25 % de holgura); histórico:
+  `MAX_TOKENS=4000` congelado en T-02 para producción/`test`, la pasada
+  `v5/70b` usó 2400 y el bake-off `max_tokens=1200` (1200 truncó respuestas y
+  2400 truncó una de 90); `response_format` con JSON Schema `strict: true` y
+  `failOnError=false`; `reasoning_effort=low` si `ai_query` lo admite (T-04). Si
+  el endpoint no soporta structured outputs, se usa `json_object` + validador
+  propio y se rechaza la fila que no cumpla.
 - **Candidatos del bake-off:** `prompt_v1` (base), `prompt_v4` (v1 + anexo
-  mínimo del piloto) y `prompt_v5` (v4 + abstención canónica de `ai_usage`,
-  skills exhaustivas, evidencia exacta y autocomprobación). `v2`/`v3` se
-  descartan en el piloto. **Decisión 2026-12-15 (aprobación explícita):** se
-  congela `prompt_v5` activo con `schema_v1` y `llama-3.3-70b`
-  (`databricks-meta-llama-3-3-70b-instruct`); `v1`–`v4` se conservan como
-  candidatos históricos para trazabilidad.
+  mínimo del piloto), `prompt_v5` (v4 + abstención canónica de `ai_usage`,
+  skills exhaustivas, evidencia exacta y autocomprobación) y `prompt_v6`
+  (v5 + `contract.type` solo declarado y `contract.schedule="unknown"` si no hay
+  declaración/señal, con normalización `full_time` por defecto y evidencia solo
+  para schedules explícitos). `v2`/`v3` se descartan en el piloto. **Decisión 2026-12-15
+  (aprobación explícita, T-02):** se congela `prompt_v5` con `schema_v1` y
+  `llama-3.3-70b` (`databricks-meta-llama-3-3-70b-instruct`); `v1`–`v4` se
+  conservan como candidatos históricos para trazabilidad. **Decisión 2026-12-15
+  (T-02b, 0 €):** el prompt activo pasa a `prompt_v6` (derivado de `prompt_v5`,
+  que se conserva como candidato histórico) con `schema_v1`,
+  `llama-3.3-70b` y `MAX_TOKENS=5000`; umbrales sin cambios; sin re-etiquetado
+  ni pasada nueva; medición pendiente de aprobación y presupuesto; absolutos
+  `[NO VERIFICADO]` hasta T-12.
 
 ## 5. Evaluación y bake-off
 
@@ -235,13 +262,18 @@ Reglas transversales:
   truncamientos; la persona aceptó explícitamente los resultados el 2026-12-15
   como **desviación aprobada** y T-02 se cerró con el contrato congelado, sin
   cambiar umbrales ni usar `test` para ajustar; absolutos `[NO VERIFICADO]` hasta
-  T-12.
+  T-12. **Decisión 2026-12-15 (T-02b, 0 €):** tras el cierre de T-02 se activa
+  `prompt_v6` (derivado de `prompt_v5`), `schema_v1`, `llama-3.3-70b` y
+  `MAX_TOKENS=5000`; el modelo abstiene `contract.schedule="unknown"` si no hay
+  declaración/señal y la normalización infiere `full_time` por defecto; umbrales
+  sin cambios; sin re-etiquetado ni pasada nueva ejecutados; medición pendiente
+  de aprobación y presupuesto; absolutos `[NO VERIFICADO]` hasta T-12.
 - Evidencia: `evidence/t02-bakeoff.md`, `evidence/t02-bakeoff-v5.md`,
   `evidence/t02-thresholds.md`, `evidence/t02-bakeoff-v5-frozen-dev.md`,
-  `evidence/t02-bakeoff-v5-70b-frozen-metrics.json`, `evidence/t02-test.md` y
-  `evidence/t02-test-v5-70b-metrics.json` con la tabla y la decisión; coste del
-  bake-off anotado (≈0,65–0,68 € medidos en el smoke T-02b; el plan inicial
-  estimaba ~0,4 € con precios de lista).
+  `evidence/t02-bakeoff-v5-70b-frozen-metrics.json`, `evidence/t02-test.md`,
+  `evidence/t02-test-v5-70b-metrics.json` y `evidence/t02b-contract-v6.md` con
+  la tabla y la decisión; coste del bake-off anotado (≈0,65–0,68 € medidos en el
+  smoke T-02b; el plan inicial estimaba ~0,4 € con precios de lista).
 
 ### 5.3. Umbrales y escalado
 
@@ -274,7 +306,12 @@ Orden de escalado: **GPT-OSS-20B → Llama 3.3 70B (congelado en T-02) →
 clave de OpenCode Go con aprobación**. Reducir campos o volumen exige
 aprobación explícita y actualizar spec, plan y tareas. No se maquilla el umbral:
 los valores se fijaron a partir del bake-off y la línea base y se confirmarán
-en `test`/T-12.
+en `test`/T-12. **Decisión 2026-12-15 (T-02b, 0 €):** la activación de
+`prompt_v6` (modelo abstiene `contract.schedule="unknown"` si no hay
+declaración/señal y la normalización infiere `full_time` por defecto) y
+`MAX_TOKENS=5000` no cambia `thresholds_v1.json`; la medición del contrato v6 en
+el gold set queda pendiente de aprobación y presupuesto y los absolutos siguen
+`[NO VERIFICADO]` hasta T-12.
 
 ## 6. Coste y presupuesto
 
@@ -308,7 +345,10 @@ bake-off de T-02 medirá el schema lean y elegirá el contrato final.
 **Decisión 2026-12-15:** congelado Llama 3.3 70B (`prompt_v5`) con coste
 medido 3,2929 €/1.000 ofertas; el techo de 1 €/mes no cambia y el hard stop
 cubre ~300 descripciones/mes (~75 por run de 0,25 €), dejando el resto en cola
-visible. Factura real `[NO VERIFICADO]`.
+visible. Factura real `[NO VERIFICADO]`. **Decisión 2026-12-15 (T-02b, 0 €):**
+el contrato activo pasa a `prompt_v6` (derivado de `prompt_v5`) con
+`MAX_TOKENS=5000`; no hay medición nueva del coste con v6 (la referencia de
+3,2929 €/1.000 es de v5) y el techo de 1 €/mes no cambia.
 
 ### 6.2. Hard stops
 
@@ -318,9 +358,11 @@ visible. Factura real `[NO VERIFICADO]`.
   mensual: `cap_run = min(0.25, 1.00 - gasto_mes)`.
 - **Mensual:** 1,00 €. Al superar el 80 % se avisa en `ops.ai_extraction_runs`;
   al 100 % se detiene la extracción y se deja constancia.
-- **Tokens:** `MAX_TOKENS=4000` de salida congelado para producción/test
-  (evidencia ≤120 caracteres); entrada truncada a 8.000 caracteres solo si el
-  modelo lo exige, midiendo cuántas ofertas se ven afectadas.
+- **Tokens:** `MAX_TOKENS=5000` de salida activo desde T-02b (decisión
+  2026-12-15: 4000 de tope en `test` + 25 % de holgura; histórico congelado de
+  T-02: `MAX_TOKENS=4000`) (evidencia ≤120 caracteres); entrada truncada a 8.000
+  caracteres solo si el modelo lo exige, midiendo cuántas ofertas se ven
+  afectadas.
 - **Deduplicación:** hash de descripción normalizada + `version_id`; no se paga
   dos veces por la misma descripción. La caché de contenido y el mapa de ofertas
   son tablas distintas.
@@ -335,6 +377,7 @@ visible. Factura real `[NO VERIFICADO]`.
 |---|---|
 | T-01 factibilidad (CLI/API, sin clúster ni SQL) | ~0,01 € |
 | T-02 etiquetas silver (150, 4 pasadas, ~1,72 € estimados) + bake-off 2×2 (360 llamadas, 0.592934 €) + pasada nueva `v5/70b` (90 `dev`, 0.296362 €) + retry `dev` (0,008153 €) + pasada única `test` (0,203084 €) | 3,0 € (aprobado 2026-12-14; acumulado ≈2,82 €; cerrada por aceptación explícita/desviación aprobada 2026-12-15) |
+| T-02b contrato post-T-02 (`prompt_v6`, `schedule=unknown` si no se declara y `full_time` por normalización, `MAX_TOKENS=5000`) | 0 € (solo desarrollo; sin red ni pasada) |
 | T-04 prueba de humo (100 filas) | ~0,05 € |
 | T-08 run de dev con la tarea integrada | ~0,30 € |
 | Sesión SQL opcional para verificar tablas (T-06/T-12) | ~0,43 € |
@@ -554,7 +597,7 @@ Se presentará este diff antes de aplicarlo:
   `t02-silver-manifest.jsonl`, `t02-bakeoff.md`, `t02-metrics.json`,
   `t02-bakeoff-v5.md`, `t02-thresholds.md`,
   `t02-bakeoff-v5-frozen-dev.md`, `t02-bakeoff-v5-70b-frozen-metrics.json`,
-  `t02-test.md`, `t02-test-v5-70b-metrics.json`,
+  `t02-test.md`, `t02-test-v5-70b-metrics.json`, `t02b-contract-v6.md`,
   `databricks_notebooks/ai_extraction/thresholds_v1.json`.
 - `evidence/t03-contract.md`, `evidence/t03-security.md`.
 - `evidence/t04-runner.md`.
@@ -583,6 +626,13 @@ Se presentará este diff antes de aplicarlo:
    como **desviación aprobada** y T-02 se cerró con `prompt_v5`/`schema_v1`/
    `llama-3.3-70b`, sin cambiar umbrales ni usar `test` para ajustar. La calidad
    absoluta y los umbrales absolutos siguen `[NO VERIFICADO]` hasta T-12.
+   **Actualización T-02b (decisión 2026-12-15, 0 €):** contrato activo
+   `prompt_v6` (derivado de `prompt_v5`, candidato histórico), `schema_v1`,
+   `llama-3.3-70b` y `MAX_TOKENS=5000`; el modelo abstiene
+   `contract.schedule="unknown"` si no hay declaración/señal y la normalización
+   infiere `full_time` por defecto; umbrales sin cambios; sin re-etiquetado ni
+   pasada nueva; medición pendiente de aprobación y presupuesto; absolutos
+   `[NO VERIFICADO]` hasta T-12.
 4. **Encaje en el job:** pendiente de T-08; un job aparte exige aprobación.
 5. **Power BI:** pendiente de T-07/T-12 con refresh real y warehouse `STOPPED`.
 6. **Clave de OpenCode Go:** aprobada para el etiquetado **silver de desarrollo**

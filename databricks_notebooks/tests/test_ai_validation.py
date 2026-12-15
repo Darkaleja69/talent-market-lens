@@ -159,7 +159,6 @@ def test_abstention_requires_a_reason():
 
 def test_partial_abstention_requires_a_reason():
     cases = (
-        ("contract", {"schedule": "unknown"}),
         ("ai_usage", {"uses": None}),
         ("salary_mentioned", {"period": "unknown"}),
     )
@@ -178,7 +177,7 @@ def test_partial_abstention_requires_a_reason():
         result = v.validate_extraction(extraction, DESCRIPTION)
         assert result["status"] == "ok", (field, result["errors"])
 
-    # A partial unknown type also needs its reason even when the other field is known.
+    # A partial unknown type also needs its reason even when the schedule is known.
     extraction = valid_extraction()
     extraction["contract"]["type"] = "unknown"
     extraction["contract"]["r"] = None
@@ -188,6 +187,166 @@ def test_partial_abstention_requires_a_reason():
         error["path"] == "contract" and error["error"] == "missing_reason"
         for error in result["errors"]
     )
+    extraction["contract"]["r"] = "type not stated"
+    result = v.validate_extraction(extraction, DESCRIPTION)
+    assert result["status"] == "ok", result["errors"]
+
+
+def test_contract_schedule_unknown_with_declared_type_does_not_require_reason():
+    extraction = valid_extraction()
+    extraction["contract"]["schedule"] = "unknown"
+    extraction["contract"]["r"] = None
+    result = v.validate_extraction(extraction, DESCRIPTION)
+    assert result["status"] == "ok"
+    assert result["errors"] == []
+    assert result["normalized"]["contract"]["schedule"] == "full_time"
+    assert result["normalized"]["contract"]["type"] == "permanent"
+
+
+def test_contract_schedule_defaults_to_full_time_in_normalization():
+    assert n.DEFAULT_CONTRACT_SCHEDULE == "full_time"
+    block = {"type": "unknown", "schedule": "unknown", "c": "low", "e": None, "r": "not stated"}
+    assert n.normalize_extraction({"contract": block})["contract"]["schedule"] == "full_time"
+    block = {"type": "permanent", "schedule": None, "c": "high", "e": "x", "r": None}
+    assert n.normalize_extraction({"contract": block})["contract"]["schedule"] == "full_time"
+    for schedule in ("full_time", "part_time", "reduced"):
+        block = {
+            "type": "unknown",
+            "schedule": schedule,
+            "c": "low",
+            "e": None,
+            "r": "not stated",
+        }
+        normalized = n.normalize_extraction({"contract": block})["contract"]
+        assert normalized["schedule"] == schedule
+
+
+def test_contract_default_schedule_with_unknown_type_is_abstained_without_evidence():
+    extraction = abstained_extraction()
+    result = v.validate_extraction(extraction, DESCRIPTION)
+    assert result["status"] == "abstained"
+    assert result["errors"] == []
+    assert result["value_count"] == 0
+    assert result["accepted_value_count"] == 0
+    assert "contract" in result["abstained_fields"]
+    assert result["normalized"]["contract"]["type"] == "unknown"
+    assert result["normalized"]["contract"]["schedule"] == "full_time"
+    assert not any(error["error"] == "missing_evidence" for error in result["errors"])
+
+    extraction["contract"]["r"] = None
+    result = v.validate_extraction(extraction, DESCRIPTION)
+    assert result["status"] == "invalid"
+    assert any(
+        error["path"] == "contract" and error["error"] == "missing_reason"
+        for error in result["errors"]
+    )
+
+
+def test_contract_declared_type_with_default_schedule_requires_type_evidence():
+    extraction = abstained_extraction()
+    extraction["contract"] = {
+        "type": "permanent",
+        "schedule": "unknown",
+        "c": "high",
+        "e": "Permanent full-time contract",
+        "r": None,
+    }
+    result = v.validate_extraction(extraction, DESCRIPTION)
+    assert result["status"] == "ok"
+    assert result["errors"] == []
+    assert result["value_count"] == 1
+    assert result["accepted_value_count"] == 1
+    assert result["normalized"]["contract"] == {
+        "type": "permanent",
+        "schedule": "full_time",
+        "c": "high",
+        "e": "Permanent full-time contract",
+        "r": None,
+    }
+    assert "contract" not in result["abstained_fields"]
+
+    extraction["contract"]["e"] = None
+    result = v.validate_extraction(extraction, DESCRIPTION)
+    assert result["status"] == "invalid"
+    assert any(
+        error["path"] == "contract" and error["error"] == "missing_evidence"
+        for error in result["errors"]
+    )
+
+
+def test_contract_explicit_part_time_and_reduced_keep_their_value_and_evidence():
+    description = "Permanent part-time contract."
+    extraction = abstained_extraction()
+    extraction["contract"] = {
+        "type": "permanent",
+        "schedule": "part_time",
+        "c": "high",
+        "e": "part-time contract",
+        "r": None,
+    }
+    result = v.validate_extraction(extraction, description)
+    assert result["status"] == "ok"
+    assert result["errors"] == []
+    assert result["value_count"] == 1
+    assert result["accepted_value_count"] == 1
+    assert result["normalized"]["contract"]["schedule"] == "part_time"
+
+    extraction["contract"]["e"] = None
+    result = v.validate_extraction(extraction, description)
+    assert result["status"] == "invalid"
+    assert any(
+        error["path"] == "contract" and error["error"] == "missing_evidence"
+        for error in result["errors"]
+    )
+
+    reduced_description = "Jornada reducida para este puesto."
+    extraction = abstained_extraction()
+    extraction["contract"] = {
+        "type": "unknown",
+        "schedule": "reduced",
+        "c": "high",
+        "e": "Jornada reducida",
+        "r": "type not stated",
+    }
+    result = v.validate_extraction(extraction, reduced_description)
+    assert result["status"] == "ok"
+    assert result["errors"] == []
+    assert result["accepted_value_count"] == 1
+    assert result["normalized"]["contract"]["schedule"] == "reduced"
+
+
+def test_contract_explicit_schedule_without_evidence_is_invalid():
+    for contract_type, reason in (("permanent", None), ("unknown", "type not stated")):
+        extraction = abstained_extraction()
+        extraction["contract"] = {
+            "type": contract_type,
+            "schedule": "full_time",
+            "c": "high",
+            "e": None,
+            "r": reason,
+        }
+        result = v.validate_extraction(extraction, DESCRIPTION)
+        assert result["status"] == "invalid", contract_type
+        assert any(
+            error["path"] == "contract" and error["error"] == "missing_evidence"
+            for error in result["errors"]
+        ), contract_type
+
+    for schedule in ("part_time", "reduced"):
+        extraction = abstained_extraction()
+        extraction["contract"] = {
+            "type": "unknown",
+            "schedule": schedule,
+            "c": "high",
+            "e": None,
+            "r": "type not stated",
+        }
+        result = v.validate_extraction(extraction, DESCRIPTION)
+        assert result["status"] == "invalid", schedule
+        assert any(
+            error["path"] == "contract" and error["error"] == "missing_evidence"
+            for error in result["errors"]
+        ), schedule
 
 
 def test_ai_usage_abstention_normalization_is_canonical():
@@ -631,6 +790,25 @@ def test_long_enum_evidence_uses_an_alias_and_preserves_the_reason():
     assert "indefinido" in v.normalize_text(repaired)
     assert repaired in description
     assert result["normalized"]["contract"]["r"] == "schedule not stated"
+
+
+def test_explicit_contract_schedule_alias_evidence_is_repaired():
+    description = LONG_FILLER + "We offer jornada completa. " + LONG_FILLER
+    extraction = abstained_extraction()
+    extraction["contract"] = {
+        "type": "permanent",
+        "schedule": "full_time",
+        "c": "high",
+        "e": "Full-time role",
+        "r": None,
+    }
+    result = v.validate_extraction(extraction, description)
+    repaired = result["normalized"]["contract"]["e"]
+    assert result["status"] == "ok", result["errors"]
+    assert len(repaired) <= v.EVIDENCE_MAX_CHARS
+    assert "jornada completa" in v.normalize_text(repaired)
+    assert repaired in description
+    assert result["normalized"]["contract"]["schedule"] == "full_time"
 
 
 def test_long_evidence_that_is_not_a_substring_is_left_for_the_schema():

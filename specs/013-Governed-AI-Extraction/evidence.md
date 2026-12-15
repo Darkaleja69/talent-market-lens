@@ -39,6 +39,7 @@
 | 2026-12-15 | T-02 | Retry de la fila truncada `dev` (`linkedin-4489695428`) a `max_tokens=4000` (concurrencia 1) y re-puntuación offline final de las 90 `dev` (`rescore-frozen`) | Retry: HTTP 200 `status=ok`, 0 fallback, `finish_reason=length` con 4000 tokens de salida (5610 entrada + 4000 salida = 9610), JSON inválido (`Unterminated string`): el truncamiento persiste; coste incremental 0,008153 €. `rescore-frozen`: 90/90 emparejadas, `passed=true`, `failures=[]`, 1280 valores (25 evidencia inválida, 1251 aceptados), schema 96,67 % (87/90; 3 inválidas: 2 evidencia >120 no reparables + 1 JSON truncado), evidencia 98,05 %, alucinación 1,95 %, skills F1 48,91 %, must F1 43,12 %, seniority 64,44 %, years 89,13 %, education 84,44 %, contract 50,00 %, ai_usage 82,22 %, salary 91,11 %, languages F1 47,93 %, benefits F1 63,66 %, cobertura 96,67 %, abstención 0,00 %, coste/1.000 3,3176 € (90 crudas actuales con fila retry) | `t02-bakeoff-v5-frozen-dev.md`, `t02-bakeoff-v5-70b-frozen-metrics.json` | 0,008153 € (T-02 acumulado ≈2,82 € de 3,0 €) |
 | 2026-12-15 | T-02 | Pasada única `test` (60 ofertas, contrato congelado `prompt_v5`/`schema_v1`/`llama-3.3-70b`, `max_tokens=4000`, concurrencia 1, sin reintentos, 642,9 s) | 60/60 `ok`, 0 errores, 0 fallbacks; **`passed=false` con 3 fallos** (`evidence_valid_rate` 97,64 % < 98 %, `hallucination_rate` 2,36 % > 2 %, `languages_f1` 30,00 % < 40 %); 10/13 umbrales cumplidos; schema 95,00 % (57/60), skills F1 58,39 %, must F1 52,05 %, seniority 75,00 %, years 91,18 %, education 88,33 %, contract 41,67 %, ai_usage 83,33 %, salary 90,00 %, benefits F1 72,05 %, cobertura 95,00 %, abstención 0,00 %, p50/p95 7984,21/19930,66 ms; 2 truncamientos (`length`: `linkedin-4304179362`, `linkedin-4486866248`) + 1 evidencia >120 no reparable (`linkedin-4485483859`); 0 PII; `test` no cumple, no se cambia nada con `test`, T-02 sigue `[ ]` pendiente de decisión | `t02-test.md`, `t02-test-v5-70b-metrics.json` | 0,203084 € (T-02 acumulado ≈2,82 € de 3,0 €) |
 | 2026-12-15 | T-02 | Aceptación explícita de los resultados de `test` y cierre de T-02 (aprobación explícita de la persona) | **Desviación aprobada**; la persona acepta los resultados de `test` pese a 3 fallos provisionales (`evidence_valid_rate` 97,64 % < 98 %, `hallucination_rate` 2,36 % > 2 %, `languages_f1` 30,00 % < 40 %; 10/13 umbrales cumplidos) y decide seguir con `prompt_v5`/`schema_v1`/`llama-3.3-70b`; umbrales sin cambios; `test` no se usa para ajustar ni se repite; T-02 cerrada (`[x]`); absolutos `[NO VERIFICADO]` hasta T-12 | `t02-test.md`, `t02-test-v5-70b-metrics.json` | 0 € |
+| 2026-12-15 | T-02b | Contrato post-T-02: `prompt_v6` (derivado de `prompt_v5`), `contract.schedule` `full_time` por defecto y `MAX_TOKENS=5000` (solo desarrollo, sin red, sin re-etiquetado ni pasada) | `cli.py contract --check` 0 (prompt v6, max_tokens 5000, errors=[]); 196 tests de IA passed; `convergence --check` 0; `thresholds_v1.json`, `schema_v1.json` y `prompt_v5.md` intactos | `t02b-contract-v6.md` | 0 € |
 
 ## T-01 — Factibilidad, corpus y línea base
 
@@ -206,6 +207,40 @@
   cierre no convierte los umbrales en verdes). **0 € de gasto nuevo**; acumulado
   de T-02 ≈2,82 € de 3,0 € (remanente ≈0,18 €); factura real `[NO VERIFICADO]`.
   Los umbrales absolutos siguen `[NO VERIFICADO]` hasta T-12.
+
+## T-02b — Contrato post-T-02: `full_time` por defecto y `MAX_TOKENS=5000`
+
+- **Decisión 2026-12-15 (aprobación explícita de la persona; coste 0 €):** solo
+  desarrollo, sin gasto. Se activa `prompt_v6` (derivado de `prompt_v5`, que se
+  conserva intacto como candidato histórico) con `schema_v1`,
+  `llama-3.3-70b` y `MAX_TOKENS=5000` (4000 de tope en `test` + 25 % de
+  holgura); el prompt v6 y el etiquetador abstienen `contract.schedule="unknown"`
+  si no hay declaración ni señal y la normalización del contrato infiere
+  `full_time` por defecto; `contract.type` sigue solo declarado y los valores
+  explícitos (`full_time`/`part_time`/`reduced`) exigen evidencia.
+  `thresholds_v1.json` y `schema_v1.json` no se tocan; no se re-etiqueta, no se
+  ejecuta pasada nueva y no se cambia ningún umbral.
+- **Semántica de validación:** un `schedule` explícito
+  (`full_time`/`part_time`/`reduced`) exige evidencia válida; `type=unknown` con
+  `schedule=unknown` previo a normalizar se trata como abstención (sin
+  `missing_evidence`, no cuenta como valor extraído y exige `r` por `type`
+  unknown), manteniendo `normalized.contract.schedule="full_time"`; `type`
+  declarado con schedule por defecto exige evidencia del `type` y no exige `r`.
+  La PII se sigue escaneando en crudo y el límite de evidencia ≤120 se mantiene;
+  `repair_evidence` sigue reparando schedules explícitos con alias.
+- **Tests:** `cli.py contract --check` → prompt v6, `max_tokens 5000`,
+  `errors=[]`, rc 0; suite de IA (`test_ai_bakeoff`, `test_ai_contract`,
+  `test_ai_cost`, `test_ai_docs`, `test_ai_eval`, `test_ai_labeling`,
+  `test_ai_security`, `test_ai_spotcheck`, `test_ai_validation`) → 196 passed;
+  `cli.py convergence --check` → 14/14 RF, rc 0.
+- **Compatibilidad de etiquetas silver:** las etiquetas existentes no se
+  regeneran; las que traen `contract.schedule=unknown` se normalizan a
+  `full_time` y las abstenciones `type=unknown` + `schedule=unknown` + `e=null`
+  + `r` siguen siendo válidas como abstención. Los datos locales no se tocan.
+- **Límites:** `prompt_v6` no se ha medido en el gold set (ni `dev` ni `test`),
+  no se ha re-etiquetado y no hay pasada nueva; la medición queda pendiente de
+  aprobación y presupuesto. Umbrales sin cambios; calidad absoluta y umbrales
+  absolutos `[NO VERIFICADO]` hasta T-12.
 
 ## T-03 — Contrato y validación
 

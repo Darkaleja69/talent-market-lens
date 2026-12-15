@@ -547,6 +547,7 @@ def test_script_parser_accepts_max_tokens():
     assert parser.parse_args([]).max_tokens == 1200
     assert parser.parse_args(["--max-tokens", "2400"]).max_tokens == 2400
     assert "v5" in parser.parse_args(["--prompt", "v5"]).prompt
+    assert "v6" in parser.parse_args(["--prompt", "v6"]).prompt
 
 
 def test_script_parser_accepts_split():
@@ -673,9 +674,22 @@ def test_resolve_choices():
     assert bakeoff.resolve_prompts("v1") == ["v1"]
     assert bakeoff.resolve_prompts("v4") == ["v4"]
     assert bakeoff.resolve_prompts("v5") == ["v5"]
+    assert bakeoff.resolve_prompts("v6") == ["v6"]
     assert "v5" in bakeoff.PROMPT_CHOICES
+    assert "v6" in bakeoff.PROMPT_CHOICES
     assert bakeoff.resolve_models("both") == ["20b", "70b"]
     with pytest.raises(ValueError):
         bakeoff.resolve_prompts("v2")
     with pytest.raises(ValueError):
         bakeoff.resolve_models("8b")
+
+
+def test_load_prompt_v6_and_v5_are_available():
+    v6 = bakeoff.load_prompt("v6")
+    v5 = bakeoff.load_prompt("v5")
+    assert v6["prompt_version"] == "v6"
+    assert v5["prompt_version"] == "v5"
+    assert v6["schema_version"] == contract.SCHEMA_VERSION
+    assert v6["system"] != v5["system"]
+    assert v6["prompt_version"] == contract.PROMPT_VERSION
+    assert v6 == contract.load_prompt()

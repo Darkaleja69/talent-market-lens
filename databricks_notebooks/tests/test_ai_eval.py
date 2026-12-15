@@ -267,8 +267,8 @@ def test_eval_coverage_counts_only_accepted_values():
 
     missing_reason = abstained_extraction()
     missing_reason["contract"] = {
-        "type": "permanent",
-        "schedule": "unknown",
+        "type": "unknown",
+        "schedule": "full_time",
         "c": "high",
         "e": "Permanent contract",
         "r": None,

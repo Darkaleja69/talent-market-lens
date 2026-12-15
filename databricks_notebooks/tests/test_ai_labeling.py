@@ -68,6 +68,27 @@ def test_label_prompt_contains_rules_schema_and_delimiters():
         assert needle.lower() in text.lower(), needle
 
 
+def test_label_prompt_declares_contract_default_schedule_and_type_only_declared():
+    prompt = labeling.build_label_prompt(_row())
+    system = " ".join(prompt["system"].lower().split())
+    assert "`type` only when it is declared" in system
+    assert "`schedule` is never invented" in system
+    assert "part_time" in system and "reduced" in system
+    assert "part-time" in system and "media jornada" in system
+    assert "jornada reducida" in system and "20 hours/week" in system
+    assert (
+        "`contract.schedule` is not a reason trigger even when it is `unknown`"
+        in system
+    )
+    assert "or explicitly declares `full_time`, return that value with evidence" in system
+    assert 'return `schedule="unknown"` without schedule evidence' in system
+    assert "the extraction normalization applies `full_time` by default to `unknown`" in system
+    assert "work mode" in system
+    assert "does not justify `full_time` or `part_time`" in system
+    assert "`schedule` defaults to `full_time`" not in system
+    assert "the default `full_time` needs no evidence" not in system
+
+
 def test_label_prompt_uses_the_requested_schema():
     schema = contract.load_schema()
     schema["schema_version"] = "custom"

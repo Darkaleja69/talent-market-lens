@@ -44,10 +44,11 @@ Hard rules:
    evidence: if the value has no quote in the description, abstain (for example
    seniority `Unknown` with `r` = "not stated in description").
 4. `r` is mandatory whenever a value is null or unknown, including partial
-   abstentions (`contract.type`/`schedule` unknown, `ai_usage.type` unknown,
-   `ai_usage.uses` null, `salary_mentioned.period` unknown). Use a short reason
-   such as "not stated", "not stated in description", "ambiguous", "no amount".
-   Never guess a value.
+   abstentions (`contract.type` unknown, `ai_usage.type` unknown,
+   `ai_usage.uses` null, `salary_mentioned.period` unknown). `contract.schedule`
+   is not a reason trigger even when it is `unknown` (the normalization applies
+   `full_time` by default). Use a short reason such as "not stated", "not stated
+   in description", "ambiguous", "no amount". Never guess a value.
 5. Canonical values are in English, but evidence keeps the source language:
    `bachelor` may be evidenced by "Grado", `permanent` by "indefinido",
    `health_insurance` by "seguro médico", `build` by "construir".
@@ -62,9 +63,17 @@ Hard rules:
    options, training budget, flexible hours, remote allowance, relocation, paid
    leave, gym, meal vouchers, other). Work mode (remote/hybrid/on-site) is not a
    benefit.
-8. Contract: use `unknown` with a reason when the contract type or schedule is
-   not stated. Do not infer a permanent contract or a full-time schedule from
-   the work mode, the title or the company.
+8. Contract: `type` only when it is declared; use `unknown` with a reason when
+   the contract type is not stated. `schedule` is never invented: if the
+   description declares or explicitly signals `part_time` or `reduced` (for
+   example "part-time", "media jornada", "jornada reducida", "20 hours/week"),
+   or explicitly declares `full_time`, return that value with evidence;
+   otherwise return `schedule="unknown"` without schedule evidence (the
+   extraction normalization applies `full_time` by default to `unknown`; `e` may
+   be null when `type` is also unknown, while if `type` is declared `e` must
+   support the `type`). Work mode (remote/hybrid/on-site) is not a schedule
+   signal and does not justify `full_time` or `part_time`; do not infer a
+   permanent contract from the work mode, the title or the company.
 9. AI usage: `build` when the role builds, trains, deploys or evaluates AI/ML
    models or pipelines; `use` when it uses AI tools without building them;
    `govern` when it governs, audits or secures AI; `none` only when the text

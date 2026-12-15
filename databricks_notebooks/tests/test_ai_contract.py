@@ -3,6 +3,7 @@
 Pure tests only: they read the packaged JSON/Markdown files and check that the
 declared versions, fields, enums, prompt sections and thresholds are coherent.
 """
+import hashlib
 import json
 import subprocess
 import sys
@@ -33,11 +34,11 @@ def _walk_objects(node, path="root"):
 def test_contract_is_coherent():
     assert contract.validate_contract() == []
     summary = contract.contract_summary()
-    assert summary["prompt_version"] == "v5"
+    assert summary["prompt_version"] == "v6"
     assert summary["schema_version"] == "v1"
     assert summary["model"] == contract.MODEL == "llama-3.3-70b"
     assert summary["endpoint"] == contract.ENDPOINT == "databricks-meta-llama-3-3-70b-instruct"
-    assert summary["max_tokens"] == contract.MAX_TOKENS == 4000
+    assert summary["max_tokens"] == contract.MAX_TOKENS == 5000
     assert set(summary["contract_fields"]) == set(summary["schema_fields"])
     assert cost.prices_for(contract.MODEL)
     assert summary["prompt_path"] == str(contract.PROMPT_PATH)
@@ -133,10 +134,10 @@ def test_thresholds_declare_the_plan_objectives():
 
 
 def test_contract_rejects_a_prompt_with_another_schema_version(tmp_path, monkeypatch):
-    source = (PACKAGE / "prompt_v5.md").read_text(encoding="utf-8")
+    source = (PACKAGE / "prompt_v6.md").read_text(encoding="utf-8")
     changed = source.replace("schema_version: v1", "schema_version: v2")
     assert changed != source
-    prompt_path = tmp_path / "prompt_v5.md"
+    prompt_path = tmp_path / "prompt_v6.md"
     prompt_path.write_text(changed, encoding="utf-8")
     monkeypatch.setattr(contract, "PROMPT_PATH", prompt_path)
     errors = contract.validate_contract()
@@ -157,10 +158,10 @@ def test_contract_accepts_a_priced_llama_endpoint(monkeypatch, model):
 
 
 def test_prompt_v2_is_a_candidate_not_active():
-    assert contract.PROMPT_VERSION == "v5"
-    assert contract.load_prompt()["prompt_version"] == "v5"
+    assert contract.PROMPT_VERSION == "v6"
+    assert contract.load_prompt()["prompt_version"] == "v6"
     assert contract.PROMPT_CANDIDATES["v1"].name == "prompt_v1.md"
-    assert contract.PROMPT_CANDIDATES["v5"] == contract.PROMPT_PATH
+    assert contract.PROMPT_CANDIDATES["v6"] == contract.PROMPT_PATH
     assert contract.PROMPT_CANDIDATES["v2"].name == "prompt_v2.md"
     assert contract.PROMPT_CANDIDATES["v2"] != contract.PROMPT_PATH
 
@@ -183,8 +184,8 @@ def test_prompt_v2_is_a_candidate_not_active():
 
 
 def test_prompt_v3_is_a_candidate_not_active():
-    assert contract.PROMPT_VERSION == "v5"
-    assert contract.load_prompt()["prompt_version"] == "v5"
+    assert contract.PROMPT_VERSION == "v6"
+    assert contract.load_prompt()["prompt_version"] == "v6"
     assert contract.PROMPT_CANDIDATES["v3"].name == "prompt_v3.md"
     assert contract.PROMPT_CANDIDATES["v3"] != contract.PROMPT_PATH
 
@@ -276,8 +277,8 @@ def test_prompt_v2_declares_the_pilot_rules():
 
 
 def test_prompt_v4_is_a_candidate_not_active():
-    assert contract.PROMPT_VERSION == "v5"
-    assert contract.load_prompt()["prompt_version"] == "v5"
+    assert contract.PROMPT_VERSION == "v6"
+    assert contract.load_prompt()["prompt_version"] == "v6"
     assert contract.PROMPT_CANDIDATES["v4"].name == "prompt_v4.md"
     assert contract.PROMPT_CANDIDATES["v4"] != contract.PROMPT_PATH
 
@@ -339,20 +340,48 @@ def test_prompt_v4_adds_only_the_annex_rules():
     assert "only one json object" in system
 
 
-def test_prompt_v5_is_the_frozen_active_prompt():
-    assert contract.PROMPT_VERSION == "v5"
-    assert contract.load_prompt()["prompt_version"] == "v5"
+def test_prompt_v5_is_a_historical_candidate_unchanged():
     assert contract.PROMPT_CANDIDATES["v5"].name == "prompt_v5.md"
-    assert contract.PROMPT_CANDIDATES["v5"] == contract.PROMPT_PATH
+    assert contract.PROMPT_CANDIDATES["v5"] != contract.PROMPT_PATH
+
+    candidate = contract.load_candidate("v5")
+    assert candidate["prompt_version"] == "v5"
+    assert candidate["schema_version"] == contract.SCHEMA_VERSION
+    assert candidate["system"].strip()
+    assert candidate["user"].strip()
+    assert "{{description}}" in candidate["user"]
+    # The historical v5 prompt text is frozen: hash the newline-normalized
+    # UTF-8 content so LF and CRLF checkouts match; no v6 contract wording.
+    v5_text = (PACKAGE / "prompt_v5.md").read_text(encoding="utf-8")
+    v5_normalized = v5_text.replace("\r\n", "\n").replace("\r", "\n")
+    assert hashlib.sha256(v5_normalized.encode("utf-8")).hexdigest() == (
+        "812278fa754ffc23c74fe11f815feb6421929f9dd3f238a6c7f630fcfbbf50ec"
+    )
+    system = " ".join(candidate["system"].lower().split())
+    assert "17. contract without inference" in system
+    assert "`schedule` follows a default rule" not in system
+    assert "return `full_time` by default" not in system
+    assert "`schedule` is never invented" not in system
+    assert 'return `schedule="unknown"`' not in system
+
+
+def test_prompt_v6_is_the_frozen_active_prompt():
+    assert contract.PROMPT_VERSION == "v6"
+    assert contract.PROMPT_PATH.name == "prompt_v6.md"
+    assert contract.load_prompt()["prompt_version"] == "v6"
+    assert contract.PROMPT_CANDIDATES["v6"].name == "prompt_v6.md"
+    assert contract.PROMPT_CANDIDATES["v6"] == contract.PROMPT_PATH
 
     v1 = contract.load_candidate("v1")
+    v5 = contract.load_candidate("v5")
     active = contract.load_prompt()
-    candidate = contract.load_candidate("v5")
+    candidate = contract.load_candidate("v6")
     assert candidate == active
-    assert candidate["prompt_version"] == "v5"
+    assert candidate["prompt_version"] == "v6"
     assert candidate["schema_version"] == contract.SCHEMA_VERSION
     assert candidate["system"].startswith(v1["system"])
     assert candidate["user"] == v1["user"]
+    assert candidate["user"] == v5["user"]
     assert "{{description}}" in candidate["user"]
     assert contract.DELIMITER_OPEN in candidate["user"]
     assert contract.DELIMITER_CLOSE in candidate["user"]
@@ -362,6 +391,43 @@ def test_prompt_v5_is_the_frozen_active_prompt():
     messages = prompt_module.build_messages("Some job text.", prompt=candidate)
     assert messages[0]["content"] == candidate["system"]
     assert contract.validate_contract() == []
+
+
+def test_prompt_v6_declares_contract_schedule_abstention_and_type_only_declared():
+    system = " ".join(contract.load_candidate("v6")["system"].lower().split())
+    for token in (
+        "14. `r` also in subfields",
+        "`contract.type` is `unknown`",
+        "`contract.schedule` is not a reason trigger even when it is `unknown`",
+        "17. contract",
+        "`type` only if it is declared",
+        'type="unknown"',
+        "`schedule` is never invented",
+        "part_time",
+        "reduced",
+        "part-time",
+        "media jornada",
+        "jornada reducida",
+        "20 hours/week",
+        "full_time",
+        "if the description explicitly declares `full_time`",
+        'return `schedule="unknown"`',
+        "no schedule evidence is needed for that abstention",
+        "contract normalization applies `full_time` by default to an `unknown` schedule",
+        "`e` may be `null`",
+        "work mode",
+        "not a signal of part-time or reduced schedule",
+        "does not justify `full_time` or `part_time`",
+        "23. final self-check",
+        'a `contract.schedule="unknown"` abstention needs no schedule evidence',
+        "every non-abstained block has `e`",
+        "arrays do not carry `r`",
+        "no extra fields",
+    ):
+        assert token in system, token
+    assert "return `full_time` by default" not in system
+    assert "no evidence is required for this default" not in system
+    assert 'except the default `contract.schedule="full_time"`' not in system
 
 
 def test_prompt_v5_updates_ai_usage_and_adds_skills_evidence_selfcheck():
