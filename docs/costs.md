@@ -499,6 +499,14 @@ al menos un despertar.
   acumulado de T-02 (≈2,82 € de 3,0 €) no se modifica. La medición/re-etiquetado
   con v6 queda pendiente de aprobación y presupuesto. Detalle en
   `specs/013-Governed-AI-Extraction/evidence/t02b-contract-v6.md`.
+- **T-04 smoke real (2026-12-15): 0,045570 € (medido en `usage`, factura real
+  `[NO VERIFICADO]`).** 100 ofertas con 10 descripciones únicas reales (13
+  llamadas con reintentos) contra `databricks-meta-llama-3-3-70b-instruct` con
+  `prompt_v6` y `schema_v1`; 9 `ok` + 1 `error` fail-soft
+  (`missing_evidence`), 100 ofertas mapeadas, 72.425 tokens de entrada y 8.669
+  de salida, p50/p95 9,2/13,7 s. Dentro del techo de T-04 (0,05 €); gasto de
+  desarrollo fuera de producción. Detalle en
+  `specs/013-Governed-AI-Extraction/evidence/t04-runner.md`.
 - **T-08/T-12 (pendiente):** run de dev y run programado ordinario; tokens
   ≤1 €/mes con hard stop.
 
