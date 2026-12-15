@@ -265,13 +265,38 @@
   R-01/R-02/R-04 cerrados; R-05 (tamaño) es informativo. Verificación final:
   **APTA** sin bloqueantes (`verifier-T-03.md`).
 
-## T-04 — Runner fail-soft
+## T-04 – Runner fail-soft
 
-- Pendiente. Ver `evidence/t04-runner.md`.
+- 
+unner.py con cliente de modelo inyectable, lotes, concurrencia, timeout,
+  reintentos con backoff, caché por (description_hash, version_id), estados
+  ok/error/skipped/queued y métricas. storage.py crea
+  ops.ai_extraction_versions con MERGE determinista. Notebook
+  i_extraction_build.ipynb invoca el runner.
+- **27 tests** (	est_ai_runner.py, 	est_ai_idempotency.py) + 196 tests de IA;
+  contract --check 0. Smoke real de 100 ofertas con 10 descripciones únicas
+  (70B congelado, concurrencia 2): degraded fail-soft, 9 ok + 1 error
+  (missing_evidence), 100 ofertas mapeadas, 13 llamadas, 72.425/8.669 tokens,
+  p50/p95 9,2/13,7 s, reconciliación ok, coste **0,045570 €** (factura real
+  [NO VERIFICADO]). Detalle en evidence/t04-runner.md.
+- Límite: 10 descripciones únicas reales (no 100) por el techo de 0,05 €;
+  Spark/Delta real [NO VERIFICADO].
 
-## T-05 — Caché de contenido y mapa de ofertas
+## T-05 – Caché de contenido y mapa de ofertas
 
-- Pendiente. Ver `evidence/t05-idempotency.txt`.
+- storage.py: DDL y MERGEs idempotentes de silver.ai_description_extraction
+  (clave (description_hash, version_id), JSON crudo, normalizado con
+  evidencia, FK 
+ersion_id), silver.ai_offer_extraction (clave
+  (source_scraper, job_id), 
+irst_seen_at preservado) y
+  ops.ai_extraction_runs; sync_extraction orquesta los 4 MERGEs.
+- **15 tests** (	est_ai_storage.py) y **238 tests de IA** en verde; doble MERGE
+  no duplica, versión nueva no sobrescribe la antigua, error se reintenta,
+  ok no se pisa, mapa con dos ofertas por descripción, join a versión y
+  reconciliación con cola. Detalle en evidence/t05-idempotency.txt.
+- Límite: integración Spark/Delta real [NO VERIFICADO] en local; se cierra en
+  T-08/T-12. Coste 0 €.
 
 ## T-06 — Gold
 
@@ -314,11 +339,11 @@
 |---|---:|---:|
 | T-01 | ≤ 0,05 € | ~0,01 € |
 | T-02 | 3,0 € (aprobado 2026-12-14) | ≈2,82 € (etiquetas ≈1,72 € + bake-off 0,592934 € + v5/70b 0,296362 € + retry dev 0,008153 € + test 0,203084 €; `test` ejecutado 2026-12-15 `passed=false` con 3 fallos; T-02 cerrada por aceptación explícita/desviación aprobada 2026-12-15; umbrales sin cambios; 0 € de gasto nuevo) |
-| T-03–T-05 | ≤ 0,05 € | 0 € |
+| T-03–T-05 | ≤ 0,10 € | 0,045570 € (T-04 smoke real; factura [NO VERIFICADO]) |
 | T-06–T-08 | ~0,30 € | 0 € |
 | T-09–T-11 | 0 € | 0 € |
 | T-12 | run ordinario + tokens + refresh | 0 € |
-| **Total desarrollo** | **~3,4 €** | **~2,83 €** |
+| **Total desarrollo** | **~3,4 €** | **≨2,87 €** (sin smokes históricos; ≨2,89 € con ellos) |
 
 Con el bake-off completo (0,592934 €), la pasada nueva `v5/70b` (0,296362 €),
 el retry de la fila truncada `dev` (0,008153 €) y la pasada única `test`
