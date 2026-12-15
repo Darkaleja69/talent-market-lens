@@ -446,6 +446,40 @@ al menos un despertar.
   recalibración/fusión. Detalle en
   `specs/013-Governed-AI-Extraction/evidence/t02-bakeoff-v5.md` y
   `t02-bakeoff-v5-70b-metrics.json`.
+- **T-02 retry `dev` a 4000 tokens (2026-12-15): 0,008153 € (medido en `usage`,
+  factura real `[NO VERIFICADO]`).** Reintento de la fila truncada
+  `linkedin-4489695428` con `max_tokens=4000` y concurrencia 1 (~89,1 s):
+  HTTP 200 `status=ok`, 0 fallback, pero `finish_reason=length` con 4000 tokens
+  de salida (5610 entrada + 4000 salida = 9610) y JSON inválido
+  (`Unterminated string`); **el truncamiento persiste**, sin 429. Coste
+  incremental **0,008153 €** (8,1528 €/1.000 con precios de lista; 70B
+  0.50/1.50 USD/M, 1.08 USD/EUR). La re-puntuación offline final de las 90
+  `dev` (`rescore-frozen`) da **`passed=true` (13/13 umbrales)**, schema 96,67 %
+  (87/90), evidencia 98,05 %, alucinación 1,95 %, 3 schema-inválidas (2
+  evidencia >120 no reparables + 1 JSON truncado) y coste/1.000 3,3176 € (refleja
+  las 90 crudas actuales con la fila retry); el `passed=true` de `dev` no implica
+  que `test` pase. Detalle en
+  `specs/013-Governed-AI-Extraction/evidence/t02-bakeoff-v5-frozen-dev.md` y
+  `t02-bakeoff-v5-70b-frozen-metrics.json`.
+- **T-02 pasada única `test` (2026-12-15): 0,203084 € (medido en `usage`,
+  factura real `[NO VERIFICADO]`).** 60 ofertas `test`, contrato congelado
+  `prompt_v5`/`schema_v1`/`llama-3.3-70b`, `max_tokens=4000`, concurrencia 1,
+  sin reintentos, 642,9 s: **60/60 `ok`, 0 errores, 0 fallbacks**;
+  **`passed=false` con 3 fallos** (`evidence_valid_rate` 97,64 % < 98 %,
+  `hallucination_rate` 2,36 % > 2 %, `languages_f1` 30,00 % < 40 %), **10/13
+  umbrales cumplidos**; schema 95,00 % (57/60), 2 truncamientos (`length` a
+  4000 tokens: `linkedin-4304179362`, `linkedin-4486866248`) y 1 evidencia >120
+  no reparable (`linkedin-4485483859`); 311098 tokens de entrada + 42521 de
+  salida; **3,384730 €/1.000**. No se cambia nada con `test`; T-02 sigue abierta
+  (`[ ]`) pendiente de decisión de la persona. Detalle en
+  `specs/013-Governed-AI-Extraction/evidence/t02-test.md` y
+  `t02-test-v5-70b-metrics.json`.
+- **Acumulado T-02 (actualizado 2026-12-15): ≈2,82 € de 3,0 € (remanente
+  ≈0,18 €).** Desglose: etiquetas ≈1,72 € + bake-off 0,592934 € + v5/70b
+  0,296362 € + retry dev 0,008153 € + test 0,203084 €. El techo global de
+  desarrollo (5 €) no se supera; sumando los smokes históricos (0,018 € +
+  0,007236 € + céntimos del piloto) el total ronda ≈2,85 €, aún dentro del techo
+  de 3,0 €. Facturas reales `[NO VERIFICADO]` en todos los casos.
 - **T-08/T-12 (pendiente):** run de dev y run programado ordinario; tokens
   ≤1 €/mes con hard stop.
 

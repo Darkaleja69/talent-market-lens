@@ -143,6 +143,8 @@
     `t02-prompt-v5.md`, `t02-bakeoff-v5.md`,
     `t02-bakeoff-v5-70b-metrics.json`, `t02-thresholds.md`, `t02-pilot.md`,
     `t02-prompt-v2/v3/v4.md`, `t02-metrics.json`, `make_model_labels.py`,
+    `t02-bakeoff-v5-frozen-dev.md`, `t02-bakeoff-v5-70b-frozen-metrics.json`,
+    `t02-test.md`, `t02-test-v5-70b-metrics.json`,
     `databricks_notebooks/ai_extraction/thresholds_v1.json`; visor local
     `...-local-data\t02-spotcheck.html` (no versionado).
     **Estado 2026-12-14:** **150/150 etiquetas silver** (90 `dev` + 60 `test`)
@@ -202,11 +204,11 @@
 
     **Coste:** la pasada `v5/70b` costó 0.296362 € medidos en `usage` (factura
     real `[NO VERIFICADO]`): 72 primeras `ok` 0.234493 € + 18 reintentos
-    0.061869 €. **T-02 acumula ≈2.61 €** (etiquetas ≈1.72 € + bake-off
-    0.592934 € + v5/70b 0.296362 €) de los **3,0 €** del techo de T-02
-    ampliado por **aprobación explícita de la persona (2026-12-14)** (remanente
-    ≈0.39 €); sumando smokes históricos ronda ≈2.64 €; el techo global de
-    desarrollo de 5 € no se supera.
+    0.061869 €. **T-02 acumulaba ≈2.61 €** (etiquetas ≈1.72 € + bake-off
+    0.592934 € + v5/70b 0.296362 €) antes del retry y de `test`, dentro de los
+    **3,0 €** del techo de T-02 ampliado por **aprobación explícita de la
+    persona (2026-12-14)**; sumando smokes históricos rondaba ≈2.64 €; el techo
+    global de desarrollo de 5 € no se supera.
 
     **Decisión y congelación (2026-12-15, aprobación explícita de la persona):**
     se aprueban los umbrales provisionales recalibrados
@@ -223,8 +225,45 @@
     tokens), evidencia 98.05 %, alucinación 1.95 %; con schema ≥ 0,95 se
     cumplen los 13 umbrales en `dev`** (con el umbral anterior 0,99 el informe
     daba `passed=false` con 1 fallo de schema). Etiquetas locales revalidadas
-    150/150 `ok`, sin PII, `labeler`/`draft` intactos. `test` no ejecutado;
-    T-02 sigue abierta (`[ ]`) hasta la pasada `test`.
+    150/150 `ok`, sin PII, `labeler`/`draft` intactos. La pasada `test` se
+    ejecutó después el 2026-12-15 (ver abajo); T-02 sigue abierta (`[ ]`)
+    pendiente de decisión.
+
+    **Retry `dev`, `rescore-frozen` y pasada única `test` (2026-12-15):** retry
+    de la fila truncada `dev` `linkedin-4489695428` con `max_tokens=4000` y
+    concurrencia 1 (~89,1 s): HTTP 200 `status=ok`, 0 fallback, pero
+    `finish_reason=length` con 4000 tokens de salida (5610 entrada + 4000 salida
+    = 9610) y JSON inválido (`Unterminated string`): **el truncamiento
+    persiste**; sin 429; coste incremental **0,008153 €** (factura real
+    `[NO VERIFICADO]`). Re-puntuación offline final de las 90 `dev`
+    (`rescore-frozen`): 90/90 emparejadas, 1280 valores (25 evidencia inválida,
+    1251 aceptados), **schema 96,67 % (87/90; 3 inválidas: 2 evidencia >120 no
+    reparables `linkedin-4487131048` `benefits[2]` y `linkedin-4488529527`
+    `languages[0]` + 1 JSON truncado `linkedin-4489695428` a 4000 tokens)**,
+    evidencia 98,05 %, alucinación 1,95 %, skills F1 48,91 % (must 43,12 %),
+    seniority 64,44 %, years 89,13 %, education 84,44 %, contract 50,00 %,
+    ai_usage 82,22 %, salary 91,11 %, languages F1 47,93 %, benefits F1 63,66 %,
+    cobertura 96,67 %, abstención 0,00 %, p50/p95 10015,29/16474,29 ms,
+    coste/1.000 3,3176 € (refleja las 90 crudas actuales con la fila retry; el
+    gasto incremental del retry es 0,008153 €); **`passed=true` con los 13
+    umbrales en `dev`**, que no implica que `test` pase ni recupera la fila
+    truncada. **Pasada única `test`** (60 ofertas, contrato congelado
+    `prompt_v5`/`schema_v1`/`llama-3.3-70b`, `max_tokens=4000`, concurrencia 1,
+    sin reintentos, 642,9 s): **60/60 `ok`, 0 errores, 0 fallbacks**;
+    **`passed=false` con 3 fallos**: `evidence_valid_rate` 97,64 % < 98 %,
+    `hallucination_rate` 2,36 % > 2 %, `languages_f1` 30,00 % < 40 %; **10/13
+    umbrales cumplidos**; schema 95,00 % (57/60, cumple en el límite), 2
+    truncamientos (`length` a 4000 tokens: `linkedin-4304179362`,
+    `linkedin-4486866248`) y 1 evidencia >120 no reparable
+    (`linkedin-4485483859`); 0 PII; coste **0,203084 €** (factura real
+    `[NO VERIFICADO]`). Detalle en `t02-bakeoff-v5-frozen-dev.md`,
+    `t02-bakeoff-v5-70b-frozen-metrics.json`, `t02-test.md` y
+    `t02-test-v5-70b-metrics.json`. **Coste acumulado T-02 ≈2,82 €**
+    (etiquetas ≈1,72 € + bake-off 0,592934 € + v5/70b 0,296362 € + retry
+    0,008153 € + test 0,203084 €) de los **3,0 €** del techo, remanente ≈0,18 €
+    (smokes históricos ≈2,85 €); el techo global de 5 € no se supera. **T-02
+    sigue abierta (`[ ]`), pendiente de decisión de la persona; no se cambia
+    nada con `test` ni se maquilla el resultado.**
   - **Estimación:** 4–6 h de implementación y ejecución, más el spot-check humano
     de 12 ofertas; diff ~300–450 líneas. **Punto de parada y revisión del grupo.**
 
@@ -475,12 +514,12 @@ T-01 ─> T-03 ─> T-02 ─> T-04 ─> T-05 ─> T-06 ─> T-07 ─> T-08 ─> 
 | Fase | Coste esperado | Techo |
 |---|---:|---:|
 | T-01 | ~0,01 € | 0,05 € |
-| T-02 | ~2,61 € (etiquetas 1,72 € + bake-off 0.592934 € + v5/70b 0.296362 €) | 3,00 € (aprobado 2026-12-14) |
+| T-02 | ~2,82 € (etiquetas 1,72 € + bake-off 0.592934 € + v5/70b 0.296362 € + retry 0.008153 € + test 0.203084 €; abierta pendiente de decisión) | 3,00 € (aprobado 2026-12-14) |
 | T-03–T-05 | ≤ 0,05 € | 0,10 € |
 | T-06–T-08 | ~0,30 € | 1,00 € |
 | T-09–T-11 | 0 € | 0 € |
 | T-12 | run ordinario + tokens + refresh | 1 €/mes |
-| **Desarrollo** | **~3,4 €** | **5 €** |
+| **Desarrollo** | **~3,6 €** | **5 €** |
 
 Si el bake-off o el run de dev superan el techo, se para y se aprueba antes de
 seguir. Todo gasto se anota en `docs/costs.md` con motivo, identificador y coste.

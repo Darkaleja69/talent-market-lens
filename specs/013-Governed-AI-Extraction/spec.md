@@ -12,10 +12,11 @@
 > T-02 se amplía a **3,0 €** por **aprobación explícita de la persona
 > (2026-12-14)**: primero a 2,5 € para 150 etiquetas en 4 pasadas (~1,72 €
 > estimados, incluidos los reintentos y la recuperación de 72 por el bug de
-> merge) + bake-off de 360 llamadas (~0,68 €; 0.592934 € medidos) y después a
-> 3,0 € para una pasada nueva `prompt_v5`/`llama-3.3-70b` (0.296362 €); gasto
-> acumulado de T-02 **≈2,61 €**. No se confunde con el techo global de
-> desarrollo (5 €), que sigue sin superarse.
+> merge) + bake-off de 360 llamadas (~0,68 €; 0.592934 € medidos), después a
+> 3,0 € para una pasada nueva `prompt_v5`/`llama-3.3-70b` (0.296362 €), el retry
+> `dev` a 4000 tokens (0,008153 €) y la pasada única `test` (0,203084 €); gasto
+> acumulado de T-02 **≈2,82 €** (remanente ≈0,18 €). No se confunde con el techo
+> global de desarrollo (5 €), que sigue sin superarse.
 
 ## Contexto y objetivo
 
@@ -252,10 +253,12 @@ de la persona):** se congelan `prompt_v5`, `schema_v1`, el modelo
 `llama-3.3-70b` (`databricks-meta-llama-3-3-70b-instruct`) y `MAX_TOKENS=4000`;
 los umbrales provisionales se recalibran con la línea base y el bake-off en
 `thresholds_v1.json` (`evidence/t02-thresholds.md`), con `schema_valid_rate`
-≥ 0,95 (bajado de 0,99 por aprobación explícita de la persona el 2026-12-15), y
-la pasada única de `test` queda para el paso siguiente, sin haber elegido el
-prompt con los datos de `test`. El cierre deberá demostrar en `test` lo que el
-spot-check y T-12 confirmen.
+≥ 0,95 (bajado de 0,99 por aprobación explícita de la persona el 2026-12-15);
+la pasada única de `test` se ejecutó el 2026-12-15 sin haber elegido el prompt
+con los datos de `test` y dio `passed=false` con 3 fallos
+(`evidence_valid_rate`, `hallucination_rate`, `languages_f1`;
+`evidence/t02-test.md`), con T-02 abierta pendiente de decisión de la persona.
+El cierre deberá demostrar en `test` lo que el spot-check y T-12 confirmen.
 
 Métricas mínimas a medir y reportar: validez de esquema, validez de evidencia,
 tasa de alucinación (valor sin evidencia o evidencia que no lo sostiene),
@@ -274,7 +277,10 @@ sale con 0 solo si se cumplen todos los umbrales provisionales de T-02.
 
 **Evidencia:** `evidence/t02-goldset.md`, `evidence/t02-silver-labels.md`,
 `evidence/t02-silver-manifest.jsonl`, `evidence/t02-bakeoff.md`,
-`evidence/t02-metrics.json` y `thresholds_v1.json`.
+`evidence/t02-metrics.json`, `evidence/t02-bakeoff-v5.md`,
+`evidence/t02-thresholds.md`, `evidence/t02-bakeoff-v5-frozen-dev.md`,
+`evidence/t02-bakeoff-v5-70b-frozen-metrics.json`, `evidence/t02-test.md`,
+`evidence/t02-test-v5-70b-metrics.json` y `thresholds_v1.json`.
 
 ### RF-7 — Coste medido, hard stop y presupuesto
 
@@ -290,13 +296,17 @@ desarrollo y **no** consume el techo de producción de Databricks. El techo de
 T-02 se amplió a **3,0 €** por **aprobación explícita de la persona
 (2026-12-14)**: primero a 2,5 € para 150 etiquetas en 4 pasadas (~1,72 €
 estimados, reintentos y recuperación incluidos) + bake-off de 360 llamadas
-(~0,68 €; 0.592934 € medidos) y después a 3,0 € para una pasada nueva
-`prompt_v5`/`llama-3.3-70b` (0.296362 €); acumulado de T-02 **≈2,61 €**.
+(~0,68 €; 0.592934 € medidos), después a 3,0 € para una pasada nueva
+`prompt_v5`/`llama-3.3-70b` (0.296362 €), el retry `dev` a 4000 tokens
+(0,008153 €) y la pasada única `test` (0,203084 €); acumulado de T-02
+**≈2,82 €** (remanente ≈0,18 €).
 **Decisión 2026-12-15 (aprobación explícita):** umbrales provisionales
 recalibrados (incluido `schema_valid_rate` ≥ 0,95), reparación de evidencia >120
 y contrato congelado `prompt_v5`/`schema_v1`/`llama-3.3-70b` (`MAX_TOKENS=4000`);
-`test` aún no ejecutado (siguiente paso). El techo global de desarrollo (5 €)
-sigue sin superarse.
+pasada única `test` ejecutada el 2026-12-15 con `passed=false` (3 fallos:
+`evidence_valid_rate`, `hallucination_rate`, `languages_f1`) y T-02 abierta
+pendiente de decisión. El techo global de desarrollo (5 €) sigue sin
+superarse.
 
 **Comando verificable:**
 `python databricks_notebooks/ai_extraction/cli.py cost --pending <n> --input-tokens <i> --output-tokens <o> --model <m> --cap-run-eur 0.25 --cap-month-eur 1.00 --month-to-date-eur <gastado>`
@@ -541,8 +551,8 @@ evidencia en `evidence/t12-prod-run.txt`.
   ~0,5 €; extrapolación medida ~0,8–0,9 € de etiquetas silver de OpenCode Go,
   fuera del techo de producción). Techo de T-02 ampliado a **3,0 €** por
   aprobación explícita (2026-12-14): etiquetas ~1,72 € + bake-off 0.592934 € +
-  pasada nueva `v5/70b` 0.296362 € ≈ **2,61 €** (el techo global de 5 € sigue
-  sin superarse).
+  pasada nueva `v5/70b` 0.296362 € + retry `dev` 0,008153 € + `test` 0,203084 €
+  ≈ **2,82 €** (remanente ≈0,18 €; el techo global de 5 € sigue sin superarse).
 - Tarea de IA integrada en el job semanal, run total ≤ 25 min, sin bloquear
   gold/exports/dashboard; un job aparte solo con aprobación explícita.
 - `convergence.md` completo y `cli.py convergence --check` en verde, verificación

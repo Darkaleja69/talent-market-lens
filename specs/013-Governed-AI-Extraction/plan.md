@@ -28,8 +28,9 @@ El techo de T-02 se amplió de 2 € a 2,5 € y después a **3,0 €** por
 **aprobación explícita de la persona (2026-12-14)**: 150 etiquetas en 4 pasadas
 (~1,72 € estimados, incluidos los reintentos y la recuperación de 72 por el bug
 de merge) + bake-off de 360 llamadas (0.592934 € medidos) + pasada nueva
-`prompt_v5`/`llama-3.3-70b` (0.296362 €); acumulado de T-02 **≈2,61 €**. El
-techo global de desarrollo (5 €) sigue sin superarse.
+`prompt_v5`/`llama-3.3-70b` (0.296362 €) + retry `dev` a 4000 tokens
+(0,008153 €) + pasada única `test` (0,203084 €); acumulado de T-02 **≈2,82 €**
+(remanente ≈0,18 €). El techo global de desarrollo (5 €) sigue sin superarse.
 
 ## 2. Decisiones de diseño
 
@@ -197,9 +198,9 @@ Reglas transversales:
   estimado **1,860070 USD ≈ 1,72 €** en 4 pasadas (0,841963 + 0,317196 +
   0,468485 + 0,232426; incluye reintentos y recuperación), dentro del techo de
   T-02 ampliado a **3,0 €** por aprobación explícita (2026-12-14; la pasada
-  nueva `v5/70b` suma 0.296362 € y el acumulado de T-02 es ≈2,61 €), como gasto
-  de desarrollo fuera del techo de producción de Databricks y registrado en
-  `docs/costs.md`. El manifiesto final suma 0,680310 USD porque solo conserva la
+  nueva `v5/70b` suma 0.296362 €, el retry `dev` 0,008153 € y la pasada única
+  `test` 0,203084 €; el acumulado de T-02 es ≈2,82 €), como gasto de desarrollo
+  fuera del techo de producción de Databricks y registrado en `docs/costs.md`. El manifiesto final suma 0,680310 USD porque solo conserva la
   última pasada de cada fila: no es el libro de costes.
 - Las pre-etiquetas de LinkedIn (`skills`, `benefits`, `experience_level`) solo
   sirven para estratificar y como contexto; no son verdad ni se copian a la
@@ -228,12 +229,16 @@ Reglas transversales:
   `llama-3.3-70b`. **Decisión 2026-12-15 (aprobación explícita):** tras el
   bake-off 2×2 y la pasada `v5/70b`, se congelan `prompt_v5`, `schema_v1`,
   `llama-3.3-70b` y `MAX_TOKENS=4000`; la calibración provisional de umbrales
-  queda en `evidence/t02-thresholds.md`. La pasada única de `test` queda
-  pendiente para el paso siguiente.
-- Evidencia: `evidence/t02-bakeoff.md`, `evidence/t02-bakeoff-v5.md` y
-  `evidence/t02-thresholds.md` con la tabla y la decisión; coste del bake-off
-  anotado (≈0,65–0,68 € medidos en el smoke T-02b; el plan inicial estimaba
-  ~0,4 € con precios de lista).
+  queda en `evidence/t02-thresholds.md`. La pasada única de `test` se ejecutó el
+  2026-12-15: `passed=false` con 3 fallos (`evidence_valid_rate`,
+  `hallucination_rate`, `languages_f1`), 10/13 umbrales cumplidos y 2
+  truncamientos; T-02 sigue abierta pendiente de decisión de la persona.
+- Evidencia: `evidence/t02-bakeoff.md`, `evidence/t02-bakeoff-v5.md`,
+  `evidence/t02-thresholds.md`, `evidence/t02-bakeoff-v5-frozen-dev.md`,
+  `evidence/t02-bakeoff-v5-70b-frozen-metrics.json`, `evidence/t02-test.md` y
+  `evidence/t02-test-v5-70b-metrics.json` con la tabla y la decisión; coste del
+  bake-off anotado (≈0,65–0,68 € medidos en el smoke T-02b; el plan inicial
+  estimaba ~0,4 € con precios de lista).
 
 ### 5.3. Umbrales y escalado
 
@@ -326,11 +331,11 @@ visible. Factura real `[NO VERIFICADO]`.
 | Concepto | Estimación |
 |---|---|
 | T-01 factibilidad (CLI/API, sin clúster ni SQL) | ~0,01 € |
-| T-02 etiquetas silver (150, 4 pasadas, ~1,72 € estimados) + bake-off 2×2 (360 llamadas, 0.592934 €) + pasada nueva `v5/70b` (90 `dev`, 0.296362 €) | 3,0 € (aprobado 2026-12-14; acumulado ≈2,61 €) |
+| T-02 etiquetas silver (150, 4 pasadas, ~1,72 € estimados) + bake-off 2×2 (360 llamadas, 0.592934 €) + pasada nueva `v5/70b` (90 `dev`, 0.296362 €) + retry `dev` (0,008153 €) + pasada única `test` (0,203084 €) | 3,0 € (aprobado 2026-12-14; acumulado ≈2,82 €; abierta pendiente de decisión) |
 | T-04 prueba de humo (100 filas) | ~0,05 € |
 | T-08 run de dev con la tarea integrada | ~0,30 € |
 | Sesión SQL opcional para verificar tablas (T-06/T-12) | ~0,43 € |
-| **Total esperado** | **~3,4 €** (techo 5 €) |
+| **Total esperado** | **~3,6 €** (techo 5 €) |
 
 El run programado de RF-14 es ordinario de producción y se registra aparte.
 
@@ -545,6 +550,8 @@ Se presentará este diff antes de aplicarlo:
 - `evidence/t02-goldset.md`, `t02-labeling-guide.md`, `t02-silver-labels.md`,
   `t02-silver-manifest.jsonl`, `t02-bakeoff.md`, `t02-metrics.json`,
   `t02-bakeoff-v5.md`, `t02-thresholds.md`,
+  `t02-bakeoff-v5-frozen-dev.md`, `t02-bakeoff-v5-70b-frozen-metrics.json`,
+  `t02-test.md`, `t02-test-v5-70b-metrics.json`,
   `databricks_notebooks/ai_extraction/thresholds_v1.json`.
 - `evidence/t03-contract.md`, `evidence/t03-security.md`.
 - `evidence/t04-runner.md`.
@@ -566,8 +573,11 @@ Se presentará este diff antes de aplicarlo:
 3. **Modelo y umbrales (resuelto en T-02, aprobación explícita 2026-12-15):**
    congelados `prompt_v5`, `schema_v1`, `llama-3.3-70b` y `MAX_TOKENS=4000`;
    umbrales provisionales recalibrados en `thresholds_v1.json` y
-   `evidence/t02-thresholds.md`. La pasada única de `test` queda pendiente; la
-   calidad absoluta y los umbrales absolutos siguen `[NO VERIFICADO]` hasta T-12.
+   `evidence/t02-thresholds.md`. La pasada única de `test` se ejecutó el
+   2026-12-15 con `passed=false` (3 fallos: `evidence_valid_rate`,
+   `hallucination_rate`, `languages_f1`) y 2 truncamientos; T-02 sigue abierta
+   pendiente de decisión de la persona. La calidad absoluta y los umbrales
+   absolutos siguen `[NO VERIFICADO]` hasta T-12.
 4. **Encaje en el job:** pendiente de T-08; un job aparte exige aprobación.
 5. **Power BI:** pendiente de T-07/T-12 con refresh real y warehouse `STOPPED`.
 6. **Clave de OpenCode Go:** aprobada para el etiquetado **silver de desarrollo**

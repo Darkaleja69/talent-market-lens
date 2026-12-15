@@ -36,6 +36,8 @@
 | 2026-12-15 | T-02 | Reparación de evidencia >120 en items y bloques + tests de regresión | `validate.repair_evidence` repara subcadena exacta >120 con ventana ≤120 o prefijo exacto; no-subcadena sigue rechazada; PII sigue rechazada; `test_ai_validation.py` 51 passed | `test_ai_validation.py` | 0 € |
 | 2026-12-15 | T-02 | Re-puntuación offline `v5/70b` con código y umbrales nuevos | 90/90 emparejadas; schema 96.67 % (87/90; 2 filas >120 reparadas, 2 no-subcadena rechazadas + 1 JSON truncado), evidencia 98.05 %, alucinación 1.95 %, skills F1 48.91 %, must F1 43.12 %, seniority 64.44 %, years 89.13 %, education 84.44 %, contract 50.00 %, ai_usage 82.22 %, salary 91.11 %, languages F1 47.93 %, benefits F1 63.66 %, cobertura 96.67 %; con el umbral anterior (schema 0,99) `passed=false` con 1 fallo de schema; `test` no ejecutado | `...-local-data\t02-bakeoff-v5-70b\rescore-fixed.json`, `t02-thresholds.md` | 0 € |
 | 2026-12-15 | T-02 | Aprobación explícita de `schema_valid_rate` 0,95 (bajado de 0,99) y actualización de `thresholds_v1.json` y referencias | Aprobado 0,95 por la persona el 2026-12-15; con el `rescore-fixed` de `v5/70b` en `dev` (schema 96.67 % = 87/90) se cumplen los 13 umbrales; 2 de las 4 filas originales con evidencia >120 no eran reparables (no subcadenas normalizadas exactas) y 1 era JSON truncado a 2400 tokens; `test` no ejecutado; T-02 sigue `[ ]` | `thresholds_v1.json`, `t02-thresholds.md` | 0 € |
+| 2026-12-15 | T-02 | Retry de la fila truncada `dev` (`linkedin-4489695428`) a `max_tokens=4000` (concurrencia 1) y re-puntuación offline final de las 90 `dev` (`rescore-frozen`) | Retry: HTTP 200 `status=ok`, 0 fallback, `finish_reason=length` con 4000 tokens de salida (5610 entrada + 4000 salida = 9610), JSON inválido (`Unterminated string`): el truncamiento persiste; coste incremental 0,008153 €. `rescore-frozen`: 90/90 emparejadas, `passed=true`, `failures=[]`, 1280 valores (25 evidencia inválida, 1251 aceptados), schema 96,67 % (87/90; 3 inválidas: 2 evidencia >120 no reparables + 1 JSON truncado), evidencia 98,05 %, alucinación 1,95 %, skills F1 48,91 %, must F1 43,12 %, seniority 64,44 %, years 89,13 %, education 84,44 %, contract 50,00 %, ai_usage 82,22 %, salary 91,11 %, languages F1 47,93 %, benefits F1 63,66 %, cobertura 96,67 %, abstención 0,00 %, coste/1.000 3,3176 € (90 crudas actuales con fila retry) | `t02-bakeoff-v5-frozen-dev.md`, `t02-bakeoff-v5-70b-frozen-metrics.json` | 0,008153 € (T-02 acumulado ≈2,82 € de 3,0 €) |
+| 2026-12-15 | T-02 | Pasada única `test` (60 ofertas, contrato congelado `prompt_v5`/`schema_v1`/`llama-3.3-70b`, `max_tokens=4000`, concurrencia 1, sin reintentos, 642,9 s) | 60/60 `ok`, 0 errores, 0 fallbacks; **`passed=false` con 3 fallos** (`evidence_valid_rate` 97,64 % < 98 %, `hallucination_rate` 2,36 % > 2 %, `languages_f1` 30,00 % < 40 %); 10/13 umbrales cumplidos; schema 95,00 % (57/60), skills F1 58,39 %, must F1 52,05 %, seniority 75,00 %, years 91,18 %, education 88,33 %, contract 41,67 %, ai_usage 83,33 %, salary 90,00 %, benefits F1 72,05 %, cobertura 95,00 %, abstención 0,00 %, p50/p95 7984,21/19930,66 ms; 2 truncamientos (`length`: `linkedin-4304179362`, `linkedin-4486866248`) + 1 evidencia >120 no reparable (`linkedin-4485483859`); 0 PII; `test` no cumple, no se cambia nada con `test`, T-02 sigue `[ ]` pendiente de decisión | `t02-test.md`, `t02-test-v5-70b-metrics.json` | 0,203084 € (T-02 acumulado ≈2,82 € de 3,0 €) |
 
 ## T-01 — Factibilidad, corpus y línea base
 
@@ -143,7 +145,7 @@
   aprobado explícitamente el 2026-12-15, bajado de 0,99), reparación de
   evidencia >120 en items y bloques (`validate.repair_evidence`), congelación de
   `prompt_v5`/`schema_v1`/`llama-3.3-70b` con `MAX_TOKENS=4000` y pasada única
-  de `test` pendiente (no ejecutada en esta tarea; será el siguiente paso).
+  de `test` para el paso siguiente (en ese momento no ejecutada).
   Re-puntuación offline `v5/70b` con código y umbrales nuevos (`rescore-fixed`):
   **schema 96.67 % (87/90)**, evidencia 98.05 %, alucinación 1.95 %; con el
   umbral aprobado de schema 0,95 se cumplen los **13 umbrales en `dev`** (con el
@@ -153,9 +155,43 @@
   `linkedin-4488529527` `languages[0]`) no son subcadena normalizada exacta y su
   valor no tiene alias en la descripción; conforme a la regla aprobada no se
   reparan y siguen rechazándose (la otra fila inválida es el JSON truncado
-  `linkedin-4489695428`, `finish_reason=length` a 2400 tokens). `test` no
-  ejecutado; T-02 sigue abierta (`[ ]`) hasta la pasada `test`; absolutos
-  `[NO VERIFICADO]` hasta T-12.
+  `linkedin-4489695428`, `finish_reason=length` a 2400 tokens). En ese momento
+  `test` no ejecutado; absolutos `[NO VERIFICADO]` hasta T-12.
+- **Retry `dev` y re-puntuación offline final (2026-12-15):** retry de
+  `linkedin-4489695428` con `max_tokens=4000` y concurrencia 1 (≈89,1 s):
+  HTTP 200 `status=ok`, 0 fallback, pero `finish_reason=length` con 4000 tokens
+  de salida (5610 + 4000 = 9610) y JSON inválido (`Unterminated string`):
+  **el truncamiento persiste**; sin 429; coste incremental **0,008153 €**
+  (factura real `[NO VERIFICADO]`). `runs\` queda con 90 crudas y se
+  re-puntuaron offline (`rescore-frozen`): 90/90 emparejadas, 1280 valores
+  (25 evidencia inválida, 1251 aceptados), **schema 96,67 % (87/90; 3
+  schema-inválidas: `linkedin-4487131048` `benefits[2]` y
+  `linkedin-4488529527` `languages[0]` >120 no reparables, y
+  `linkedin-4489695428` JSON truncado a 4000 tokens)**, evidencia 98,05 %,
+  alucinación 1,95 %, skills F1 48,91 % (must 43,12 %), seniority 64,44 %,
+  years 89,13 %, education 84,44 %, contract 50,00 %, ai_usage 82,22 %,
+  salary 91,11 %, languages F1 47,93 %, benefits F1 63,66 %, cobertura 96,67 %,
+  abstención 0,00 %, p50/p95 10015,29/16474,29 ms, coste/1.000 3,3176 €
+  (refleja las 90 crudas actuales con la fila retry; gasto incremental
+  0,008153 €). **`passed=true` con `failures=[]` en `dev`**, que **no implica
+  que `test` pase** ni recupera la fila truncada. Detalle en
+  `evidence/t02-bakeoff-v5-frozen-dev.md` y
+  `t02-bakeoff-v5-70b-frozen-metrics.json`.
+- **Pasada única `test` (2026-12-15):** 60 ofertas, contrato congelado
+  `prompt_v5`/`schema_v1`/`llama-3.3-70b` (`MAX_TOKENS=4000`), concurrencia 1,
+  sin reintentos, 642,9 s: **60/60 `ok`, 0 errores, 0 fallbacks**;
+  **`passed=false` con 3 fallos**: `evidence_valid_rate` 97,64 % < 98 %,
+  `hallucination_rate` 2,36 % > 2 %, `languages_f1` 30,00 % < 40 %; **10/13
+  umbrales cumplidos**; schema 95,00 % (57/60; 2 truncamientos `length` a 4000
+  tokens: `linkedin-4304179362`, `linkedin-4486866248`; 1 evidencia >120 no
+  reparable `linkedin-4485483859`), skills F1 58,39 % (must 52,05 %),
+  seniority 75,00 %, years 91,18 %, education 88,33 %, contract 41,67 %,
+  ai_usage 83,33 %, salary 90,00 %, benefits F1 72,05 %, cobertura 95,00 %,
+  abstención 0,00 %, p50/p95 7984,21/19930,66 ms; 0 PII; coste **0,203084 €**
+  (factura real `[NO VERIFICADO]`). `test` no se usa para elegir y **no se
+  cambia nada con `test`**; **T-02 sigue abierta (`[ ]`) pendiente de decisión
+  de la persona** (opciones en `evidence/t02-test.md`). Detalle en
+  `evidence/t02-test.md` y `t02-test-v5-70b-metrics.json`.
 
 ## T-03 — Contrato y validación
 
@@ -225,17 +261,25 @@
 | Fase | Esperado | Consumido |
 |---|---:|---:|
 | T-01 | ≤ 0,05 € | ~0,01 € |
-| T-02 | 3,0 € (aprobado 2026-12-14) | ≈2.61 € (etiquetas ≈1.72 € + bake-off 0.592934 € + v5/70b 0.296362 €; `test` no ejecutado; umbrales aprobados 2026-12-15 con `schema_valid_rate` ≥ 0,95) |
+| T-02 | 3,0 € (aprobado 2026-12-14) | ≈2,82 € (etiquetas ≈1,72 € + bake-off 0,592934 € + v5/70b 0,296362 € + retry dev 0,008153 € + test 0,203084 €; `test` ejecutado 2026-12-15 `passed=false` con 3 fallos; T-02 abierta pendiente de decisión) |
 | T-03–T-05 | ≤ 0,05 € | 0 € |
 | T-06–T-08 | ~0,30 € | 0 € |
 | T-09–T-11 | 0 € | 0 € |
 | T-12 | run ordinario + tokens + refresh | 0 € |
-| **Total desarrollo** | **~3,4 €** | **~2.62 €** |
+| **Total desarrollo** | **~3,4 €** | **~2,83 €** |
 
-Con el bake-off completo (0.592934 €) y la pasada nueva `v5/70b` (0.296362 €)
-medidos, T-02 acumula ≈2.61 € dentro del techo ampliado de 3,0 € (aprobación
-explícita 2026-12-14; remanente ≈0.39 €) y el total de desarrollo ≈2.62 €, aún
-por debajo del techo global de 5 €. Sumando los smokes históricos ronda
-≈2.64 €. El split `test` no se ejecutó; los umbrales provisionales quedaron
-aprobados el 2026-12-15 (incluido `schema_valid_rate` ≥ 0,95) y T-02 sigue
-abierta (`[ ]`) hasta la pasada `test`.
+Con el bake-off completo (0,592934 €), la pasada nueva `v5/70b` (0,296362 €),
+el retry de la fila truncada `dev` (0,008153 €) y la pasada única `test`
+(0,203084 €) medidos, T-02 acumula **≈2,82 €** dentro del techo ampliado de
+3,0 € (aprobación explícita 2026-12-14; remanente ≈0,18 €) y el total de
+desarrollo ≈2,83 €, aún por debajo del techo global de 5 €. Sumando los smokes
+históricos ronda ≈2,85 €. La re-puntuación offline final de `dev`
+(`rescore-frozen`) da `passed=true` (13/13 umbrales) pero la fila truncada no se
+recuperó; la pasada única `test` se ejecutó el 2026-12-15 con el contrato
+congelado y dio **`passed=false` con 3 fallos** (`evidence_valid_rate`,
+`hallucination_rate`, `languages_f1`), 2 truncamientos y 10/13 umbrales
+cumplidos. No se cambia nada con `test`; los umbrales provisionales quedaron
+aprobados el 2026-12-15 (incluido `schema_valid_rate` ≥ 0,95), los absolutos
+siguen `[NO VERIFICADO]` hasta T-12 y **T-02 sigue abierta (`[ ]`) pendiente de
+decisión de la persona**. Detalle en `evidence/t02-bakeoff-v5-frozen-dev.md` y
+`evidence/t02-test.md`.
