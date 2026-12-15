@@ -42,6 +42,7 @@
 | 2026-12-15 | T-02b | Contrato post-T-02: `prompt_v6` (derivado de `prompt_v5`), `contract.schedule` `full_time` por defecto y `MAX_TOKENS=5000` (solo desarrollo, sin red, sin re-etiquetado ni pasada) | `cli.py contract --check` 0 (prompt v6, max_tokens 5000, errors=[]); 196 tests de IA passed; `convergence --check` 0; `thresholds_v1.json`, `schema_v1.json` y `prompt_v5.md` intactos | `t02b-contract-v6.md` | 0 € |
 | 2026-12-15 | T-04 | Runner por lotes con cliente inyectable, versión determinista, dedup, caché, reintentos, timeout y hard stop | 27 tests passed (`test_ai_runner.py`, `test_ai_idempotency.py`); 196 tests de IA; `contract --check` 0 | `t04-runner.md` | 0 € |
 | 2026-12-15 | T-04 | Smoke real de 100 ofertas (10 descripciones únicas, 70B congelado, concurrencia 2) | `degraded` fail-soft: 9 `ok` + 1 `error` (`missing_evidence`), 100 ofertas mapeadas, 13 llamadas (reintentos), 72.425/8.669 tokens, p50/p95 9,2/13,7 s, reconciliación ok | `run_t04_smoke.py`, `t04-runner.md` | 0,045570 € (factura real `[NO VERIFICADO]`) |
+| 2026-12-15 | T-05 | Caché de contenido, mapa de ofertas, métricas de run y MERGEs idempotentes en `storage.py`; notebook con persistencia | 15 tests passed (`test_ai_storage.py`); 238 tests de IA passed; `contract --check` 0; reconciliación con cola y `degraded` cubiertos; Spark/Delta real `[NO VERIFICADO]` | `t05-idempotency.txt` | 0 € |
 
 ## T-01 — Factibilidad, corpus y línea base
 
