@@ -507,8 +507,26 @@ al menos un despertar.
   de salida, p50/p95 9,2/13,7 s. Dentro del techo de T-04 (0,05 €); gasto de
   desarrollo fuera de producción. Detalle en
   `specs/013-Governed-AI-Extraction/evidence/t04-runner.md`.
-- **T-08/T-12 (pendiente):** run de dev y run programado ordinario; tokens
-  ≤1 €/mes con hard stop.
+- **T-08 run de dev (2026-12-16): ~0,75 € estimados (techo T-06..T-08 1,00 €;
+  factura real `[NO VERIFICADO]`).** Run 1 `259935718052639` (21 min 04 s,
+  ~0,31 € de clúster) terminó 10/10 SUCCESS pero con la tarea IA `degraded`
+  (14 error/0 ok) por parseo de `ai_query`; 42 llamadas al endpoint sin tokens
+  registrados (estimado ~0,088 € con los tokens medios del run 2). Probe de una
+  llamada `28497813582806` (~0,10 € de clúster) para validar la corrección.
+  Run 2 `178250095234395` (12 min 45 s, ~0,19 € de clúster): IA `degraded`
+  6 ok + 8 error de validación, 95.385 tokens de entrada / 13.364 de salida
+  **estimados por longitud** (ai_query no expone `usage`; coste **0,0627208 €**
+  estimado con precios de lista, factura real `[NO VERIFICADO]`);
+  el cap de lote `ai_cap_run_eur=0.05` se superó en 0,0127 € porque el cupo
+  estima 1 llamada por descripción y los 8 fallos de validación reintentaron
+  hasta 3 veces (30 llamadas para 14 descripciones), sin reserva de reintentos
+  ni comprobación intra-lote; se documenta y T-10 endurece el hard stop con
+  coste real y cablea `month_to_date_eur`. Clúster clásico valorado a
+  0,0147 €/min (referencia 16,31 min ~0,24 €); todos los clústeres TERMINATED.
+  Detalle en `specs/013-Governed-AI-Extraction/evidence/t08-dev-run.txt`.
+- **T-09..T-11:** 0 € (desarrollo offline, sin runs ni SQL).
+- **T-12 (pendiente):** run programado ordinario; tokens ≤1 €/mes con hard
+  stop y refresh de Power BI con warehouse `STOPPED`.
 
 ## Pendiente
 

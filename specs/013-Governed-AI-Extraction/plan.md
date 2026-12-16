@@ -379,9 +379,9 @@ el contrato activo pasa a `prompt_v6` (derivado de `prompt_v5`) con
 | T-02 etiquetas silver (150, 4 pasadas, ~1,72 € estimados) + bake-off 2×2 (360 llamadas, 0.592934 €) + pasada nueva `v5/70b` (90 `dev`, 0.296362 €) + retry `dev` (0,008153 €) + pasada única `test` (0,203084 €) | 3,0 € (aprobado 2026-12-14; acumulado ≈2,82 €; cerrada por aceptación explícita/desviación aprobada 2026-12-15) |
 | T-02b contrato post-T-02 (`prompt_v6`, `schedule=unknown` si no se declara y `full_time` por normalización, `MAX_TOKENS=5000`) | 0 € (solo desarrollo; sin red ni pasada) |
 | T-04 prueba de humo (100 filas) | ~0,05 € |
-| T-08 run de dev con la tarea integrada | ~0,30 € |
-| Sesión SQL opcional para verificar tablas (T-06/T-12) | ~0,43 € |
-| **Total esperado** | **~3,6 €** (techo 5 €) |
+| T-08 run de dev con la tarea integrada | ~0,30 € previsto; **~0,75 € consumidos** (run 1 degradado por parseo + probe + run 2; factura real `[NO VERIFICADO]`) |
+| Sesión SQL opcional para verificar tablas (T-06/T-12) | ~0,43 € (no usada en T-08: verificación con AzCopy/tables get) |
+| **Total esperado** | **~3,6 €** previsto; **~4,05 €** con T-08 real (techo 5 €; consumido ~3,62 € a cierre T-08) |
 
 El run programado de RF-14 es ordinario de producción y se registra aparte.
 

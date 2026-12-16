@@ -1,0 +1,136 @@
+T-08 - Tarea AI_Description_Extraction en el job y run de dev
+Fecha: 2026-12-16
+Rama: spec/013-governed-ai-extraction
+Perfil CLI: vs_code (workspace adb-7405619889654446)
+Coste: ~0,75 EUR estimados en T-08 (techo T-06..T-08 1,00 EUR; factura real
+[NO VERIFICADO]); detalle en docs/costs.md.
+
+ENTREGABLE
+- resources/elt.job.yml: tarea AI_Description_Extraction despues de las 4
+  silvers (dependencias Silver_Multi_site, Silver_Indeed, Silver_Infojobs,
+  Silver_Linkedin), timeout_seconds 600, modulo tm-lens-job y parametros de job
+  ai_max_workers (defecto 4) y ai_cap_run_eur (defecto 0.25) pasados como
+  max_workers y cap_run_eur. Gold_Complete_Catalog depende tambien de la tarea
+  IA con run_if: ALL_DONE. Nota: segun plan §8.1 ese ALL_DONE tambien hace que
+  gold y exports continuen si falla una silver (antes ALL_SUCCESS los saltaba);
+  cambio de semantica prescrito por el plan y documentado para revision/T-12.
+  El resto del grafo y Build_Report_Export / Build_for_Web-Dashboard /
+  Publish_Run_Summary sin cambios.
+- databricks_notebooks/ai_extraction_build.ipynb: lee las 4 silver con su
+  source_scraper real (coalesce para no romper el join de gold), ejecuta
+  runner.SparkAiQueryModel(spark) (ai_query en el runtime del job, sin HTTP
+  desde el driver), pasa max_workers y cap_run_eur del job y publica el resumen
+  en notebook.exit.
+- databricks_notebooks/ai_extraction/runner.py: SparkAiQueryModel usando
+  ai_query con responseFormat json_schema estricto, failOnError=false y
+  modelParameters max_tokens/temperature; elimina schema_version (metadato no
+  JSON Schema) del request; lee la respuesta del STRUCT de ai_query
+  (response/result/errormessage...) y devuelve el JSON como texto para que el
+  runner valide y estime tokens/coste. Tests en test_ai_runner.py.
+- bundle validate -t dev --profile vs_code: Validation OK! (0 errores).
+- bundle deploy -t dev --profile vs_code: 3 ficheros subidos, 2 recursos sin
+  cambios.
+- Invocacion de los runs de dev:
+  databricks jobs run-now --json '{"job_id":320947022571947,"job_parameters":
+  {"ai_max_workers":"4","ai_cap_run_eur":"0.05"}}' --profile vs_code
+  (el parametro de job por defecto en el bundle es ai_cap_run_eur=0.25; el
+  override 0.05 se paso en ambos runs de dev).
+
+INCIDENCIA Y CORRECCION (sin ocultar coste)
+- Primer run 259935718052639 (2026-12-16T17:39:29Z..18:00:33Z, 1264,2 s =
+  21 min 04 s; 10/10 tareas de job SUCCESS): la tarea IA termino SUCCESS pero
+  con status=degraded; descriptions_pending=31544, ok=0, error=14, skipped=1,
+  queued=31529; offers_pending=42229, mapped=8745, queued=33484; coste/tokens
+  registrados 0; error_summary "ai_query returned an empty response".
+  Causa: el cliente descartaba la respuesta de ai_query (STRUCT con
+  response/errorMessage y validacion de schema_version como keyword extra) y
+  reintentaba 3 veces por descripcion (42 llamadas estimadas); gold, exports y
+  dashboard siguieron en verde (fail-soft real; la tarea IA termino SUCCESS,
+  no FAILED; ALL_DONE se cubre con test de contrato del YAML en
+  test_ai_runner.py). Tiempos run 1 (todos SUCCESS): Bronze 556,1 s,
+  Silver_Indeed 321,2 s, Silver_Infojobs 303,9 s, Silver_Linkedin 326,3 s,
+  Silver_Multi_site 304,0 s, AI 171,1 s (exec 170 s), Gold 118,7 s,
+  Build_Report_Export 55,6 s, Build_for_Web-Dashboard 49,5 s,
+  Publish_Run_Summary 33,6 s.
+- Correccion en SparkAiQueryModel + tests; probe 28497813582806 (submit de una
+  sola llamada sintetica, cluster 1216-180941-ehjn9woi, 397,6 s, SUCCESS,
+  respuesta no vacia; notebook temporal borrado) antes de repetir el run.
+- Run corregido 178250095234395 (2026-12-16T18:16:44Z..18:29:29Z, 765,4 s =
+  12 min 45 s): 10/10 tareas de job SUCCESS; AI_Description_Extraction
+  SUCCESS, status=degraded; descriptions_pending=31544, ok=6, error=8,
+  skipped=1, queued=31529; offers_pending=42229, mapped=8745, queued=33484;
+  cache_hits=0; reconciliacion ok; input_tokens=95385, output_tokens=13364
+  (estimados por longitud: ai_query no expone usage; bakeoff.normalize_usage
+  usa caracteres/4);
+  cost_estimate_eur=0.0627208333 (usd=0.0677385; estimado con precios de
+  lista); latency_p50=9073,36 ms, latency_p95=11497,82 ms; error_summary:
+  invalid_extraction seniority evidence_not_in_description (y languages[0]
+  evidence_not_in_description). 30 llamadas para 14 descripciones (6 ok x1 +
+  8 error x3 reintentos).
+  version_id=fc9f1338c5387b36 (prompt_v6/schema_v1/llama-3.3-70b).
+- Desviacion de techo del lote pequeno: ai_cap_run_eur=0.05 y el coste
+  estimado del run fue 0.0627 EUR (+0.0127) porque el cupo estima 1 llamada
+  por descripcion y los 8 fallos de validacion reintentaron hasta 3 veces
+  (30 llamadas); ademas la comprobacion de gasto es por lote (50) y el
+  notebook no pasa month_to_date_eur. Los tokens reales por llamada
+  (95385/30 ~ 3180 entrada; 13364/30 ~ 446 salida) fueron menores que la
+  estimacion 5185/709: el exceso viene de los reintentos. El hard stop con
+  coste real, reserva de reintentos y month_to_date_eur se endurece y prueba
+  en T-10 (obligatorio antes de T-12).
+  Presupuesto de desarrollo T-06..T-08: ~0,75 EUR estimados (run1 ~0,31 EUR +
+  run2 ~0,19 EUR + probe ~0,10 EUR de clúster clásico a 0,0147 EUR/min; tokens
+  run2 0,0627 EUR + run1 estimado ~0,088 EUR por 42 llamadas con los tokens
+  medios de run2 + probe ínfimo), dentro del techo 1,00 EUR y del global de
+  5 EUR; factura real [NO VERIFICADO].
+
+TIEMPOS (run corregido 178250095234395, todos SUCCESS)
+- Bronze_Ingestion 191,0 s (exec 68 s, setup 122 s)
+- Silver_Indeed 258,1 s; Silver_Infojobs 238,7 s; Silver_Linkedin 255,1 s;
+  Silver_Multi_site 234,0 s
+- AI_Description_Extraction 134,7 s (exec 133 s; timeout 600 s)
+- Gold_Complete_Catalog 97,7 s
+- Build_Report_Export 47,0 s; Build_for_Web-Dashboard 40,4 s
+- Publish_Run_Summary 35,0 s
+Run total 765,4 s = 12 min 45 s <= 25 min (límite 1500 s). Run1 total
+1264,2 s = 21 min 04 s <= 25 min. Ambos clusters TERMINATED.
+
+VERIFICACION DE GOLD Y EXCEL SIN ABRIR EL WAREHOUSE
+- `databricks warehouses list`: Serverless Starter Warehouse
+  (53d8e3e91af6749c) state=STOPPED; no se ejecuto SQL ni se despertó.
+- API gratuita `databricks tables get`: gold.fact_offers 48 columnas (29 + 19
+  ai_*), gold.fact_offer_skills_ai 8 columnas, fact_offer_languages 5,
+  fact_offer_certifications 4, fact_offer_benefits 4 y la vista
+  v_fact_offer_skills_all 6 columnas (JobID, Skill, MustHave, Evidence,
+  Confidence, source).
+- Export pbi_export_dev descargado con AzCopy+SAS y leído con pyarrow:
+  meta.json data_date=2026-12-16, mode=full, 6 Parquet
+  (fact_offers 38863 filas x 50 columnas con 19 ai_* y description_clean;
+  fact_offer_skills 63664; dim_companies 13071; dim_calendar 2987;
+  dim_skill_list 95; dim_currency 19). Las 19 ai_* son null en ofertas sin
+  extraccion; en run corregido 6 ofertas (una por descripcion ok) tienen
+  ai_* no nulo, ai_prompt_version=v6 y ai_model=
+  databricks-meta-llama-3-3-70b-instruct; el número de ofertas de
+  fact_offers no cambia (38863) -> sin duplicar granularidad.
+- Tablas Delta de control descargadas con AzCopy y leídas con pyarrow:
+  ops.ai_extraction_runs tiene 2 filas (una por run, sin duplicar); run1
+  status=degraded, 0 tokens, 14 error; run2 status=degraded, 95385/13364
+  tokens, 0.0627208 EUR, 6 ok + 8 error. silver.ai_description_extraction
+  actual (MERGE) = 15 filas: 6 ok + 8 error + 1 skipped; silver.ai_offer_extraction
+  actual = 8745 ofertas mapeadas (el resto queued); no se duplican filas con
+  el segundo run. Puentes gold: skills_ai 19 filas, languages 4, benefits 15,
+  certifications 0 filas (tabla creada, sin certificaciones en las 6
+  extracciones ok); v_fact_offer_skills_all presente.
+- Observacion de datos: 8731 ofertas comparten descripcion vacía (hash
+  e3b0c442...) y quedan skipped; no entran en la extracción ni en gold con
+  valores IA. Se documenta para T-12.
+- Publish_Run_Summary (run corregido): checks bronze_summary, bronze_sources,
+  freshness (data_age_days=0) y pending_files ok; record status=ok.
+
+LIMITES
+- Calidad de la tarea IA en este lote: 6/14 descripciones intentadas ok; 8
+  errores de evidencia del modelo (degraded fail-soft), 31529 en cola por
+  cap_run_eur=0.05. La cobertura completa del corpus no se ejecuta en T-08
+  (techo mensual); se medira en T-12.
+- Cap por run superado en 0.0127 EUR (ver arriba); T-10 debe probar y cerrar
+  el hard stop con coste real.
+- Refresh completo de Power BI con warehouse STOPPED queda para T-12.

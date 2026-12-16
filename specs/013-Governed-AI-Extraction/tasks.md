@@ -467,7 +467,7 @@
   - **Cierre:** Verificación independiente **APTA CON CAMBIOS** (`verifier-T-07.md`; 0 BLOQUEANTE; M-1/M-2 corregidos), 50 columnas únicas (31 actuales intactas + 19 `ai_*` nullables), 48 físicas = 48 gold + `GeoCountry`/`GeoRegion`, 6 tablas y `meta.json` intactos, sin puentes, `description_clean` conservada, coste 0 €. Refresh completo de Power BI y export ADLS real quedan `[NO VERIFICADO]` hasta T-08/T-12.
   - **Estimación:** 3–5 h; diff ~200–300 líneas.
 
-- [ ] **T-08 — Tarea en el job y run de dev**
+- [x] **T-08 — Tarea en el job y run de dev**
   - **Objetivo:** integrar la extracción en el bundle con el grafo y el timeout
     correctos, y medir el run real.
   - **Entregable:** `resources/elt.job.yml` con `AI_Description_Extraction`,
@@ -481,7 +481,16 @@
     `databricks jobs run-now ...` (run autorizado).
   - **Hecho cuando:** el run de dev cierra con las tareas de negocio en verde, la
     IA dentro del presupuesto y el grafo tolera su fallo; se registra el coste.
-  - **Evidencia:** `evidence/t08-dev-run.txt`. **Coste: ~0,30 €.**
+  - **Evidencia:** `evidence/t08-dev-run.txt`. **Coste: ~0,75 € estimados**
+    (run 1 degradado por parseo de `ai_query` + corrección + probe + run 2
+    corregido; factura real `[NO VERIFICADO]`). **Cierre 2026-12-16:** `bundle
+    validate` 0; run 2 `178250095234395` 12 min 45 s y 10/10 tareas SUCCESS
+    (IA `degraded` 6 ok + 8 error de validación, 95.385/13.364 tokens,
+    0,0627208 €, cap 0,05 superado en 0,0127 documentado para T-10); gold y
+    exports verdes sin abrir el warehouse (`STOPPED`), 38.863 ofertas sin
+    duplicar, 6 con IA, puentes y export PBI 50 columnas verificados por
+    AzCopy+pyarrow; 8731 ofertas con descripción vacía (skipped) documentadas
+    para T-12.
   - **Estimación:** 4–6 h; diff ~150–250 líneas. **Punto de parada y revisión
     del grupo.**
 
@@ -601,10 +610,10 @@ T-01 ─> T-03 ─> T-02 ─> T-02b ─> T-04 ─> T-05 ─> T-06 ─> T-07 ─>
 | T-02 | ~2,82 € (etiquetas 1,72 € + bake-off 0.592934 € + v5/70b 0.296362 € + retry 0.008153 € + test 0.203084 €; cerrada por aceptación explícita/desviación aprobada 2026-12-15) | 3,00 € (aprobado 2026-12-14) |
 | T-02b | 0 € (solo desarrollo: sin red, sin re-etiquetado ni pasada) | 0 € |
 | T-03–T-05 | ≤ 0,05 € | 0,10 € |
-| T-06–T-08 | ~0,30 € | 1,00 € |
+| T-06–T-08 | ~0,30 € | 1,00 € (consumido ~0,75 € estimados en T-08; factura real `[NO VERIFICADO]`) |
 | T-09–T-11 | 0 € | 0 € |
 | T-12 | run ordinario + tokens + refresh | 1 €/mes |
-| **Desarrollo** | **~3,6 €** | **5 €** |
+| **Desarrollo** | **~3,6 € previsto; ~4,05 € con T-08 real** | **5 € (consumido ~3,62 € estimados a cierre T-08)** |
 
 Si el bake-off o el run de dev superan el techo, se para y se aprueba antes de
 seguir. Todo gasto se anota en `docs/costs.md` con motivo, identificador y coste.

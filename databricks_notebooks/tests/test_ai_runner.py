@@ -54,6 +54,167 @@ def _run(offers, model, **kwargs):
     return runner.run_extraction(offers, model, **kwargs)
 
 
+def test_spark_ai_query_model_builds_sql_and_returns_json_text():
+    class _Frame:
+        def __init__(self, rows):
+            self.rows = rows
+            self.expressions = []
+
+        def selectExpr(self, expression):
+            self.expressions.append(expression)
+            return self
+
+        def collect(self):
+            return self.rows
+
+    class _Spark:
+        def __init__(self, result):
+            self.result = result
+            self.created = None
+            self.frame = None
+
+        def createDataFrame(self, rows, schema):
+            self.created = (rows, schema)
+            self.frame = _Frame([[self.result]])
+            return self.frame
+
+    output = json.dumps(valid_extraction())
+    spark = _Spark(output)
+    client = runner.SparkAiQueryModel(spark)
+    result = client(
+        [{"role": "system", "content": "sys"}, {"role": "user", "content": "usr"}],
+        schema={"type": "object"},
+        max_tokens=contract.MAX_TOKENS,
+    )
+    assert result == output
+    assert spark.created == ([("sys\n\nusr",)], ["__prompt"])
+    expression = spark.frame.expressions[0]
+    assert "ai_query('databricks-meta-llama-3-3-70b-instruct'" in expression
+    assert "responseFormat => '" in expression
+    assert "failOnError => false" in expression
+    assert "'max_tokens', 5000" in expression
+
+
+def test_spark_ai_query_model_reads_response_from_struct_and_strips_metadata():
+    class _Row:
+        def asDict(self):
+            return {"response": json.dumps(valid_extraction()), "errorMessage": None}
+
+    class _Frame:
+        def selectExpr(self, expression):
+            self.expression = expression
+            return self
+
+        def collect(self):
+            return [[_Row()]]
+
+    class _Spark:
+        def __init__(self):
+            self.frame = None
+
+        def createDataFrame(self, rows, schema):
+            self.frame = _Frame()
+            return self.frame
+
+    spark = _Spark()
+    client = runner.SparkAiQueryModel(spark)
+    result = client(
+        [{"role": "user", "content": "hello"}],
+        schema={"schema_version": "v1", "type": "object"},
+        max_tokens=100,
+    )
+    assert json.loads(result)["seniority"]["v"] == "Senior"
+    assert "schema_version" not in spark.frame.expression
+
+
+def test_spark_ai_query_model_raises_model_error_from_failed_struct():
+    class _Row:
+        def asDict(self, recursive=True):
+            return {"response": None, "errorMessage": "HTTP 429 rate limited"}
+
+    class _Frame:
+        def selectExpr(self, expression):
+            return self
+
+        def collect(self):
+            return [[_Row()]]
+
+    class _Spark:
+        def createDataFrame(self, rows, schema):
+            return _Frame()
+
+    client = runner.SparkAiQueryModel(_Spark())
+    with pytest.raises(runner.ModelCallError) as err:
+        client([{"role": "user", "content": "hello"}], schema={}, max_tokens=10)
+    assert err.value.retryable is True
+    assert "429" in err.value.message
+
+
+def test_spark_ai_query_model_handles_lowercase_error_and_result_fields():
+    class _Row:
+        def asDict(self, recursive=True):
+            return {"response": None, "errormessage": "Endpoint not found"}
+
+    class _Frame:
+        def selectExpr(self, expression):
+            return self
+
+        def collect(self):
+            return [[_Row()]]
+
+    class _Spark:
+        def createDataFrame(self, rows, schema):
+            return _Frame()
+
+    with pytest.raises(runner.ModelCallError) as err:
+        runner.SparkAiQueryModel(_Spark())(
+            [{"role": "user", "content": "hello"}], schema={}, max_tokens=10
+        )
+    assert "Endpoint not found" in err.value.message
+
+    class _OkFrame:
+        def selectExpr(self, expression):
+            return self
+
+        def collect(self):
+            return [[{"result": '{"ok": true}'}]]
+
+    class _OkSpark:
+        def createDataFrame(self, rows, schema):
+            return _OkFrame()
+
+    assert runner.SparkAiQueryModel(_OkSpark())(
+        [{"role": "user", "content": "hello"}], schema={}, max_tokens=10
+    ) == '{"ok": true}'
+
+
+def test_job_definition_wires_ai_task_and_gold_tolerates_its_failure():
+    from pathlib import Path
+
+    text = (
+        Path(__file__).resolve().parents[2] / "resources" / "elt.job.yml"
+    ).read_text(encoding="utf-8")
+    assert "name: ai_max_workers" in text
+    assert "name: ai_cap_run_eur" in text
+    ai_start = text.index("- task_key: AI_Description_Extraction")
+    ai_block = text[ai_start:]
+    for silver in (
+        "Silver_Multi_site",
+        "Silver_Indeed",
+        "Silver_Infojobs",
+        "Silver_Linkedin",
+    ):
+        assert f"- task_key: {silver}" in ai_block[: ai_block.index("notebook_task:")]
+    assert "timeout_seconds: 600" in ai_block[: ai_block.index("webhook_notifications")]
+    assert "notebook_path: ${workspace.file_path}/databricks_notebooks/ai_extraction_build.ipynb" in ai_block
+    assert 'max_workers: "{{job.parameters.ai_max_workers}}"' in ai_block
+    assert 'cap_run_eur: "{{job.parameters.ai_cap_run_eur}}"' in ai_block
+    gold_start = text.index("- task_key: Gold_Complete_Catalog")
+    gold_block = text[gold_start : text.index("- task_key: Build_for_Web-Dashboard")]
+    assert "- task_key: AI_Description_Extraction" in gold_block
+    assert "run_if: ALL_DONE" in gold_block
+
+
 def test_version_is_deterministic_from_prompt_and_schema_bytes():
     version = runner.build_contract_version()
     prompt_bytes = contract.PROMPT_PATH.read_bytes()

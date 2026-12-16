@@ -6,7 +6,9 @@ their normalized hash, reuses cached ``ok`` extractions for the current
 extraction records, offer maps and run metrics. The model is a callable
 ``client(messages, *, schema, max_tokens, timeout_s)`` returning either an
 OpenAI-compatible serving payload or the extraction object/JSON string; the
-production client is :class:`ServingEndpointModel`.
+production clients are :class:`SparkAiQueryModel` (used by the Databricks job,
+no driver HTTP) and :class:`ServingEndpointModel` (REST fallback used by local
+smoke tests).
 """
 from __future__ import annotations
 
@@ -116,6 +118,100 @@ class ServingEndpointModel:
             return json.loads(raw)
         except ValueError as exc:
             raise ModelCallError("response is not JSON", status=0) from exc
+
+
+class SparkAiQueryModel:
+    """Model client backed by Spark's ``ai_query`` (no driver HTTP egress).
+
+    Useful inside Databricks job clusters where the serving endpoint is invoked
+    through the runtime instead of opening an HTTPS connection from Python.
+    The callable contract matches :class:`ServingEndpointModel`; the extracted
+    response is always returned as JSON text and ``usage`` is estimated by the
+    runner from prompt/response length when the endpoint does not expose it.
+    ``timeout_s`` is accepted for interface parity with
+    :class:`ServingEndpointModel`; ``ai_query`` inside Spark has no per-call
+    Python timeout, so the task timeout bounds a stuck call.
+    """
+
+    def __init__(self, spark, endpoint=None):
+        if spark is None:
+            raise ValueError("spark is required")
+        self.spark = spark
+        self.endpoint = endpoint or contract.ENDPOINT
+
+    @staticmethod
+    def _sql_literal(value):
+        text = str(value)
+        return text.replace("\\", "\\\\").replace("'", "''")
+
+    def __call__(self, messages, *, schema, max_tokens, timeout_s=None):
+        prompt = "\n\n".join(str(message.get("content") or "") for message in messages)
+        request_schema = dict(schema or {})
+        # Contract metadata is not a JSON Schema keyword; keep the runtime
+        # request strictly standard JSON Schema.
+        request_schema.pop("schema_version", None)
+        response_format = json.dumps(
+            {
+                "type": "json_schema",
+                "json_schema": {
+                    "name": "extraction_contract_v1",
+                    "schema": request_schema,
+                    "strict": True,
+                },
+            },
+            ensure_ascii=False,
+        )
+        literal_format = self._sql_literal(response_format)
+        endpoint = self._sql_literal(self.endpoint)
+        expression = (
+            f"ai_query('{endpoint}', __prompt, "
+            f"responseFormat => '{literal_format}', "
+            "failOnError => false, "
+            f"modelParameters => named_struct('max_tokens', {int(max_tokens)}, "
+            "'temperature', 0.0)) AS __result"
+        )
+        frame = self.spark.createDataFrame([(prompt,)], ["__prompt"])
+        rows = frame.selectExpr(expression).collect()
+        if not rows:
+            raise ModelCallError("ai_query returned no rows", status=0)
+        result = rows[0][0]
+        if hasattr(result, "asDict"):
+            result = result.asDict()
+        if isinstance(result, dict):
+            payload = result
+            error = next(
+                (
+                    value
+                    for key, value in payload.items()
+                    if "error" in str(key).lower() and value
+                ),
+                None,
+            )
+            if error:
+                raise ModelCallError(str(error), status=0, retryable=True)
+            for key in ("response", "result", "value", "output"):
+                if key in payload and payload[key] is not None:
+                    result = payload[key]
+                    break
+            else:
+                non_null = [
+                    value
+                    for key, value in payload.items()
+                    if "error" not in str(key).lower() and value is not None
+                ]
+                result = non_null[0] if len(non_null) == 1 else None
+            if result is None:
+                raise ModelCallError(
+                    "ai_query returned an empty response (keys="
+                    + ",".join(sorted(str(key) for key in payload))
+                    + ")",
+                    status=0,
+                )
+        if result is None:
+            raise ModelCallError("ai_query returned an empty response", status=0)
+        if isinstance(result, str):
+            return result
+        return json.dumps(result, ensure_ascii=False)
 
 
 def sha256_bytes(data):

@@ -45,6 +45,7 @@
 | 2026-12-15 | T-05 | Caché de contenido, mapa de ofertas, métricas de run y MERGEs idempotentes en `storage.py`; notebook con persistencia | 15 tests passed (`test_ai_storage.py`); 238 tests de IA passed; `contract --check` 0; reconciliación con cola y `degraded` cubiertos; Spark/Delta real `[NO VERIFICADO]` | `t05-idempotency.txt` | 0 € |
 | 2026-12-16 | T-06 | 19 escalares `ai_*` y 4 puentes + vista `v_fact_offer_skills_all` en gold; `fact_offers` 29→48 columnas; oferta sin IA conserva `NULL`; `ai_confidence` mínimo | 18 tests passed (`test_ai_gold.py`: 15 puros + 3 Spark locales); `pytest test_pbi_export.py` actualizado en T-06 a 48 columnas físicas (export sigue 31); 0 €; Delta real/conteos `[NO VERIFICADO]` hasta T-08/T-12 | `t06-gold.md`, `verifier-T-06.md` | 0 € |
 | 2026-12-16 | T-07 | Export Power BI aditivo 31→50: 31 columnas actuales intactas (incluida `description_clean`) + 19 `ai_*` nullables; 48 físicas; 6 tablas y `meta.json`; sin puentes | 28 tests passed (`test_pbi_export.py`, puros + Spark locales, escritura local del export); export web intacto (20 columnas sin `description_clean`); verificación APTA CON CAMBIOS (`verifier-T-07.md`, 0 BLOQUEANTE); 0 €; refresh Power BI y export ADLS real `[NO VERIFICADO]` hasta T-08/T-12 | `t07-export.md`, `verifier-T-07.md` | 0 € |
+| 2026-12-16 | T-08 | Tarea `AI_Description_Extraction` en el bundle (`run_if` de gold `ALL_DONE`, timeout 600 s, params `ai_max_workers=4` y `ai_cap_run_eur` default 0.25; override 0.05 en el run de dev) + run de dev | `bundle validate` 0; run 1 `259935718052639` 21 min 04 s, 10/10 tareas SUCCESS, IA `degraded` (14 error, 0 ok) por parseo de `ai_query`; gold/exports siguieron en verde (fail-soft real); corregido `SparkAiQueryModel`, probe `28497813582806` ok, run 2 `178250095234395` 12 min 45 s, 10/10 SUCCESS, IA `degraded` 6 ok + 8 error, 95.385/13.364 tokens estimados por longitud, 0,0627208 € estimados (cap 0,05 superado +0,0127 por reintentos de validación, documentado para T-10); gold 38.863 ofertas sin duplicar, 6 con `ai_*` v6/modelo, puentes 19/4/0/15, export PBI 50 columnas x 38.863 y 6 Parquet; verificado con AzCopy+pyarrow y `tables get`, warehouse `STOPPED`; verificación independiente APTA CON CAMBIOS (0 BLOQUEANTE) | `t08-dev-run.txt`, `verifier-T-08.md` | ~0,75 € estimados (factura real `[NO VERIFICADO]`) |
 
 ## T-01 — Factibilidad, corpus y línea base
 
@@ -330,7 +331,31 @@ irst_seen_at preservado) y
 
 ## T-08 — Job y run de dev
 
-- Pendiente. Ver `evidence/t08-dev-run.txt`.
+- `resources/elt.job.yml` incorpora `AI_Description_Extraction` tras las 4
+  silvers, timeout 600 s, `run_if: ALL_SUCCESS` para la tarea y
+  `Gold_Complete_Catalog` con `run_if: ALL_DONE` (según plan §8.1: tolera el
+  fallo de la IA, pero también hace que gold continúe si falla una silver;
+  cambio de semántica documentado y a confirmar en la revisión/T-12); params
+  `ai_max_workers` y `ai_cap_run_eur` (default 0.25; override 0.05 en el run
+  de dev). `bundle validate -t dev` 0.
+- Run 1 `259935718052639` (21 min 04 s, 10/10 SUCCESS): IA `degraded` 14
+  error/0 ok; el parseo de `ai_query` descartaba la respuesta; gold/exports
+  siguieron (fail-soft real). Corregido `SparkAiQueryModel` (schema_version
+  fuera del request JSON Schema, lectura robusta del STRUCT response/error) +
+  probe de una llamada ok.
+- Run 2 `178250095234395` (12 min 45 s, 10/10 SUCCESS): IA `degraded` con
+  6 ok + 8 error de validación (`seniority`/`languages` evidencia), 31.529 en
+  cola; 95.385/13.364 tokens y 0,0627208 € (cap 0,05 superado en 0,0127;
+  T-10 endurece hard stop con coste real). Gold: 38.863 ofertas (sin
+  duplicar), 6 con `ai_*` (`prompt_v6`, modelo 70B), puentes 19 skills / 4
+  languages / 0 certifications / 15 benefits, vista de skills 6 columnas.
+  Export PBI: 6 Parquet, `fact_offers` 38.863 x 50 columnas, `data_date`
+  2026-12-16. Verificado sin abrir warehouse (`STOPPED`): AzCopy+SAS, pyarrow
+  y `tables get`; `ops.ai_extraction_runs` 2 filas, sin duplicados; silver
+  15 descripciones actuales y 8745 ofertas mapeadas.
+- Observación: 8731 ofertas tienen descripción vacía (skipped); se
+  documenta para T-12. Coste T-08 ~0,75 € estimados (techo 1,00 €; factura
+  real `[NO VERIFICADO]`). Detalle en `evidence/t08-dev-run.txt`.
 
 ## T-09 — Observabilidad y revisión
 
@@ -361,10 +386,10 @@ irst_seen_at preservado) y
 | T-01 | ≤ 0,05 € | ~0,01 € |
 | T-02 | 3,0 € (aprobado 2026-12-14) | ≈2,82 € (etiquetas ≈1,72 € + bake-off 0,592934 € + v5/70b 0,296362 € + retry dev 0,008153 € + test 0,203084 €; `test` ejecutado 2026-12-15 `passed=false` con 3 fallos; T-02 cerrada por aceptación explícita/desviación aprobada 2026-12-15; umbrales sin cambios; 0 € de gasto nuevo) |
 | T-03–T-05 | ≤ 0,10 € | 0,045570 € (T-04 smoke real; factura [NO VERIFICADO]) |
-| T-06–T-08 | ~0,30 € | 0 € |
-| T-09–T-11 | 0 € | 0 € |
+| T-06-T-08 | ~0,30 € | ~0,75 € estimados (T-08; factura real `[NO VERIFICADO]`) |
+| T-09-T-11 | 0 € | 0 € |
 | T-12 | run ordinario + tokens + refresh | 0 € |
-| **Total desarrollo** | **~3,4 €** | **≨2,87 €** (sin smokes históricos; ≨2,89 € con ellos) |
+| **Total desarrollo** | **~3,4 €** | **~3,62 €** estimados (sin smokes históricos; ~3,64 € con ellos) |
 
 Con el bake-off completo (0,592934 €), la pasada nueva `v5/70b` (0,296362 €),
 el retry de la fila truncada `dev` (0,008153 €) y la pasada única `test`
