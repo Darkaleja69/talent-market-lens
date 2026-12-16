@@ -449,7 +449,7 @@
   - **Cierre:** Re-verificación independiente **APTA CON CAMBIOS** (`verifier-T-06.md`; 0 BLOQUEANTE; B-1/B-2/M-1/M-3 cerrados y M-2 corregido en este cierre), 18 tests (`test_ai_gold.py`: 15 puros + 3 Spark), 48 columnas físicas en `gold.fact_offers` (29 + 19 `ai_*`), 4 puentes + vista `v_fact_offer_skills_all`, coste 0 €. Conteos reales en Delta quedan `[NO VERIFICADO]` hasta T-08/T-12.
   - **Estimación:** 5–7 h; diff ~300–400 líneas.
 
-- [ ] **T-07 — Export de Power BI aditivo (31→50)**
+- [x] **T-07 — Export de Power BI aditivo (31→50)**
   - **Objetivo:** incluir las 19 columnas escalares en `gold/pbi_export` sin
     tocar las 31 actuales, sin tablas puente y sin visuales.
   - **Entregable:** `PBI_FACT_OFFERS_COLUMNS` y tests actualizados a 50 columnas;
@@ -464,6 +464,7 @@
     ejecutar sin ella, queda `[NO VERIFICADO]` y no se afirma que el informe
     funciona.
   - **Evidencia:** `evidence/t07-export.md`. **Coste: 0 € + refresh ordinario.**
+  - **Cierre:** Verificación independiente **APTA CON CAMBIOS** (`verifier-T-07.md`; 0 BLOQUEANTE; M-1/M-2 corregidos), 50 columnas únicas (31 actuales intactas + 19 `ai_*` nullables), 48 físicas = 48 gold + `GeoCountry`/`GeoRegion`, 6 tablas y `meta.json` intactos, sin puentes, `description_clean` conservada, coste 0 €. Refresh completo de Power BI y export ADLS real quedan `[NO VERIFICADO]` hasta T-08/T-12.
   - **Estimación:** 3–5 h; diff ~200–300 líneas.
 
 - [ ] **T-08 — Tarea en el job y run de dev**

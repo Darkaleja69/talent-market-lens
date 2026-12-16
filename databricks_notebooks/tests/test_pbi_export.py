@@ -1,7 +1,8 @@
 """Tests for the Power BI report export module.
 
-Pure tests lock the full column contract (31 columns of ``fact_offers`` plus
-the five dimensions), the ``meta.json`` payload (always ``full``/``pbi``) and
+Pure tests lock the full column contract (50 columns of ``fact_offers``: the
+31 existing report columns plus the 19 nullable AI scalars, and the five
+dimensions), the ``meta.json`` payload (always ``full``/``pbi``) and
 the per-target destination helper. The Spark tests reuse the geography owned by
 ``Prepare_Web_Export`` (``REGION_MAP`` and country normalization) and check the
 ``skills`` text rendering. The write tests use the same Windows fallback as
@@ -41,7 +42,7 @@ requires_spark = pytest.mark.skipif(not _HAS_PYSPARK,
                                     reason="pyspark no instalado")
 
 # ---------------------------------------------------------------------------
-# Contract reference (spec 009, T-02 inventory)
+# Contract reference (spec 009 T-02 inventory + spec 013 T-06/T-07 AI scalars)
 # ---------------------------------------------------------------------------
 
 EXPECTED_FACT_COLUMNS = [
@@ -76,6 +77,25 @@ EXPECTED_FACT_COLUMNS = [
     "GeoCountry",
     "GeoRegion",
     "IsValidPostingDate",
+    "ai_seniority",
+    "ai_years_min",
+    "ai_years_max",
+    "ai_education_level",
+    "ai_education_field",
+    "ai_contract_type",
+    "ai_contract_schedule",
+    "ai_usage_type",
+    "ai_uses_ai",
+    "ai_salary_mentioned",
+    "ai_salary_raw",
+    "ai_salary_min",
+    "ai_salary_max",
+    "ai_salary_currency",
+    "ai_salary_period",
+    "ai_confidence",
+    "ai_prompt_version",
+    "ai_model",
+    "ai_extracted_at",
 ]
 
 EXPECTED_CALENDAR_COLUMNS = [
@@ -114,22 +134,22 @@ EXPECTED_WEB_FACT_COLUMNS = [
 # ---------------------------------------------------------------------------
 
 
-def test_fact_offers_contract_has_31_unique_columns():
+def test_fact_offers_contract_has_50_unique_columns():
     assert p.PBI_FACT_OFFERS_COLUMNS == EXPECTED_FACT_COLUMNS
-    assert len(p.PBI_FACT_OFFERS_COLUMNS) == 31
-    assert len(set(p.PBI_FACT_OFFERS_COLUMNS)) == 31
+    assert len(p.PBI_FACT_OFFERS_COLUMNS) == 50
+    assert len(set(p.PBI_FACT_OFFERS_COLUMNS)) == 50
+    # The 31 columns of the report contract stay in their original order.
+    assert p.PBI_FACT_OFFERS_COLUMNS[:31] == EXPECTED_FACT_COLUMNS[:31]
+    # The 19 nullable AI scalars are appended (31 -> 50).
+    assert p.PBI_FACT_OFFERS_COLUMNS[31:] == list(ai_gold.AI_SCALAR_COLUMNS)
 
 
 def test_fact_offers_physical_columns_match_gold_plus_derived_geography():
     physical = [c for c in p.PBI_FACT_OFFERS_COLUMNS
                 if c not in ("GeoCountry", "GeoRegion")]
-    assert len(physical) == 29
-    # T-06 adds the 19 nullable ai_* columns to gold.fact_offers; T-07 exports
-    # them to Power BI (31 -> 50 columns).
-    assert set(physical) <= set(g.FACT_OFFERS_COLUMNS)
+    assert len(physical) == 48
+    assert set(physical) == set(g.FACT_OFFERS_COLUMNS)
     assert len(g.FACT_OFFERS_COLUMNS) == 48
-    assert (set(g.FACT_OFFERS_COLUMNS) - set(physical)
-            == set(ai_gold.AI_SCALAR_COLUMNS))
     assert (set(p.PBI_FACT_OFFERS_COLUMNS) - set(g.FACT_OFFERS_COLUMNS)
             == {"GeoCountry", "GeoRegion"})
 
@@ -138,6 +158,19 @@ def test_report_exports_the_internal_columns_the_model_uses():
     for column in INTERNAL_FACT_COLUMNS:
         assert column in p.PBI_FACT_OFFERS_COLUMNS
         assert column not in w.WEB_FACT_COLUMNS
+    # description_clean stays in the report export; only the web export drops it.
+    assert "description_clean" in p.PBI_FACT_OFFERS_COLUMNS
+    assert "description_clean" not in w.WEB_FACT_COLUMNS
+
+
+def test_report_export_keeps_six_tables_and_does_not_add_bridge_parquets():
+    assert len(p.PBI_TABLES) == 6
+    assert all("ai" not in name and "bridge" not in name
+               for name in p.PBI_TABLES)
+    assert "fact_offer_skills_ai" not in p.PBI_TABLES
+    assert "fact_offer_languages" not in p.PBI_TABLES
+    assert "fact_offer_certifications" not in p.PBI_TABLES
+    assert "fact_offer_benefits" not in p.PBI_TABLES
 
 
 def test_dimension_contracts_are_exact():
@@ -253,6 +286,13 @@ if _HAS_PYSPARK:
         "SalaryMaxAnnual_EUR": T.DoubleType(),
         "SalaryMidAnnual_EUR": T.DoubleType(),
         "skills": T.ArrayType(T.StringType(), True),
+        "ai_years_min": T.IntegerType(),
+        "ai_years_max": T.IntegerType(),
+        "ai_uses_ai": T.BooleanType(),
+        "ai_salary_mentioned": T.BooleanType(),
+        "ai_salary_min": T.DoubleType(),
+        "ai_salary_max": T.DoubleType(),
+        "ai_extracted_at": T.TimestampType(),
     }
     GOLD_FACT_SCHEMA = T.StructType([
         T.StructField(name, _GOLD_TYPES.get(name, T.StringType()), True)
@@ -477,7 +517,7 @@ GEO_SAMPLES = [
 
 
 @requires_spark
-def test_project_fact_offers_exact_31_columns_and_types(spark):
+def test_project_fact_offers_exact_50_columns_and_types(spark):
     out = p.project_fact_offers(
         _gold_fact_df(spark, [{"job_id": "1", "title": "Data Engineer"}]),
         w.region_map_df(spark))
@@ -490,6 +530,15 @@ def test_project_fact_offers_exact_31_columns_and_types(spark):
     assert dtypes["SalaryMidAnnual_EUR"] == "double"
     assert dtypes["GeoCountry"] == "string"
     assert dtypes["GeoRegion"] == "string"
+    assert dtypes["ai_seniority"] == "string"
+    assert dtypes["ai_years_min"] == "int"
+    assert dtypes["ai_uses_ai"] == "boolean"
+    assert dtypes["ai_salary_min"] == "double"
+    assert dtypes["ai_extracted_at"] == "timestamp"
+    for column in ai_gold.AI_SCALAR_COLUMNS:
+        assert out.schema[column].nullable
+    assert len(out.columns) == 50
+    assert "description_clean" in out.columns
 
 
 @requires_spark

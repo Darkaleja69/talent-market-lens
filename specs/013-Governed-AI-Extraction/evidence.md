@@ -44,6 +44,7 @@
 | 2026-12-15 | T-04 | Smoke real de 100 ofertas (10 descripciones únicas, 70B congelado, concurrencia 2) | `degraded` fail-soft: 9 `ok` + 1 `error` (`missing_evidence`), 100 ofertas mapeadas, 13 llamadas (reintentos), 72.425/8.669 tokens, p50/p95 9,2/13,7 s, reconciliación ok | `run_t04_smoke.py`, `t04-runner.md` | 0,045570 € (factura real `[NO VERIFICADO]`) |
 | 2026-12-15 | T-05 | Caché de contenido, mapa de ofertas, métricas de run y MERGEs idempotentes en `storage.py`; notebook con persistencia | 15 tests passed (`test_ai_storage.py`); 238 tests de IA passed; `contract --check` 0; reconciliación con cola y `degraded` cubiertos; Spark/Delta real `[NO VERIFICADO]` | `t05-idempotency.txt` | 0 € |
 | 2026-12-16 | T-06 | 19 escalares `ai_*` y 4 puentes + vista `v_fact_offer_skills_all` en gold; `fact_offers` 29→48 columnas; oferta sin IA conserva `NULL`; `ai_confidence` mínimo | 18 tests passed (`test_ai_gold.py`: 15 puros + 3 Spark locales); `pytest test_pbi_export.py` actualizado en T-06 a 48 columnas físicas (export sigue 31); 0 €; Delta real/conteos `[NO VERIFICADO]` hasta T-08/T-12 | `t06-gold.md`, `verifier-T-06.md` | 0 € |
+| 2026-12-16 | T-07 | Export Power BI aditivo 31→50: 31 columnas actuales intactas (incluida `description_clean`) + 19 `ai_*` nullables; 48 físicas; 6 tablas y `meta.json`; sin puentes | 28 tests passed (`test_pbi_export.py`, puros + Spark locales, escritura local del export); export web intacto (20 columnas sin `description_clean`); verificación APTA CON CAMBIOS (`verifier-T-07.md`, 0 BLOQUEANTE); 0 €; refresh Power BI y export ADLS real `[NO VERIFICADO]` hasta T-08/T-12 | `t07-export.md`, `verifier-T-07.md` | 0 € |
 
 ## T-01 — Factibilidad, corpus y línea base
 
@@ -316,8 +317,16 @@ irst_seen_at preservado) y
 
 ## T-07 — Export
 
-- Pendiente. Ver `evidence/t07-export.md`. Incluye refresh real de Power BI o
-  `[NO VERIFICADO]` si no se puede ejecutar sin la persona.
+- `Prepare_PBI_Export.PBI_FACT_OFFERS_COLUMNS`: 31→50 columnas (31 actuales
+  intactas en orden, incluida `description_clean`, + 19 `ai_*` escalares
+  nullables); 48 físicas = 48 gold + `GeoCountry`/`GeoRegion`. `PBI_TABLES`
+  sigue con las 6 tablas y `meta.json` no cambia; no se exportan tablas puente.
+- **28 tests** (`test_pbi_export.py`, puros + Spark locales incluida escritura
+  local del export) en verde; export web intacto (20 columnas sin
+  `description_clean`); 0 €. Detalle en `evidence/t07-export.md`.
+- **Pendiente `[NO VERIFICADO]`:** refresh completo de Power BI con warehouse
+  `STOPPED` (T-12) y export real en ADLS del workspace (T-08); no se afirma que
+  el informe funcione hasta el refresh.
 
 ## T-08 — Job y run de dev
 
