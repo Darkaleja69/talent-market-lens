@@ -39,8 +39,11 @@ conservan intactas.
   suspendido, sin ninguna acción más, y que el ciclo nocturno se ejecute solo.
 - Como operador, quiero que la máquina vuelva a dormir cuando el run termina,
   para no dejarla encendida hasta la mañana.
-- Como operador, quiero que si estoy usando el portátil cuando termina el run
-  (o si nunca llegó a dormirse), la máquina NO se suspenda por debajo de mí.
+- Como operador, quiero que el portátil se suspenda al terminar el run nocturno
+  aunque ya estuviera despierto antes de empezar, siempre que yo no esté
+  usándolo.
+- Como operador, quiero que si estoy usando el portátil cuando termina el run,
+  la máquina NO se suspenda por debajo de mí.
 - Como operador, quiero que un run nocturno que no llega a despertarse (máquina
   desenchufada) se recupere igual que hoy, sin cambios.
 - Como mantenedor, quiero evidencia auditable de qué decidió hacer la máquina
@@ -61,12 +64,13 @@ cambio observable.
 **Criterio de aceptación (EARS):** Cuando el supervisor arranque con
 `-SuspendWhenDone` (solo lo pasa la tarea programada) y finalice por cualquier
 camino (cierre normal, run pendiente, recuperación fallida o fallo de
-pre-vuelo), el sistema deberá suspender la máquina solo si se cumplen las tres
-condiciones: (1) se pidió suspender, (2) la máquina estaba suspendida justo
-antes del run (la tarea la despertó, según los eventos Kernel-Power 42/107) y
-(3) no hay actividad física de usuario reciente (umbral 600 s). Cuando no se
-pida suspender o la máquina ya estuviera despierta, el sistema NO deberá
-suspenderla y dejará la decisión al plan de energía habitual.
+pre-vuelo), el sistema deberá suspender la máquina si se cumplen las dos
+condiciones: (1) se pidió suspender y (2) no hay actividad física de usuario
+reciente (umbral 600 s), tanto si la tarea despertó la máquina como si ya
+estaba despierta antes del run. Si no se puede leer la inactividad
+(`GetLastInputInfo` no disponible) y la máquina no la despertó la tarea, no se
+suspenderá por seguridad. Cuando no se pida suspender (run manual), el sistema
+NO deberá suspenderla.
 
 ### RF-3 — Espera de red tras el despertar
 
@@ -111,8 +115,9 @@ P/Invoke sobre `powrprof.dll`/`user32.dll`):
   `GetLastInputInfo`; `$null` cuando no se puede leer (la decisión lo trata
   como "inactividad desconocida" y no bloquea: la puerta 2 ya garantizó que
   el usuario no estaba al empezar).
-- `Test-NightSuspendDecision`: las tres puertas de RF-2, pura y testable
-  offline.
+- `Test-NightSuspendDecision`: las puertas de RF-2 (suspensión pedida,
+  inactividad suficiente y cautela si la inactividad es desconocida en una
+  máquina no despertada por la tarea), pura y testable offline.
 - `Wait-NightNetwork` / `Test-NightTcpProbe`: espera acotada (RF-3).
 - `Invoke-NightSuspend`: la llamada S3 (`SetSuspendState(false, false,
   false)`); con hibernación desactivada (T-01) no puede degradar a S4.
@@ -143,10 +148,13 @@ Integración en `run_pipeline_supervised.ps1`:
 | T-06a | Despertar con corriente verificado (2026-12-14 17:25): máquina suspendida en S3, temporizador RTC dispara y `powercfg /lastwake` acredita el despertar a nombre de la tarea de prueba (`Windows ejecutará la tarea programada 'NT TASK\TMLS_WakeTest' que solicitó la reactivación`). Nota: el despertar se adelanta hasta ~1 min al trigger; la verificación del marcador del test se hizo antes de la hora del trigger (defecto del script de prueba, no del mecanismo) | Hecho el 2026-12-14 |
 | T-06b | Noche completa de producción (máquina enchufada y dormida a las 00:00, trigger desde T-02b) | Pendiente |
 | T-07 | Documentación: RUNBOOK §10.4, nota en `docs/costs.md`, aviso del flag en `AGENTS.md` | Hecho el 2026-12-13 |
+| T-08 | Suspensión al terminar aunque la máquina ya estuviera despierta (2026-12-16): se elimina la puerta `woken_by_task`, se mantiene el umbral de inactividad de 600 s y la cautela si la inactividad es desconocida; actualizados spec, código y tests | Hecho el 2026-12-16 |
 
 ## Verificación real de cierre de spec
 
-0. **Evidencia intermedia (noche 2026-12-13 → 14, máquina despierta):** el
+0. **Evidencia intermedia (noche 2026-12-13 → 14, máquina despierta):** con la
+   regla vigente entonces (T-08 la cambió el 2026-12-16 para suspender también
+   con la máquina ya despierta si el usuario está inactivo), el
    primer run de producción con el supervisor nuevo cerró con `Fin pipeline`
    (23:00:05 → 03:53:22, `run_state` `closed`, trigger `_READY` escrito) y la
    decisión nocturna quedó registrada en `suspend-2026-12-13.json`
