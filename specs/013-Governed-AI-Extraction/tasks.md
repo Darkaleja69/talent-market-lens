@@ -527,7 +527,7 @@
   - **Estimación:** 3–5 h; diff ~200–300 líneas (real ~650–700, desviación
     registrada).
 
-- [ ] **T-10 — Seguridad, adversarios y hard stop de coste**
+- [x] **T-10 — Seguridad, adversarios y hard stop de coste**
   - **Objetivo:** demostrar que la descripción no puede cambiar el contrato y que
     el coste no se desborda.
   - **Entregable:** tests adversarios de inyección, delimitadores, JSON malicioso,
@@ -541,6 +541,25 @@
   - **Hecho cuando:** los tests pasan y el informe de seguridad no tiene
     `BLOQUEANTE`.
   - **Evidencia:** `evidence/t03-security.md`, `t10-cost.md`. **Coste: 0 €.**
+  - **Cierre 2026-12-16 (correcciones de revisión):** `RunBudget` en
+    `runner.py` reserva por intento (reintentos incluidos), liquida exactamente
+    una vez por intento (sin doble `settle`; cubre excepción tras respuesta
+    válida y concurrencia) y deja `queued`/corta con `budget_exhausted`; el uso
+    se normaliza y el coste se liquida antes de `parse_content`, de modo que
+    JSON inválido/truncado (incluido `finish_reason=length`) conserva tokens,
+    coste y reintentos; límite 0 bloquea estimaciones positivas (coste 0 puede
+    reservarse) y el cap efectivo se aplica también con estimación `cost_zero`;
+    `hard_stop`/`hard_stop_reason` reflejan también el corte de
+    reintento (`run_cap`/`month_cap`, se conserva `month_cap_exhausted`);
+    `cost.month_to_date_eur` + `storage.month_to_date_cost` leen
+    `ops.ai_extraction_runs` sin warehouse y el notebook pasa
+    `month_to_date_eur`; tests adversarios y de coste ampliados (43 = 19
+    security + 24 cost; + 47 runner/idempotencia/storage = 90 passed;
+    `test_ai_docs.py` 12 passed con el test del stub `metrics --last`
+    actualizado al contrato real de T-09); `contract --check` 0;
+    `convergence --check` 14/14 RF 0; sin BLOQUEANTE de seguridad; coste 0 €.
+    Límites y fallback en `t10-cost.md`/`t03-security.md`; factura real
+    `[NO VERIFICADO]` hasta T-12.
   - **Estimación:** 4–6 h; diff ~200–300 líneas.
 
 - [ ] **T-11 — Protocolo de agentes, convergencia y `AGENTS.md`**

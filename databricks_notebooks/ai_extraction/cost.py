@@ -7,6 +7,7 @@ the endpoint must be preferred. Costs are converted to EUR with
 """
 from __future__ import annotations
 
+import datetime as dt
 import math
 import re
 
@@ -64,6 +65,50 @@ def unit_cost_eur(input_tokens, output_tokens, model, usd_per_eur=DEFAULT_USD_PE
         + max(0, output_tokens) * prices["output"]
     ) / 1_000_000
     return usd / usd_per_eur
+
+
+def _as_utc(value):
+    if isinstance(value, dt.datetime):
+        moment = value
+    elif isinstance(value, dt.date):
+        moment = dt.datetime(value.year, value.month, value.day, tzinfo=dt.timezone.utc)
+    elif isinstance(value, str) and value.strip():
+        try:
+            moment = dt.datetime.fromisoformat(value.strip().replace("Z", "+00:00"))
+        except ValueError:
+            return None
+    else:
+        return None
+    if moment.tzinfo is None:
+        return moment.replace(tzinfo=dt.timezone.utc)
+    return moment.astimezone(dt.timezone.utc)
+
+
+def month_to_date_eur(runs, now=None, month_of=None):
+    """Sum estimated cost of the runs started in the same UTC month.
+
+    ``runs`` are dicts like the rows of ``ops.ai_extraction_runs``;
+    ``month_of`` defaults to ``now`` (current UTC time). Rows without a usable
+    ``started_at`` or with a negative/non-numeric cost are ignored so a
+    malformed row can never hide or inflate the budget.
+    """
+    reference = _as_utc(now) or dt.datetime.now(dt.timezone.utc)
+    month_ref = _as_utc(month_of) or reference
+    total = 0.0
+    for row in runs or []:
+        if not isinstance(row, dict):
+            continue
+        started = _as_utc(row.get("started_at") or row.get("finished_at"))
+        if started is None:
+            continue
+        if (started.year, started.month) != (month_ref.year, month_ref.month):
+            continue
+        value = row.get("cost_estimate_eur")
+        if isinstance(value, bool) or not isinstance(value, (int, float)):
+            continue
+        if value > 0 and math.isfinite(value):
+            total += float(value)
+    return total
 
 
 def estimate(

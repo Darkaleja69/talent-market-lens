@@ -47,6 +47,7 @@
 | 2026-12-16 | T-07 | Export Power BI aditivo 31→50: 31 columnas actuales intactas (incluida `description_clean`) + 19 `ai_*` nullables; 48 físicas; 6 tablas y `meta.json`; sin puentes | 28 tests passed (`test_pbi_export.py`, puros + Spark locales, escritura local del export); export web intacto (20 columnas sin `description_clean`); verificación APTA CON CAMBIOS (`verifier-T-07.md`, 0 BLOQUEANTE); 0 €; refresh Power BI y export ADLS real `[NO VERIFICADO]` hasta T-08/T-12 | `t07-export.md`, `verifier-T-07.md` | 0 € |
 | 2026-12-16 | T-08 | Tarea `AI_Description_Extraction` en el bundle (`run_if` de gold `ALL_DONE`, timeout 600 s, params `ai_max_workers=4` y `ai_cap_run_eur` default 0.25; override 0.05 en el run de dev) + run de dev | `bundle validate` 0; run 1 `259935718052639` 21 min 04 s, 10/10 tareas SUCCESS, IA `degraded` (14 error, 0 ok) por parseo de `ai_query`; gold/exports siguieron en verde (fail-soft real); corregido `SparkAiQueryModel`, probe `28497813582806` ok, run 2 `178250095234395` 12 min 45 s, 10/10 SUCCESS, IA `degraded` 6 ok + 8 error, 95.385/13.364 tokens estimados por longitud, 0,0627208 € estimados (cap 0,05 superado +0,0127 por reintentos de validación, documentado para T-10); gold 38.863 ofertas sin duplicar, 6 con `ai_*` v6/modelo, puentes 19/4/0/15, export PBI 50 columnas x 38.863 y 6 Parquet; verificado con AzCopy+pyarrow y `tables get`, warehouse `STOPPED`; verificación independiente APTA CON CAMBIOS (0 BLOQUEANTE) | `t08-dev-run.txt`, `verifier-T-08.md` | ~0,75 € estimados (factura real `[NO VERIFICADO]`) |
 | 2026-12-16 | T-09 | Auditoría, muestra determinista de revisión (`ops.ai_review`/`gold.v_ai_review_sample`), check `ai_extraction_status` en `Publish_Run_Summary` y `cli.py metrics --last` | 16 tests passed (`test_ai_metrics.py`), 77 `test_run_metrics.py` passed; `cli.py metrics --last` exit 0 sobre run real `178250095234395` (6 ofertas, 83 filas, sin PII) y exit 1 con `--cap-run-eur 0.05` (cap real del run); snapshot regenerable con `evidence/make_t09_snapshot.py`; verificación APTA CON CAMBIOS (0 BLOQUEANTE de código; higiene de staging); 0 € (sin run nuevo; escritura Delta de `ops.ai_review` y muestra 10–20 verificadas en T-12) | `t09-metrics.txt`, `t09-review-sample.md`, `make_t09_snapshot.py`, `verifier-T-09.md` | 0 € |
+| 2026-12-16 | T-10 | Seguridad adversaria y hard stop de coste: presupuesto por intento con reintentos y liquidación única (`RunBudget`), uso/coste contabilizado antes de parsear el contenido, `month_to_date_eur` cableado en el notebook y tests adversarios | 43 tests `test_ai_security.py`/`test_ai_cost.py` (19 + 24) + 47 runner/idempotencia/storage = 90 passed; `test_ai_docs.py` 12 passed; `month_to_date_cost` sin warehouse; `contract --check` 0; `convergence --check` 14/14 RF 0; correcciones de revisión y verificación: sin doble `settle`, tokens/coste/reintentos en JSON inválido/truncado (`finish_reason=length`), límite 0 bloquea estimaciones positivas, cap efectivo también con estimación `cost_zero`, `hard_stop`/`hard_stop_reason` en corte de reintento (`budget_exhausted`, `run_cap`/`month_cap`), precisión de límites con concurrencia y test del stub `metrics --last` actualizado al contrato real de T-09; sin BLOQUEANTE de seguridad; 0 € | `t10-cost.md`, `t03-security.md`, `verifier-T-10.md` | 0 € |
 
 ## T-01 — Factibilidad, corpus y línea base
 
@@ -393,7 +394,40 @@ irst_seen_at preservado) y
 
 ## T-10 — Seguridad y coste
 
-- Pendiente. Ver `evidence/t03-security.md` y `t10-cost.md`.
+- `runner.py`: `RunBudget` reserva la estimación conservadora de una llamada
+  por intento (incluidos reintentos), liquida el coste real **una sola vez por
+  intento** (bandera `settled`; cubre excepción tras respuesta válida y
+  concurrencia) y, si no cabe, deja `queued` (descripción no iniciada) o corta
+  el reintento (`budget_exhausted`). El contenido se extrae sin parsear:
+  `normalize_usage` (con `usage` explícito o estimación por longitud), coste y
+  liquidación se calculan **antes** de `parse_content`, así que JSON
+  inválido/truncado (incluido `finish_reason=length`) conserva tokens, coste y
+  reintentos. `RunBudget` con límite 0 bloquea cualquier estimación positiva
+  (una llamada de coste 0 puede reservarse) y el cap efectivo se aplica también
+  con estimación `cost_zero`. `hard_stop`/`hard_stop_reason`
+  reflejan cola y corte de reintento (`run_cap` o `month_cap`; se conserva
+  `month_cap_exhausted`); `usd_per_eur` se propaga.
+- `cost.py`: `month_to_date_eur` suma costes del mes UTC ignorando filas
+  inválidas; `storage.month_to_date_cost` lee `ops.ai_extraction_runs` con el
+  Spark del job sin SQL warehouse; `ai_extraction_build.ipynb` lo calcula y
+  pasa `month_to_date_eur` al runner (cierra la desviación de T-08: reintentos
+  y techo mensual).
+- Tests adversarios y de coste: `43 passed` (19 `test_ai_security.py` + 24
+  `test_ai_cost.py`, incluyendo JSON malicioso/claves duplicadas/NaN, campos
+  extra, PII sin eco, `degraded` no rompe gold, presupuesto con reintentos que
+  deja `queued`, `month_to_date`, cableado del notebook, liquidación única con
+  uno y dos workers, JSON truncado con `usage` explícito y
+  `finish_reason=length`, límite 0, `cost_zero` con cap efectivo y uso real, y
+  corte de reintento sin cola run/mes) y
+  `47 passed` en runner/idempotencia/storage (`90 passed` combinados).
+  `test_ai_docs.py` `12 passed`; el test del stub `metrics --last` se actualizó
+  al contrato real de T-09 (snapshot exit 0; sin snapshot exit 3), como ya
+  anticipaba F-19 de T-03.
+- Límites/fallback en `evidence/t10-cost.md`; nombres propios
+  `[NO VERIFICADO]`; tokens/coste estimados por longitud con
+  `SparkAiQueryModel` y factura real `[NO VERIFICADO]`. Informe de seguridad
+  sin `BLOQUEANTE`; verificación independiente en `verifier-T-10.md`. Coste
+  0 € (sin red, sin clúster, sin SQL).
 
 ## T-11 — Protocolo y convergencia
 

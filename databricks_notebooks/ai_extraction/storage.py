@@ -655,6 +655,26 @@ def merge_run(spark, row, catalog=None, schema=OPS_SCHEMA):
     return table
 
 
+def month_to_date_cost(spark, catalog=None, schema=OPS_SCHEMA, now=None):
+    """Estimated EUR spent by extraction runs started in the current month.
+
+    Reads ``ops.ai_extraction_runs`` through the job Spark session (no SQL
+    warehouse); a missing table means no previous spend (0.0).
+    """
+    from ai_extraction import cost
+
+    table = table_name(catalog, schema, RUNS_NAME)
+    if not spark.catalog.tableExists(table):
+        return 0.0
+    rows = [
+        row.asDict(recursive=True)
+        for row in spark.sql(
+            f"SELECT started_at, finished_at, cost_estimate_eur FROM {table}"
+        ).collect()
+    ]
+    return cost.month_to_date_eur(rows, now=now)
+
+
 def load_cached_descriptions(spark, version_id, catalog=None, schema=SILVER_SCHEMA):
     """Load ``ok`` extraction records for one version as a runner cache."""
     table = table_name(catalog, schema, DESCRIPTIONS_NAME)

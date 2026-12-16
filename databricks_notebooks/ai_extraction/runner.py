@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import threading
 import time
 import unicodedata
 import urllib.error
@@ -330,22 +331,16 @@ def _prompt_text(messages):
     return "\n\n".join(str(message.get("content") or "") for message in messages)
 
 
-def _parse_response(response, messages):
+def _extract_response(response):
+    """Extract content, usage and finish_reason without parsing the content."""
     if isinstance(response, str):
-        content, raw_usage, finish_reason = response, {}, None
-    elif isinstance(response, dict) and "choices" in response:
+        return response, {}, None
+    if isinstance(response, dict) and "choices" in response:
         parsed = bakeoff.parse_response(response)
-        content = parsed["content"]
-        raw_usage = parsed["usage"]
-        finish_reason = parsed.get("finish_reason")
-    elif isinstance(response, dict):
-        return response, response, {}, None
-    else:
-        raise ValueError("invalid model response type")
-    extraction = bakeoff.parse_content(content)
-    if not isinstance(content, str):
-        content = json.dumps(extraction, ensure_ascii=False)
-    return extraction, content, raw_usage, finish_reason
+        return parsed["content"], parsed["usage"], parsed.get("finish_reason")
+    if isinstance(response, dict):
+        return response, {}, None
+    raise ValueError("invalid model response type")
 
 
 def _validation_error(result):
@@ -356,6 +351,66 @@ def _validation_error(result):
     if isinstance(first, dict):
         return f"invalid_extraction: {first.get('path')}: {first.get('error')}"
     return f"invalid_extraction: {first}"
+
+
+class RunBudget:
+    """Thread-safe reservation budget for one run (audit + hard stop).
+
+    Every call attempt reserves the conservative estimate of one call before
+    it starts; when the call finishes, the actual cost is settled exactly once
+    and the reservation released. Retries therefore count against the cap too,
+    and a description that cannot reserve never calls the model and stays
+    queued. A zero limit blocks any reservation whose cost estimate is
+    positive; a zero-cost attempt may still be reserved.
+    """
+
+    def __init__(self, limit_eur, call_estimate_eur):
+        self.limit_eur = None if limit_eur is None else float(limit_eur)
+        self.call_estimate_eur = max(0.0, float(call_estimate_eur))
+        self.spent_eur = 0.0
+        self.reserved_eur = 0.0
+        self._lock = threading.Lock()
+
+    def reserve(self):
+        with self._lock:
+            if self.limit_eur is not None:
+                projected = self.spent_eur + self.reserved_eur + self.call_estimate_eur
+                if projected > self.limit_eur + 1e-9:
+                    return False
+            self.reserved_eur += self.call_estimate_eur
+            return True
+
+    def settle(self, actual_cost_eur):
+        with self._lock:
+            self.reserved_eur = max(0.0, self.reserved_eur - self.call_estimate_eur)
+            self.spent_eur += max(0.0, float(actual_cost_eur))
+            return self.spent_eur
+
+    def snapshot(self):
+        with self._lock:
+            return {
+                "spent_eur": self.spent_eur,
+                "reserved_eur": self.reserved_eur,
+            }
+
+
+def _queued_record(description_hash_value, version_id, extracted_at=None):
+    return {
+        "description_hash": description_hash_value,
+        "version_id": version_id,
+        "status": "queued",
+        "validation_status": None,
+        "extraction_json": None,
+        "normalized_json": None,
+        "error": None,
+        "attempts": 0,
+        "input_tokens": 0,
+        "output_tokens": 0,
+        "cost_estimate_eur": 0.0,
+        "latency_ms": 0.0,
+        "cache_hit": False,
+        "extracted_at": extracted_at,
+    }
 
 
 def _process_one(
@@ -372,6 +427,9 @@ def _process_one(
     retry_cap_s,
     sleep_fn,
     now_fn,
+    *,
+    budget=None,
+    usd_per_eur=cost.DEFAULT_USD_PER_EUR,
 ):
     prompt_text = _prompt_text(messages)
     attempts = 0
@@ -382,7 +440,14 @@ def _process_one(
     last_error = None
     last_latency = 0.0
     for attempt in range(1, max_retries + 2):
+        if budget is not None and not budget.reserve():
+            if attempt == 1:
+                return _queued_record(description_hash_value, version["version_id"])
+            last_error = "budget_exhausted: cap reached before retry"
+            break
         attempts = attempt
+        call_cost = 0.0
+        settled = False
         started = time.perf_counter()
         try:
             response = client(
@@ -393,17 +458,23 @@ def _process_one(
             )
             latency_ms = (time.perf_counter() - started) * 1000
             last_latency = latency_ms
-            extraction, raw_content, raw_usage, _finish_reason = _parse_response(
-                response, messages
-            )
+            content, raw_usage, _finish_reason = _extract_response(response)
             usage = bakeoff.normalize_usage(
-                raw_usage, prompt_text, raw_content, contract.MODEL, latency_ms
+                raw_usage, prompt_text, content, contract.MODEL, latency_ms
             )
             input_tokens += usage["input_tokens"]
             output_tokens += usage["output_tokens"]
-            total_cost += cost.unit_cost_eur(
-                usage["input_tokens"], usage["output_tokens"], contract.MODEL
+            call_cost = cost.unit_cost_eur(
+                usage["input_tokens"],
+                usage["output_tokens"],
+                contract.MODEL,
+                usd_per_eur,
             )
+            total_cost += call_cost
+            if budget is not None:
+                budget.settle(call_cost)
+                settled = True
+            extraction = bakeoff.parse_content(content)
             result = validate.validate_extraction(
                 extraction, description=description, schema=schema
             )
@@ -432,12 +503,18 @@ def _process_one(
             }
         except ModelCallError as exc:
             last_latency = (time.perf_counter() - started) * 1000
+            if budget is not None and not settled:
+                budget.settle(call_cost)
+                settled = True
             last_error = _error_text(exc)
             if not exc.retryable or attempt > max_retries:
                 break
             sleep_fn(bakeoff.retry_delay(attempt, retry_base_s, retry_cap_s))
         except Exception as exc:  # noqa: BLE001 - row errors never abort the run
             last_latency = (time.perf_counter() - started) * 1000
+            if budget is not None and not settled:
+                budget.settle(call_cost)
+                settled = True
             last_error = _error_text(f"{type(exc).__name__}: {exc}")
             if attempt > max_retries:
                 break
@@ -484,6 +561,14 @@ def _percentile(values, percentile):
     upper = min(lower + 1, len(ordered) - 1)
     weight = position - lower
     return ordered[lower] + (ordered[upper] - ordered[lower]) * weight
+
+
+def _hard_stop_reason(estimate, stopped, effective_cap, cap_run_eur):
+    if not stopped or estimate.get("hard_stop"):
+        return estimate["reason"]
+    if effective_cap < float(cap_run_eur) - 1e-9:
+        return "month_cap"
+    return "run_cap"
 
 
 def reconcile(summary):
@@ -643,6 +728,15 @@ def run_extraction(
         }
 
     effective_cap = estimate["effective_cap_eur"]
+    call_estimate = cost.unit_cost_eur(
+        input_tokens_estimate,
+        output_tokens_estimate,
+        contract.MODEL,
+        usd_per_eur,
+    )
+    # The effective cap is enforced even when the call estimate is zero, so a
+    # model that reports real usage above the cap cannot run unbounded.
+    budget = RunBudget(effective_cap, call_estimate)
     remaining_allowed = list(allowed)
     while remaining_allowed:
         batch_digests = remaining_allowed[:batch_size]
@@ -674,6 +768,8 @@ def run_extraction(
                     retry_cap_s,
                     sleep_fn,
                     now_fn,
+                    budget=budget,
+                    usd_per_eur=usd_per_eur,
                 )
                 for digest, info, messages in pending_batch
             ]
@@ -695,6 +791,8 @@ def run_extraction(
                         retry_cap_s,
                         sleep_fn,
                         now_fn,
+                        budget=budget,
+                        usd_per_eur=usd_per_eur,
                     )
                     for digest, info, messages in pending_batch
                 ]
@@ -709,7 +807,6 @@ def run_extraction(
         if (
             remaining_allowed
             and effective_cap > 0
-            and estimate["reason"] != "cost_zero"
             and spent >= effective_cap
         ):
             for digest in remaining_allowed:
@@ -767,6 +864,14 @@ def run_extraction(
         record["error"] for record in ordered_records if record["status"] == "error" and record["error"]
     ]
     finished_at = now_fn()
+    budget_exhausted = any(
+        record["status"] == "error"
+        and str(record.get("error") or "").startswith("budget_exhausted")
+        for record in ordered_records
+    )
+    hard_stop = (
+        bool(estimate["hard_stop"]) or counts["queued"] > 0 or budget_exhausted
+    )
     summary = {
         "status": "degraded" if counts["error"] > 0 else "ok",
         "version_id": version_id,
@@ -786,8 +891,10 @@ def run_extraction(
         "cost_estimate_usd": total_cost * usd_per_eur,
         "latency_p50_ms": _percentile(latencies, 0.50),
         "latency_p95_ms": _percentile(latencies, 0.95),
-        "hard_stop": bool(estimate["hard_stop"]) or bool(queued),
-        "hard_stop_reason": estimate["reason"],
+        "hard_stop": hard_stop,
+        "hard_stop_reason": _hard_stop_reason(
+            estimate, hard_stop, effective_cap, cap_run_eur
+        ),
         "error_summary": "; ".join(error_messages)[:MAX_ERROR_CHARS] or None,
         "started_at": started_at,
         "finished_at": finished_at,

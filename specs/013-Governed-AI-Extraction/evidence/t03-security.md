@@ -24,7 +24,7 @@
 ## Casos adversarios cubiertos
 
 `python -m pytest databricks_notebooks/tests/test_ai_security.py -q` →
-**16 passed** (0,45 s).
+**16 passed** (0,45 s; 19 tras añadir los casos adversarios de T-10).
 
 | Caso | Qué se comprueba |
 |---|---|
@@ -101,3 +101,27 @@ cruda, no en el objeto ya normalizado.
   envía al modelo para extraer los campos; no se persiste el prompt ni la
   respuesta cruda con PII en logs de T-03. El diseño de T-05 debe conservar solo
   la extracción y el JSON validado, no la entrada.
+
+## T-10 — Revisión adversaria y cierre de seguridad (2026-12-16)
+
+- Revisión de adversarios con `test_ai_security.py` + `test_ai_cost.py`:
+  **`43 passed`** (19 security + 24 cost; incluye inyección en descripción y
+  metadatos, delimitadores falsos escapados, JSON malicioso con claves
+  duplicadas y `NaN`/`Infinity`, campos extra rechazados por esquema, PII
+  email/teléfono en valores/evidencia/moneda/raw sin eco en errores, reparación
+  de evidencia junto a PII, y `degraded` que no rompe gold). La muestra de
+  revisión sin contactos vía `redact_pii` se prueba en T-09
+  (`test_ai_metrics.py`), fuera de los 43/90 re-ejecutados en T-10. Tras la
+  revisión de T-10 se añadieron y pasan: liquidación única del presupuesto (sin
+  doble `settle`), tokens/coste y reintentos en JSON inválido/truncado
+  (`finish_reason=length` incluido), límite 0 en `RunBudget`, `cost_zero` con
+  cap efectivo cuando el modelo devuelve uso real, y `hard_stop=True` cuando el
+  cap solo corta un reintento (`run_cap`/`month_cap`).
+- Límites que siguen abiertos y documentados: detección fiable de nombres
+  propios `[NO VERIFICADO]` (revisión humana T-09/T-12), teléfonos con formato
+  atípico y resistencia semántica total del LLM (mitigada con prompt/esquema,
+  validación y muestreo; el modelo real puede fallar por fila y queda
+  `degraded` fail-soft). Fallback: `ServingEndpointModel` REST y
+  `SparkAiQueryModel` `ai_query`; no se activa Azure OpenAI sin aprobación.
+- **Sin `BLOQUEANTE`** tras revisión: los tests adversarios y de coste pasan sin
+  red ni clúster.

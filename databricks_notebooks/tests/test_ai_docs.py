@@ -1,9 +1,10 @@
-"""Governance tests: convergence matrix, RF-13 docs inventory and CLI stubs.
+"""Governance tests: convergence matrix, RF-13 docs inventory and CLI checks.
 
 The convergence check validates the ``RF → command → evidence → status`` matrix
 structurally; T-03 does not require the rows to be green yet (that is T-11/T-12).
 The docs check reports missing RF-13 documents as ``[NO VERIFICADO]``.
 """
+import json
 import sys
 from pathlib import Path
 
@@ -151,8 +152,14 @@ def test_docs_check_of_the_repository_lists_every_path():
     assert all(check["status"] in ("ok", "[NO VERIFICADO]") for check in result["checks"])
 
 
-def test_metrics_last_is_an_honest_stub(capsys):
-    assert cli.main(["metrics", "--last"]) == 3
+def test_metrics_last_reads_the_snapshot_and_reports_missing_input(
+    capsys, monkeypatch, tmp_path
+):
+    assert cli.main(["metrics", "--last"]) == 0
     captured = capsys.readouterr()
-    assert "T-09" in captured.out
-    assert "not_implemented" in captured.out
+    parsed = json.loads(captured.out)
+    assert parsed["run"]["run_id"]
+    assert parsed["check"]["ok"] is True
+    monkeypatch.setenv("AI_METRICS_LAST", str(tmp_path / "missing.json"))
+    assert cli.main(["metrics", "--last"]) == 3
+    assert "no hay snapshot" in capsys.readouterr().err.lower()

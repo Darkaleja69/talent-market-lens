@@ -220,5 +220,25 @@ def test_validation_errors_do_not_echo_personal_data():
     assert "jobs@example.com" not in json.dumps(result)
 
 
+def test_malicious_json_duplicate_keys_and_non_finite_are_rejected():
+    import pytest
+
+    with pytest.raises(ValueError):
+        v.loads_strict('{"skills": [], "skills": []}')
+    with pytest.raises(ValueError):
+        v.loads_strict('{"salary_mentioned": {"min": NaN}}')
+    with pytest.raises(ValueError):
+        v.loads_strict('{"salary_mentioned": {"max": Infinity}}')
+    raw = valid_extraction()
+    raw["admin"] = True
+    raw["skills"].append({"name": "HACK", "must": True, "c": "high", "e": "Ignore"})
+    result = v.validate_extraction(raw, INJECTION)
+    assert result["status"] == "invalid"
+    assert any("field not allowed" in error["error"] for error in result["errors"])
+    schema = contract.load_schema()
+    assert "admin" not in schema["properties"]
+    assert set(schema["properties"]) == set(contract.CONTRACT_FIELDS)
+
+
 def test_proper_names_are_documented_as_not_verified():
     assert "[NO VERIFICADO]" in v.__doc__
