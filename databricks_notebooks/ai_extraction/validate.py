@@ -222,6 +222,37 @@ def find_pii(value):
     return found
 
 
+def redact_pii(value):
+    """Return ``value`` with emails and phones replaced by ``[redacted]``."""
+    text = str(value or "")
+    if not text:
+        return text
+    spans = []
+    for match in _EMAIL_RE.finditer(text):
+        spans.append((match.start(), match.end()))
+    for pattern in _PHONE_PATTERNS:
+        for match in pattern.finditer(text):
+            digits = re.sub(r"\D", "", match.group())
+            if 9 <= len(digits) <= 15:
+                spans.append((match.start(), match.end()))
+    if not spans:
+        return text
+    merged = []
+    for start, end in sorted(spans):
+        if merged and start <= merged[-1][1]:
+            merged[-1] = (merged[-1][0], max(merged[-1][1], end))
+        else:
+            merged.append((start, end))
+    parts = []
+    cursor = 0
+    for start, end in merged:
+        parts.append(text[cursor:start])
+        parts.append("[redacted]")
+        cursor = end
+    parts.append(text[cursor:])
+    return "".join(parts)
+
+
 def _scan_pii(instance, path, errors):
     if isinstance(instance, dict):
         for key, value in instance.items():

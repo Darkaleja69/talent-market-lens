@@ -46,6 +46,7 @@
 | 2026-12-16 | T-06 | 19 escalares `ai_*` y 4 puentes + vista `v_fact_offer_skills_all` en gold; `fact_offers` 29→48 columnas; oferta sin IA conserva `NULL`; `ai_confidence` mínimo | 18 tests passed (`test_ai_gold.py`: 15 puros + 3 Spark locales); `pytest test_pbi_export.py` actualizado en T-06 a 48 columnas físicas (export sigue 31); 0 €; Delta real/conteos `[NO VERIFICADO]` hasta T-08/T-12 | `t06-gold.md`, `verifier-T-06.md` | 0 € |
 | 2026-12-16 | T-07 | Export Power BI aditivo 31→50: 31 columnas actuales intactas (incluida `description_clean`) + 19 `ai_*` nullables; 48 físicas; 6 tablas y `meta.json`; sin puentes | 28 tests passed (`test_pbi_export.py`, puros + Spark locales, escritura local del export); export web intacto (20 columnas sin `description_clean`); verificación APTA CON CAMBIOS (`verifier-T-07.md`, 0 BLOQUEANTE); 0 €; refresh Power BI y export ADLS real `[NO VERIFICADO]` hasta T-08/T-12 | `t07-export.md`, `verifier-T-07.md` | 0 € |
 | 2026-12-16 | T-08 | Tarea `AI_Description_Extraction` en el bundle (`run_if` de gold `ALL_DONE`, timeout 600 s, params `ai_max_workers=4` y `ai_cap_run_eur` default 0.25; override 0.05 en el run de dev) + run de dev | `bundle validate` 0; run 1 `259935718052639` 21 min 04 s, 10/10 tareas SUCCESS, IA `degraded` (14 error, 0 ok) por parseo de `ai_query`; gold/exports siguieron en verde (fail-soft real); corregido `SparkAiQueryModel`, probe `28497813582806` ok, run 2 `178250095234395` 12 min 45 s, 10/10 SUCCESS, IA `degraded` 6 ok + 8 error, 95.385/13.364 tokens estimados por longitud, 0,0627208 € estimados (cap 0,05 superado +0,0127 por reintentos de validación, documentado para T-10); gold 38.863 ofertas sin duplicar, 6 con `ai_*` v6/modelo, puentes 19/4/0/15, export PBI 50 columnas x 38.863 y 6 Parquet; verificado con AzCopy+pyarrow y `tables get`, warehouse `STOPPED`; verificación independiente APTA CON CAMBIOS (0 BLOQUEANTE) | `t08-dev-run.txt`, `verifier-T-08.md` | ~0,75 € estimados (factura real `[NO VERIFICADO]`) |
+| 2026-12-16 | T-09 | Auditoría, muestra determinista de revisión (`ops.ai_review`/`gold.v_ai_review_sample`), check `ai_extraction_status` en `Publish_Run_Summary` y `cli.py metrics --last` | 16 tests passed (`test_ai_metrics.py`), 77 `test_run_metrics.py` passed; `cli.py metrics --last` exit 0 sobre run real `178250095234395` (6 ofertas, 83 filas, sin PII) y exit 1 con `--cap-run-eur 0.05` (cap real del run); snapshot regenerable con `evidence/make_t09_snapshot.py`; verificación APTA CON CAMBIOS (0 BLOQUEANTE de código; higiene de staging); 0 € (sin run nuevo; escritura Delta de `ops.ai_review` y muestra 10–20 verificadas en T-12) | `t09-metrics.txt`, `t09-review-sample.md`, `make_t09_snapshot.py`, `verifier-T-09.md` | 0 € |
 
 ## T-01 — Factibilidad, corpus y línea base
 
@@ -359,7 +360,36 @@ irst_seen_at preservado) y
 
 ## T-09 — Observabilidad y revisión
 
-- Pendiente. Ver `evidence/t09-metrics.txt` y `t09-review-sample.md`.
+- `ai_extraction/metrics.py`: muestreo determinista por hash
+  (`sha256(seed|source_scraper|job_id|description_hash)`, semilla
+  `ai-review-v1`, tamaño por defecto 12, una oferta por descripción `ok`),
+  redacción de email/teléfono en `validate.redact_pii`, tabla `ops.ai_review`
+  (MERGE por `review_id` que conserva `review_status`/`review_notes`/
+  `reviewed_at`), vista `gold.v_ai_review_sample`, `build_run_check` y
+  `snapshot_payload`. Nombres propios: `[NO VERIFICADO]` (revisión humana).
+- `ai_extraction_build.ipynb` construye la muestra, pasa
+  `sample_review_count` a `sync_extraction` y escribe `ops.ai_review` +
+  vista; `ai_review.ipynb` permite revisar valor/evidencia/confianza.
+- `Run_Metrics.py`/`run_summary.ipynb`: check `ai_extraction_status` (ok para
+  `ok`/`degraded`, coste dentro de cap y reconciliación; `warning` visible
+  para `degraded` o error_rate > 20 %; falla si falta fila, `error`, coste
+  fuera de cap o reconciliación rota) sin tumbar las tareas de negocio;
+  `resources/elt.job.yml` pasa `ai_cap_run_eur` a `Publish_Run_Summary`.
+- `cli.py metrics --last`: lee snapshot `{run, sample}` (por defecto
+  `evidence/t09-last-run.json`, o `--input`/`AI_METRICS_LAST`) y publica run,
+  check, `sample_review_count`, `sample_rows` y filas con valor/evidencia/
+  confianza.
+- **Tests:** 16 tests (`test_ai_metrics.py`) y 77 (`test_run_metrics.py`) en
+  verde; `cli.py metrics --last` exit 0 sobre la fila real del run
+  `178250095234395` y muestra determinista de 6 ofertas / 83 filas sin PII
+  (`t09-last-run.json`, `t09-review-sample.md`, regenerable con
+  `evidence/make_t09_snapshot.py`), y exit 1 con `--cap-run-eur 0.05`. La
+  escritura real en Delta de `ops.ai_review`/vista y la muestra de 10–20
+  ofertas (tamaño por defecto 12) se verifican en T-12 (T-09 coste 0 €, sin
+  nuevo run de dev); DDL/MERGE/vista cubiertos por tests puros y fake Spark.
+  Verificación independiente APTA CON CAMBIOS (`verifier-T-09.md`, 0
+  BLOQUEANTE); desviación de tamaño del diff funcional (~650–700 líneas >
+  ~400) registrada en `tasks.md`. Detalle en `evidence/t09-metrics.txt`.
 
 ## T-10 — Seguridad y coste
 

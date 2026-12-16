@@ -13,17 +13,22 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from ai_extraction import contract, cost, governance, validate  # noqa: E402
+from ai_extraction import contract, cost, governance, metrics as metrics_module, validate  # noqa: E402
 from ai_extraction import eval as evaluation  # noqa: E402
 
 
 def _print_json(payload):
-    print(json.dumps(payload, ensure_ascii=False, indent=2))
+    text = json.dumps(payload, ensure_ascii=False, indent=2)
+    try:
+        print(text)
+    except UnicodeEncodeError:
+        print(json.dumps(payload, ensure_ascii=True, indent=2))
 
 
 def _write_json(path, payload):
@@ -211,14 +216,72 @@ def _docs(args):
 
 
 def _metrics(args):
-    payload = {
-        "status": "not_implemented",
-        "task": "T-09",
-        "message": "metrics --last se implementa en T-09 (ops.ai_extraction_runs y muestra de revisión).",
+    if not args.last:
+        print("metrics: usa --last para leer la última fila y su muestra.", file=sys.stderr)
+        return 2
+    if args.input:
+        path = Path(args.input)
+    else:
+        env_path = os.environ.get("AI_METRICS_LAST", "").strip()
+        if env_path:
+            path = Path(env_path)
+        else:
+            path = (
+                Path(__file__).resolve().parents[2]
+                / "specs"
+                / "013-Governed-AI-Extraction"
+                / "evidence"
+                / "t09-last-run.json"
+            )
+    if not path.is_file():
+        message = (
+            "metrics --last no hay snapshot de la última ejecución; "
+            "pasa --input <json> o define AI_METRICS_LAST (el notebook "
+            "sync_extraction escribe ops.ai_extraction_runs y ops.ai_review)."
+        )
+        print("Pendiente: " + message, file=sys.stderr)
+        return 3
+    try:
+        payload = json.loads(path.read_text(encoding="utf-8-sig"))
+    except (OSError, ValueError) as exc:
+        print(f"metrics --last no pudo leer el snapshot: {exc}", file=sys.stderr)
+        return 2
+    if not isinstance(payload, dict):
+        print("metrics --last: el snapshot debe ser un objeto JSON {run, sample}.", file=sys.stderr)
+        return 2
+    run = payload.get("run") if isinstance(payload.get("run"), dict) else {}
+    sample = [
+        row for row in (payload.get("sample") if isinstance(payload.get("sample"), list) else [])
+        if isinstance(row, dict)
+    ]
+    check = metrics_module.build_run_check(
+        run, cap_run_eur=args.cap_run_eur
+    )
+    distinct_sample = len(
+        {row.get("sample_key") for row in sample if row.get("sample_key")}
+    )
+    stored_count = run.get("sample_review_count")
+    try:
+        stored_count = None if stored_count is None else int(stored_count)
+    except (TypeError, ValueError):
+        stored_count = None
+    sample_count = stored_count if stored_count else distinct_sample
+    mismatch = (
+        stored_count is not None
+        and distinct_sample > 0
+        and stored_count != distinct_sample
+    )
+    result = {
+        "run": run,
+        "check": check,
+        "sample_review_count": int(sample_count or 0),
+        "sample_review_count_stored": stored_count,
+        "sample_review_count_mismatch": mismatch,
+        "sample_rows": len(sample),
+        "sample": sample,
     }
-    _print_json(payload)
-    print("Pendiente: T-09 implementa metrics --last.", file=sys.stderr)
-    return 3
+    _print_json(result)
+    return 0 if check["ok"] else 1
 
 
 def build_parser():
@@ -274,6 +337,8 @@ def build_parser():
 
     metrics_parser = subparsers.add_parser("metrics", help="métricas de ejecución (T-09)")
     metrics_parser.add_argument("--last", action="store_true", help="última fila de ops.ai_extraction_runs")
+    metrics_parser.add_argument("--input", help="snapshot JSON {run, sample} exportado de ops.ai_extraction_runs/ops.ai_review")
+    metrics_parser.add_argument("--cap-run-eur", type=float, default=metrics_module.DEFAULT_CAP_RUN_EUR)
     metrics_parser.set_defaults(func=_metrics)
     return parser
 

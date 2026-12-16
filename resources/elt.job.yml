@@ -220,6 +220,7 @@ resources:
               run_id: "{{job.run_id}}"
               job_id: "{{job.id}}"
               started_at: "{{job.start_time.iso_datetime}}"
+              ai_cap_run_eur: "{{job.parameters.ai_cap_run_eur}}"
             notebook_path: ${workspace.file_path}/databricks_notebooks/run_summary.ipynb
             source: WORKSPACE
           run_if: ALL_DONE

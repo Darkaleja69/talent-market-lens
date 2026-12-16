@@ -496,7 +496,7 @@
 
 ## 4. Endurecimiento y observabilidad
 
-- [ ] **T-09 — Auditoría, métricas y revisión humana**
+- [x] **T-09 — Auditoría, métricas y revisión humana**
   - **Objetivo:** hacer visible lo que hizo la IA y permitir una revisión humana
     pequeña por run.
   - **Entregable:** escritura de `ops.ai_extraction_runs` con `version_id`,
@@ -512,7 +512,20 @@
     persona puede revisar 10–20 ofertas con evidencia.
   - **Evidencia:** `evidence/t09-metrics.txt`, `t09-review-sample.md`.
     **Coste: 0 €.**
-  - **Estimación:** 3–5 h; diff ~200–300 líneas.
+  - **Cierre 2026-12-16:** `metrics.py` (muestra determinista, redacción PII,
+    `ops.ai_review`/`gold.v_ai_review_sample`, `build_run_check`),
+    `ai_review.ipynb`, check `ai_extraction_status` en `Run_Metrics`/
+    `run_summary` con `ai_cap_run_eur` cableado desde el job, y
+    `cli.py metrics --last`; 14 tests `test_ai_metrics.py` + 77
+    `test_run_metrics.py` en verde; CLI exit 0 sobre run real con 6 ofertas/
+    83 filas sin PII; snapshot `t09-last-run.json` y muestra
+    `t09-review-sample.md` y script reproducible `make_t09_snapshot.py`;
+    escritura Delta de `ops.ai_review` y muestra 10–20 en T-12. **Desviación
+    registrada:** diff funcional ~650–700 líneas (> ~400 de la convención)
+    aceptado para no fragmentar T-09; verificación APTA CON CAMBIOS (0
+    BLOQUEANTE de código; solo higiene de staging).
+  - **Estimación:** 3–5 h; diff ~200–300 líneas (real ~650–700, desviación
+    registrada).
 
 - [ ] **T-10 — Seguridad, adversarios y hard stop de coste**
   - **Objetivo:** demostrar que la descripción no puede cambiar el contrato y que
@@ -554,7 +567,12 @@
   - **Comprobaciones:** run programado con la tarea; `cli.py eval` sobre el lote
     real con `databricks_notebooks/ai_extraction/thresholds_v1.json`; tareas de
     negocio en verde; `ops.ai_extraction_runs` con `status=ok` o `degraded`
-    justificado; reconciliación con cola; **refresh completo de Power BI** con 50
+    justificado; reconciliación con cola; **verificar en Delta `ops.ai_review`
+    y `gold.v_ai_review_sample` (existencia, contenido, valor/evidencia/
+    confianza, muestra de 10–20 ofertas) y que `Publish_Run_Summary` escriba
+    `ai_extraction_status` en `ops.run_metrics`/su salida; regenerar
+    `evidence/t09-last-run.json` con `make_t09_snapshot.py` o leer la tabla
+    real para `cli.py metrics --last`**; **refresh completo de Power BI** con 50
     columnas y warehouse `STOPPED` antes y después; dashboard web publicado con
     `data_date` esperada; coste registrado; sin regresión de conteos.
   - **Comando:** `databricks jobs get-run <id>` + `cli.py eval ...` + refresh de
