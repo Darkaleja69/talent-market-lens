@@ -122,9 +122,12 @@ _SHORT_MONTHS_ES = ["Jan", "Feb", "Mar", "Apr", "May", "Jun",
 _DAYS_ES = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday",
             "Saturday", "Sunday"]
 
+from ai_extraction import gold as ai_gold
+
 # Columnas finales de fact_offers: SOLO lo que consume el informe.
 # Fuera a proposito: salary_min, salary_max, salary_min_annual,
 # salary_max_annual, salary_raw, salary_source, salary_validation_reason.
+# The 19 ai_* columns are additive and nullable (spec 013, T-06).
 FACT_OFFERS_COLUMNS = [
     "job_id",
     "job_url",
@@ -155,7 +158,7 @@ FACT_OFFERS_COLUMNS = [
     "skills",
     "skills_source",
     "source_scraper",
-]
+] + list(ai_gold.AI_SCALAR_COLUMNS)
 
 
 def dim_currency(spark, snapshot: str = FX_SNAPSHOT_DATE):
@@ -305,13 +308,37 @@ def dim_calendar(spark, start, end):
             .orderBy("Date"))
 
 
+_AI_NULL_TYPES = {
+    "string": "string",
+    "int": "int",
+    "boolean": "boolean",
+    "double": "double",
+    "timestamp": "timestamp",
+}
+
+
 def build_fact_offers(offers, dim_cur):
-    """fact_offers analitica: EUR + workmode + fechas, con solo lo necesario."""
+    """fact_offers analitica: EUR + workmode + fechas, con solo lo necesario.
+
+    The 19 nullable ``ai_*`` columns are always present; when no extraction is
+    attached (no AI tables or an offer without AI) they are typed ``NULL``.
+    """
+    from pyspark.sql import functions as F
+
     df = add_salary_eur(offers, dim_cur)
     df = add_work_mode_bucket(df)
     df = add_posted_date_flags(df)
+    for column in ai_gold.AI_SCALAR_COLUMNS:
+        if column not in df.columns:
+            df = df.withColumn(
+                column,
+                F.lit(None).cast(_AI_NULL_TYPES[ai_gold.AI_SCALAR_TYPES[column]]),
+            )
     keep = [c for c in FACT_OFFERS_COLUMNS if c in df.columns]
-    missing = [c for c in FACT_OFFERS_COLUMNS if c not in df.columns]
+    missing = [
+        c for c in FACT_OFFERS_COLUMNS
+        if c not in df.columns and c not in ai_gold.AI_SCALAR_COLUMNS
+    ]
     if missing:
         print("AVISO fact_offers: columnas ausentes ->", missing)
     return df.select(*keep)
@@ -341,16 +368,33 @@ def keep_best(df, partition_cols):
               .drop("_rn"))
 
 
-def build_gold(spark, offers, calendar_start=None, calendar_end=None):
+def build_gold(spark, offers, calendar_start=None, calendar_end=None,
+               ai_tables=None):
     """Construye todas las tablas Oro y devuelve un dict nombre -> DataFrame.
 
     `offers` es el DataFrame consolidado/deduplicado de Silver (enriquecido).
     El calendario se deriva del rango de posted_date salvo que se indique.
+    `ai_tables` (opcional) es un dict con `offer_maps`, `descriptions` y
+    `versions`; si falta, fact_offers conserva las 19 columnas ai_* a NULL y las
+    cuatro tablas puente quedan vacias para no romper gold si la IA falla.
     """
     from pyspark.sql import functions as F
 
     dim_cur = dim_currency(spark)
-    fact_offers = build_fact_offers(offers, dim_cur)
+    if ai_tables:
+        ai_outputs = ai_gold.build_ai_outputs(
+            spark,
+            offers,
+            ai_tables["offer_maps"],
+            ai_tables["descriptions"],
+            ai_tables["versions"],
+        )
+        offers_for_gold = ai_gold.attach_scalars(offers, ai_outputs["scalars"])
+        bridge_tables = ai_outputs["tables"]
+    else:
+        offers_for_gold = offers
+        bridge_tables = ai_gold.empty_bridge_tables(spark)
+    fact_offers = build_fact_offers(offers_for_gold, dim_cur)
     fact_offer_skills = build_fact_offer_skills(offers)
 
     if calendar_start is None or calendar_end is None:
@@ -361,13 +405,15 @@ def build_gold(spark, offers, calendar_start=None, calendar_end=None):
         calendar_end = calendar_end or bounds["max_d"]
     calendar = dim_calendar(spark, calendar_start, calendar_end)
 
-    return {
+    tables = {
         "fact_offers": fact_offers,
         "fact_offer_skills": fact_offer_skills,
         "dim_currency": dim_cur,
         "dim_skill_list": dim_skill_list(spark),
         "dim_calendar": calendar,
     }
+    tables.update(bridge_tables)
+    return tables
 
 
 def write_gold(tables, catalog: str = "job_offers", schema: str = "gold"):

@@ -425,7 +425,7 @@
 
 ## 3. Integración en gold y BI
 
-- [ ] **T-06 — 19 escalares y puentes en gold sin regresión**
+- [x] **T-06 — 19 escalares y puentes en gold sin regresión**
   - **Objetivo:** llevar la última extracción `ok` a `gold.fact_offers` y a las
     tablas puente, sin cambiar la granularidad ni la semántica actual.
   - **Entregable:** DDL de las 19 columnas `ai_*`; `fact_offer_skills_ai`,
@@ -446,6 +446,7 @@
     que `fact_offers` conserva su granularidad y que las ofertas sin IA no
     desaparecen.
   - **Evidencia:** `evidence/t06-gold.md`. **Coste: 0 €.**
+  - **Cierre:** Re-verificación independiente **APTA CON CAMBIOS** (`verifier-T-06.md`; 0 BLOQUEANTE; B-1/B-2/M-1/M-3 cerrados y M-2 corregido en este cierre), 18 tests (`test_ai_gold.py`: 15 puros + 3 Spark), 48 columnas físicas en `gold.fact_offers` (29 + 19 `ai_*`), 4 puentes + vista `v_fact_offer_skills_all`, coste 0 €. Conteos reales en Delta quedan `[NO VERIFICADO]` hasta T-08/T-12.
   - **Estimación:** 5–7 h; diff ~300–400 líneas.
 
 - [ ] **T-07 — Export de Power BI aditivo (31→50)**

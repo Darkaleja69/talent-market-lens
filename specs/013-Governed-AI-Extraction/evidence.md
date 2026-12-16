@@ -43,6 +43,7 @@
 | 2026-12-15 | T-04 | Runner por lotes con cliente inyectable, versión determinista, dedup, caché, reintentos, timeout y hard stop | 27 tests passed (`test_ai_runner.py`, `test_ai_idempotency.py`); 196 tests de IA; `contract --check` 0 | `t04-runner.md` | 0 € |
 | 2026-12-15 | T-04 | Smoke real de 100 ofertas (10 descripciones únicas, 70B congelado, concurrencia 2) | `degraded` fail-soft: 9 `ok` + 1 `error` (`missing_evidence`), 100 ofertas mapeadas, 13 llamadas (reintentos), 72.425/8.669 tokens, p50/p95 9,2/13,7 s, reconciliación ok | `run_t04_smoke.py`, `t04-runner.md` | 0,045570 € (factura real `[NO VERIFICADO]`) |
 | 2026-12-15 | T-05 | Caché de contenido, mapa de ofertas, métricas de run y MERGEs idempotentes en `storage.py`; notebook con persistencia | 15 tests passed (`test_ai_storage.py`); 238 tests de IA passed; `contract --check` 0; reconciliación con cola y `degraded` cubiertos; Spark/Delta real `[NO VERIFICADO]` | `t05-idempotency.txt` | 0 € |
+| 2026-12-16 | T-06 | 19 escalares `ai_*` y 4 puentes + vista `v_fact_offer_skills_all` en gold; `fact_offers` 29→48 columnas; oferta sin IA conserva `NULL`; `ai_confidence` mínimo | 18 tests passed (`test_ai_gold.py`: 15 puros + 3 Spark locales); `pytest test_pbi_export.py` actualizado en T-06 a 48 columnas físicas (export sigue 31); 0 €; Delta real/conteos `[NO VERIFICADO]` hasta T-08/T-12 | `t06-gold.md`, `verifier-T-06.md` | 0 € |
 
 ## T-01 — Factibilidad, corpus y línea base
 
@@ -300,7 +301,18 @@ irst_seen_at preservado) y
 
 ## T-06 — Gold
 
-- Pendiente. Ver `evidence/t06-gold.md`.
+- `ai_extraction/gold.py`: selección por fuente ganadora/última `ok`, 19
+  escalares nulables, 4 tablas puente (`fact_offer_skills_ai`,
+  `fact_offer_languages`, `fact_offer_certifications`, `fact_offer_benefits`),
+  vista `fact_offer_skills_all` (regex + llm con `source`), DDL y
+  `CONTRACT_COVERAGE`.
+- `Prepare_Gold.py`: `FACT_OFFERS_COLUMNS` 29→48; `build_gold(..., ai_tables=)`
+  adjunta escalares sin duplicar ofertas y mantiene puentes vacíos si falta IA;
+  `gold_build.ipynb` lee las 3 tablas de IA de forma opcional y crea la vista.
+- **18 tests** (`test_ai_gold.py`, 15 puros + 3 Spark locales) y
+  `test_pbi_export.py` actualizado a 48 columnas físicas; 0 €. Detalle en
+  `evidence/t06-gold.md`. Límite: conteos Delta reales `[NO VERIFICADO]` hasta
+  T-08/T-12.
 
 ## T-07 — Export
 

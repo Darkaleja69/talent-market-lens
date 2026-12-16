@@ -27,6 +27,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import Prepare_Gold as g  # noqa: E402
 import Prepare_PBI_Export as p  # noqa: E402
 import Prepare_Web_Export as w  # noqa: E402
+from ai_extraction import gold as ai_gold  # noqa: E402
 
 try:
     from pyspark.sql import SparkSession
@@ -123,8 +124,12 @@ def test_fact_offers_physical_columns_match_gold_plus_derived_geography():
     physical = [c for c in p.PBI_FACT_OFFERS_COLUMNS
                 if c not in ("GeoCountry", "GeoRegion")]
     assert len(physical) == 29
-    assert set(physical) == set(g.FACT_OFFERS_COLUMNS)
-    assert len(g.FACT_OFFERS_COLUMNS) == 29
+    # T-06 adds the 19 nullable ai_* columns to gold.fact_offers; T-07 exports
+    # them to Power BI (31 -> 50 columns).
+    assert set(physical) <= set(g.FACT_OFFERS_COLUMNS)
+    assert len(g.FACT_OFFERS_COLUMNS) == 48
+    assert (set(g.FACT_OFFERS_COLUMNS) - set(physical)
+            == set(ai_gold.AI_SCALAR_COLUMNS))
     assert (set(p.PBI_FACT_OFFERS_COLUMNS) - set(g.FACT_OFFERS_COLUMNS)
             == {"GeoCountry", "GeoRegion"})
 

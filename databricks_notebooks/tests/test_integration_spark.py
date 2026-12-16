@@ -336,9 +336,16 @@ def test_dim_calendar(spark):
 def test_build_gold_tablas(spark):
     offers = e.enrich(_df(spark, [SAMPLE])).localCheckpoint(eager=True)
     tables = g.build_gold(spark, offers)
-    assert set(tables) == {"fact_offers", "fact_offer_skills", "dim_currency",
-                           "dim_skill_list", "dim_calendar"}
+    assert set(tables) == {
+        "fact_offers", "fact_offer_skills", "dim_currency",
+        "dim_skill_list", "dim_calendar",
+        "fact_offer_skills_ai", "fact_offer_languages",
+        "fact_offer_certifications", "fact_offer_benefits",
+    }
     assert tables["fact_offers"].count() == 1
+    for name in ("fact_offer_skills_ai", "fact_offer_languages",
+                 "fact_offer_certifications", "fact_offer_benefits"):
+        assert tables[name].count() == 0
 
 
 # ---------------------------------------------------------------------------
