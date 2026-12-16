@@ -26,10 +26,11 @@
 #  Night suspend (spec 014; RF-2/RF-3/RF-6): with -SuspendWhenDone the
 #  supervisor records whether the scheduled task woke the suspended laptop
 #  (Kernel-Power sleep/resume events), waits a bounded time for the network
-#  after a wake, and — when the user never came back — sends the machine back
-#  to sleep at exit. A manual run (no flag) never suspends anything. The
-#  decision and its result are written to logs/suspend-<date>.json; a suspend
-#  failure never changes the exit code.
+#  after a wake, and — when the user is not active at exit — sends the machine
+#  back to sleep, whether it was woken by the task or already awake. A manual
+#  run (no flag) never suspends anything. The decision and its result are
+#  written to logs/suspend-<date>.json; a suspend failure never changes the
+#  exit code.
 #
 #  Exit codes:
 #    0   normal closure with exit 0, or anomalous closure recovered by the
@@ -84,10 +85,11 @@ function Write-SupervisorLog {
 
 # --- Night wake/suspend support (spec 014) ------------------------------------
 #  The scheduled task passes -SuspendWhenDone. The wake context is captured
-#  once at startup: only a machine the task just woke (a resume event newer
-#  than the last sleep event) is a candidate for the end-of-run suspend; one
-#  that was already awake is left to the normal power plan. Manual runs pass
-#  no flag, so none of this code has any effect on them.
+#  once at startup: a machine the task just woke (a resume event newer than
+#  the last sleep event) waits for the network before launching the pipeline.
+#  At exit the machine is suspended when the user has been idle long enough,
+#  whether the task woke it or it was already awake. Manual runs pass no flag,
+#  so none of this code has any effect on them.
 $script:NightWake = $null
 
 function Write-SuspendEvidence {

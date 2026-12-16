@@ -132,14 +132,15 @@ function Get-UserIdleSeconds {
 
 # =============================================================================
 #  Test-NightSuspendDecision  (pure; offline-testable)
-#  The three gates of RF-2, evaluated in order:
+#  Gates of RF-2, evaluated in order:
 #    1. SuspendRequested - only the scheduled task passes -SuspendWhenDone;
 #       a manual run must never sleep the machine.
-#    2. WokenByTask      - the machine was suspended right before the run;
-#       if the user was already working, power management stays in charge.
-#    3. IdleSeconds      - no physical input within the threshold. $null
-#       (input unavailable) does NOT block the suspend: gate 2 already
-#       guarantees the user was not there when the run started.
+#    2. IdleSeconds      - no physical input within the threshold. A machine
+#       already awake before the run is also suspended when the user has
+#       been idle long enough; only recent activity blocks it.
+#    3. Unknown idle     - when GetLastInputInfo is unavailable ($null) the
+#       suspend is allowed only if the task woke the machine (proving the
+#       user was not there at the start); otherwise stay conservative.
 #  Returns @{ should_suspend; reason } with the reason in Spanish.
 # =============================================================================
 function Test-NightSuspendDecision {
@@ -152,11 +153,14 @@ function Test-NightSuspendDecision {
     if (-not $SuspendRequested) {
         return @{ should_suspend = $false; reason = "no se pidio suspender (run manual o sin -SuspendWhenDone)" }
     }
-    if (-not $WokenByTask) {
-        return @{ should_suspend = $false; reason = "la maquina ya estaba despierta antes del run; el plan de energia decide" }
-    }
     if ($null -ne $IdleSeconds -and $IdleSeconds -lt $IdleThresholdSeconds) {
         return @{ should_suspend = $false; reason = "actividad de usuario reciente (${IdleSeconds}s < umbral ${IdleThresholdSeconds}s)" }
+    }
+    if ($null -eq $IdleSeconds -and -not $WokenByTask) {
+        return @{ should_suspend = $false; reason = "inactividad desconocida en una maquina no despertada por la tarea; no se suspende por seguridad" }
+    }
+    if (-not $WokenByTask) {
+        return @{ should_suspend = $true; reason = "run nocturno con maquina ya despierta y sin actividad reciente del usuario" }
     }
     return @{ should_suspend = $true; reason = "run nocturno despertado por la tarea y sin actividad reciente del usuario" }
 }

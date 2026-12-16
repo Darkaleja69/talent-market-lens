@@ -89,12 +89,28 @@ def test_decision_manual_run_never_suspends():
     assert "no se pidio" in payload["reason"]
 
 
-def test_decision_awake_machine_never_suspends():
+def test_decision_awake_machine_idle_suspends():
     payload = _run_decision(
         suspend_requested=True, woken_by_task=False, idle_seconds=3600
     )
+    assert payload["should_suspend"] is True
+    assert "ya despierta" in payload["reason"]
+
+
+def test_decision_awake_machine_recent_activity_blocks_suspend():
+    payload = _run_decision(
+        suspend_requested=True, woken_by_task=False, idle_seconds=60
+    )
     assert payload["should_suspend"] is False
-    assert "despierta" in payload["reason"]
+    assert "actividad" in payload["reason"]
+
+
+def test_decision_awake_machine_idle_unknown_stays_awake():
+    payload = _run_decision(
+        suspend_requested=True, woken_by_task=False, idle_seconds=None
+    )
+    assert payload["should_suspend"] is False
+    assert "desconocida" in payload["reason"]
 
 
 def test_decision_recent_user_activity_blocks_suspend():
