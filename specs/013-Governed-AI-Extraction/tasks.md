@@ -30,8 +30,11 @@
   del grupo. No continuar sin petición explícita.
 - Diff funcional previsto ≤ ~400 líneas por tarea; si se supera, se divide antes
   de continuar (tests y documentación no cuentan como lógica).
-- No hacer push, merge ni tag sin petición. El tag `spec-013` solo llega después
-  de la comprobación real de T-12.
+- El push de la rama se hace sin consentimiento previo (si surge una duda que
+  deba resolver la persona, se le pregunta y se hace el push tras aplicar su
+  respuesta); el merge a `main`, el tag y el borrado de la rama solo se hacen
+  con petición explícita de la persona. El tag `spec-013` solo llega después de
+  la comprobación real de T-12.
 
 ## Mapa tarea → test/métrica
 
@@ -48,7 +51,7 @@
 | T-08 | RF-11 | `bundle validate`; duración ≤ 25 min; gold sigue si IA falla | `databricks bundle validate` + run dev |
 | T-09 | RF-10 | Fila en `ops.ai_extraction_runs`; muestra determinista | `pytest test_ai_metrics.py` + `cli.py metrics --last` |
 | T-10 | RF-3, RF-7 | Tests adversarios; hard stop run/mes; PII | `pytest test_ai_security.py test_ai_cost.py` |
-| T-11 | RF-12 | `convergence.md`; `convergence --check`; diff de `AGENTS.md` | `cli.py convergence --check ...` |
+| T-11 | RF-12 | `convergence.md`; `convergence --check`; `AGENTS.md` aplicado; checklist y plantilla | `cli.py convergence --check ...` |
 | T-12 | RF-14 | Run programado; refresh Power BI; warehouse `STOPPED`; coste | `jobs get-run` + refresh |
 | T-13 | RF-13 | Nota, roadmaps, RUNBOOK y `AGENTS.md` actualizados | `pytest test_ai_docs.py` |
 
@@ -562,12 +565,13 @@
     `[NO VERIFICADO]` hasta T-12.
   - **Estimación:** 4–6 h; diff ~200–300 líneas.
 
-- [ ] **T-11 — Protocolo de agentes, convergencia y `AGENTS.md`**
+- [x] **T-11 — Protocolo de agentes, convergencia y `AGENTS.md`**
   - **Objetivo:** dejar el método reproducible para las specs siguientes.
   - **Entregable:** `convergence.md` con la matriz RF → comando → evidencia →
-    estado; `cli.py convergence --check`; checklist de verificación; diff
-    propuesto de `AGENTS.md` con el protocolo de 7 pasos y la política de
-    push/merge/tag solo con petición; plantilla de informe `verifier-T-XX.md`.
+    estado; `cli.py convergence --check`; checklist de verificación; `AGENTS.md`
+    con el protocolo de 7 pasos y la política de push sin consentimiento previo
+    y de merge/tag/borrado de la rama solo con petición explícita; plantilla de
+    informe `verifier-T-XX.md`.
   - **Comprobación:** `python databricks_notebooks/ai_extraction/cli.py
     convergence --check specs/013-Governed-AI-Extraction/convergence.md` sale 0;
     todas las RF tienen comando y evidencia; el diff de `AGENTS.md` se presenta
@@ -576,6 +580,17 @@
     `AGENTS.md`; la matriz de convergencia está al día.
   - **Evidencia:** `convergence.md`, `verifier-T-XX.md`, commit de `AGENTS.md`.
     **Coste: 0 €.**
+  - **Cierre 2026-12-16:** protocolo de 7 pasos y política de push/merge
+    aplicada en `AGENTS.md` tras revisión y aprobación de la persona (ajuste:
+    push sin consentimiento previo, preguntando dudas a la persona y haciendo el
+    push tras aplicar su respuesta; merge a `main`, tag y borrado de la rama
+    solo con petición explícita); `convergence.md` al día (14/14 RF,
+    `convergence --check` rc 0) e historial con `verifier-T-11.md`;
+    `verification-checklist.md`, `verifier-template.md` y `verifier-T-11.md`
+    cerrados (0 BLOQUEANTE; 1 MENOR documental e INFO corregidos en cierre);
+    `convergence --check` rc 0 y `test_ai_docs.py` 12 passed; evidencia en
+    `t11-protocol.md`; coste 0 €; commit de T-11 pendiente de ejecutar por el
+    orquestador.
   - **Estimación:** 3–4 h; diff documental ~200–300 líneas.
 
 ## 5. Cierre
@@ -607,7 +622,8 @@
   - **Entregable:** `docs/ai/governance.md` con contrato, coste, evaluación,
     errores reales y protocolo; actualización de `docs/databricks-de/roadmap.md`
     y `docs/es/ROADMAP.md`; `docs/costs.md`, `docs/RUNBOOK.md` y `AGENTS.md` con
-    **50 columnas, 6 Parquet** y la política de push/merge/tag; enlaces a
+    **50 columnas, 6 Parquet** y la política vigente (push sin consentimiento
+    previo; merge/tag/borrado de la rama solo con petición explícita); enlaces a
     evidencias.
   - **Comprobación:** `python -m pytest databricks_notebooks/tests/test_ai_docs.py -q`
     y revisión del diff; la nota explica por qué se eligió el modelo, cuánto

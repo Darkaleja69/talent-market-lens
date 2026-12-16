@@ -48,6 +48,7 @@
 | 2026-12-16 | T-08 | Tarea `AI_Description_Extraction` en el bundle (`run_if` de gold `ALL_DONE`, timeout 600 s, params `ai_max_workers=4` y `ai_cap_run_eur` default 0.25; override 0.05 en el run de dev) + run de dev | `bundle validate` 0; run 1 `259935718052639` 21 min 04 s, 10/10 tareas SUCCESS, IA `degraded` (14 error, 0 ok) por parseo de `ai_query`; gold/exports siguieron en verde (fail-soft real); corregido `SparkAiQueryModel`, probe `28497813582806` ok, run 2 `178250095234395` 12 min 45 s, 10/10 SUCCESS, IA `degraded` 6 ok + 8 error, 95.385/13.364 tokens estimados por longitud, 0,0627208 € estimados (cap 0,05 superado +0,0127 por reintentos de validación, documentado para T-10); gold 38.863 ofertas sin duplicar, 6 con `ai_*` v6/modelo, puentes 19/4/0/15, export PBI 50 columnas x 38.863 y 6 Parquet; verificado con AzCopy+pyarrow y `tables get`, warehouse `STOPPED`; verificación independiente APTA CON CAMBIOS (0 BLOQUEANTE) | `t08-dev-run.txt`, `verifier-T-08.md` | ~0,75 € estimados (factura real `[NO VERIFICADO]`) |
 | 2026-12-16 | T-09 | Auditoría, muestra determinista de revisión (`ops.ai_review`/`gold.v_ai_review_sample`), check `ai_extraction_status` en `Publish_Run_Summary` y `cli.py metrics --last` | 16 tests passed (`test_ai_metrics.py`), 77 `test_run_metrics.py` passed; `cli.py metrics --last` exit 0 sobre run real `178250095234395` (6 ofertas, 83 filas, sin PII) y exit 1 con `--cap-run-eur 0.05` (cap real del run); snapshot regenerable con `evidence/make_t09_snapshot.py`; verificación APTA CON CAMBIOS (0 BLOQUEANTE de código; higiene de staging); 0 € (sin run nuevo; escritura Delta de `ops.ai_review` y muestra 10–20 verificadas en T-12) | `t09-metrics.txt`, `t09-review-sample.md`, `make_t09_snapshot.py`, `verifier-T-09.md` | 0 € |
 | 2026-12-16 | T-10 | Seguridad adversaria y hard stop de coste: presupuesto por intento con reintentos y liquidación única (`RunBudget`), uso/coste contabilizado antes de parsear el contenido, `month_to_date_eur` cableado en el notebook y tests adversarios | 43 tests `test_ai_security.py`/`test_ai_cost.py` (19 + 24) + 47 runner/idempotencia/storage = 90 passed; `test_ai_docs.py` 12 passed; `month_to_date_cost` sin warehouse; `contract --check` 0; `convergence --check` 14/14 RF 0; correcciones de revisión y verificación: sin doble `settle`, tokens/coste/reintentos en JSON inválido/truncado (`finish_reason=length`), límite 0 bloquea estimaciones positivas, cap efectivo también con estimación `cost_zero`, `hard_stop`/`hard_stop_reason` en corte de reintento (`budget_exhausted`, `run_cap`/`month_cap`), precisión de límites con concurrencia y test del stub `metrics --last` actualizado al contrato real de T-09; sin BLOQUEANTE de seguridad; 0 € | `t10-cost.md`, `t03-security.md`, `verifier-T-10.md` | 0 € |
+| 2026-12-16 | T-11 | Protocolo de agentes, convergencia y `AGENTS.md`: checklist y plantilla de verificador cerradas, matriz al día (14 RF e historial T-03..T-11) y `AGENTS.md` aplicado tras aprobación de la persona con política de push sin consentimiento previo y merge/tag/borrado de la rama con petición explícita | `verification-checklist.md` y `verifier-template.md` cerrados; `convergence.md` actualizado y `convergence --check` rc 0 (14/14 RF); `AGENTS.md` modificado y alineado con la política aprobada; `verifier-T-11.md` APTA CON CAMBIOS (0 BLOQUEANTE, 0 MAYOR; 1 MENOR documental e INFO corregidos en cierre); `tasks.md` T-11 `[x]`; `test_ai_docs.py` 12 passed; commit de T-11 pendiente de ejecutar por el orquestador; 0 € | `t11-protocol.md`, `verifier-T-11.md` | 0 € |
 
 ## T-01 — Factibilidad, corpus y línea base
 
@@ -431,8 +432,16 @@ irst_seen_at preservado) y
 
 ## T-11 — Protocolo y convergencia
 
-- Pendiente. Ver `convergence.md`, `verifier-T-XX.md` y
-  `verifier-spec-01.md` (ronda 1 de la spec).
+- Cerrada documentalmente (2026-12-16): `verification-checklist.md` y
+  `verifier-template.md` cerrados; `convergence.md` actualizado con la matriz
+  de 14 RF y el historial T-03..T-11 (`convergence --check` rc 0); `AGENTS.md`
+  actualizado tras revisión y aprobación de la persona con el protocolo de
+  7 pasos y la política de push sin consentimiento previo (dudas a la persona y
+  push tras su respuesta) y merge a `main`, tag y borrado de la rama solo con
+  petición explícita; `verifier-T-11.md` APTA CON CAMBIOS (0 BLOQUEANTE,
+  0 MAYOR, 1 MENOR documental e INFO corregidos en cierre); `tasks.md` marca
+  T-11 `[x]`; commit de T-11 pendiente de ejecutar por el orquestador. Detalle
+  en `evidence/t11-protocol.md`. Coste 0 €.
 
 ## T-12 — Comprobación real
 

@@ -467,8 +467,11 @@ tarea con un `BLOQUEANTE` abierto. Al final deberá existir
 `specs/013-Governed-AI-Extraction/convergence.md` con la matriz
 `RF → comando → evidencia → estado`, y el comando
 `python databricks_notebooks/ai_extraction/cli.py convergence --check specs/013-Governed-AI-Extraction/convergence.md`
-deberá salir con 0. El merge a `main`, el push y el tag serán **humanos**, solo
-con petición explícita, después de revisar `git log -p` del grupo.
+deberá salir con 0. El push de la rama se puede hacer sin consentimiento previo
+(si surge una duda que deba resolver la persona, se le pregunta y el push se
+realiza tras aplicar su respuesta); el merge a `main`, el tag y el borrado de
+la rama serán **humanos**, solo con petición explícita, después de revisar
+`git log -p` del grupo.
 
 **Comando verificable:**
 `python databricks_notebooks/ai_extraction/cli.py convergence --check specs/013-Governed-AI-Extraction/convergence.md`
@@ -483,8 +486,9 @@ y los informes `verifier-T-XX.md`; no hay merge automático.
 evaluación, los errores reales y el protocolo de agentes; `docs/databricks-de/roadmap.md`
 y `docs/es/ROADMAP.md` deberán reflejar lo aprendido; `docs/costs.md`,
 `docs/RUNBOOK.md` y `AGENTS.md` deberán actualizarse (31→50 columnas, 6 Parquet,
-protocolo de 7 pasos y política de push/merge/tag solo con petición explícita),
-previa presentación del diff y aprobación de la persona para `AGENTS.md`.
+protocolo de 7 pasos y política de push sin consentimiento previo y de
+merge/tag/borrado de la rama solo con petición explícita), previa presentación
+del diff y aprobación de la persona para `AGENTS.md`.
 
 **Comando verificable:**
 `python -m pytest databricks_notebooks/tests/test_ai_docs.py -q` (existencia y
@@ -550,9 +554,12 @@ evidencia en `evidence/t12-prod-run.txt`.
 6. **Convergencia:** se compara la implementación con la spec RF a RF, se cierran
    huecos y se actualiza `convergence.md`; no se cierra una tarea con un
    `BLOQUEANTE`.
-7. **Merge humano:** el orquestador hace commits atómicos por tarea tras el
-   visto bueno del verificador; el merge a `main`, el push y el tag son humanos y
-   nunca automáticos.
+7. **Merge humano y push:** el orquestador hace commits atómicos por tarea tras
+   el visto bueno del verificador y hace el push de la rama sin petición
+   explícita previa (si surge una duda que deba resolver la persona, se le
+   pregunta y se hace el push tras aplicar su respuesta); el merge a `main`, el
+   tag y el borrado de la rama son humanos, solo con petición explícita y nunca
+   automáticos.
 
 ## Fuera de alcance
 
@@ -619,7 +626,9 @@ evidencia en `evidence/t12-prod-run.txt`.
   gold/exports/dashboard; un job aparte solo con aprobación explícita.
 - `convergence.md` completo y `cli.py convergence --check` en verde, verificación
   independiente por tarea, commits atómicos y merge humano; `AGENTS.md`
-  actualizado con el protocolo y la política de push/merge/tag.
+  actualizado con el protocolo de 7 pasos y la política de push sin
+  consentimiento previo y de merge/tag/borrado de la rama solo con petición
+  explícita.
 - Nota `docs/ai/governance.md`, ambos roadmaps y documentación operativa al día
   (50 columnas, 6 Parquet).
 - Comprobación real de RF-14 en verde: batch dev, run programado, refresh de

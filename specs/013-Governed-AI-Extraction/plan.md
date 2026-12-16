@@ -548,35 +548,62 @@ calcula/obtiene el `version_id` una vez por run y lo pasa a T-05/T-06.
    la spec, ejecuta tests sin red y reporta severidad/evidencia.
 6. **Convergencia:** `convergence.md` con la matriz RF → comando → evidencia →
    estado; `cli.py convergence --check` en verde y sin `BLOQUEANTE`.
-7. **Merge humano:** commits atómicos por tarea tras el visto bueno; merge a
-   `main`, push y tag solo con petición explícita de la persona.
+7. **Merge humano y push:** commits atómicos por tarea tras el visto bueno;
+   push de la rama sin petición explícita previa (si surge una duda que deba
+   resolver la persona, se le pregunta y se hace el push tras aplicar su
+   respuesta); merge a `main`, tag y borrado de la rama solo con petición
+   explícita de la persona.
 
 Artefactos: `verifier-T-XX.md`, `convergence.md`, `tasks.md` actualizado y
 `evidence/`. El verificador no modifica código ni usa red; el implementador sí
 puede ejecutar la prueba en vivo.
 
-### 11.1. Propuesta de `AGENTS.md`
+### 11.1. Texto aplicado en `AGENTS.md`
 
-Se presentará este diff antes de aplicarlo:
+Aprobado por la persona y aplicado el 2026-12-16 (commit de T-11):
 
 ```markdown
 ## Specs gobernadas (desde la 013)
 - Cada spec nace con `spec.md` (criterios EARS y comando verificable por RF),
-  `plan.md` (riesgos y presupuesto de coste) y `tasks.md` (cada tarea ligada a un
-  test o una métrica).
-- La implementación se delega en `implementer`; la verificación, en `verifier`
-  en contexto fresco, que revisa el diff de la tarea contra la spec y emite
-  hallazgos con severidad y evidencia. El verificador no modifica código ni usa
-  red.
+  `plan.md` (arquitectura, riesgos y presupuesto de coste) y `tasks.md` (cada
+  tarea ligada a un test o una métrica), y sigue el protocolo de 7 pasos:
+  1. `spec.md`: criterios EARS y un comando verificable por requisito.
+  2. `plan.md`: arquitectura, riesgos y presupuesto de coste con escenarios.
+  3. `tasks.md`: cada tarea ligada a un test o una métrica, con comando,
+     evidencia y presupuesto.
+  4. `implementer`: escribe el código y los tests respetando la constitución y
+     puede ejecutar la prueba en vivo; no verifica su propio trabajo.
+  5. `verifier` independiente en contexto fresco: revisa el diff de la tarea
+     contra `spec.md`, `plan.md` y `tasks.md` y emite hallazgos con severidad
+     (`BLOQUEANTE`, `MAYOR`, `MENOR`) y evidencia; no modifica código ni usa
+     red; solo lee, ejecuta tests locales sin red y materializa su informe
+     `verifier-T-XX.md`.
+  6. Convergencia: `convergence.md` de la spec mantiene la matriz
+     `RF → comando → evidencia → estado` y su comando de convergencia
+     declarado sale 0; la spec no se cierra hasta que todas las filas estén en
+     verde o con desviación aprobada. Los RF con comprobación real pendiente
+     quedan `En curso` con nota `[NO VERIFICADO]` hasta su tarea de cierre.
+  7. Merge humano y push: el commit local es el checkpoint; el push de la rama
+     se hace sin petición explícita previa (si durante el desarrollo surge una
+     duda que deba resolver la persona, se le pregunta y, tras su respuesta y
+     aplicarla, se realiza el push); el merge a `main`, el tag y el borrado de
+     la rama solo se hacen con petición explícita de la persona.
 - Antes de cerrar una tarea: criterios EARS en verde, tests en verde, cero
-  hallazgos `BLOQUEANTE`, revisión del diff y commit atómico.
-- Al cerrar cada grupo, parar y revisar `git log -p`; el merge a `main` es humano
-  y nunca automático.
-- `convergence.md` de la spec mantiene la matriz RF → comando → evidencia →
-  estado; la spec no se cierra hasta que todas las filas estén en verde o con
-  desviación aprobada.
-- El push, el merge a `main` y el tag solo se hacen con petición explícita de la
-  persona; el commit local es el checkpoint.
+  hallazgos `BLOQUEANTE` abiertos, revisión del diff por `verifier` en contexto
+  fresco y commit atómico; los hallazgos `MAYOR`/`MENOR` se corrigen o se
+  registran con responsable y tarea posterior.
+- Al cerrar cada grupo de tareas (~5), parar y revisar `git log -p` del grupo
+  contra la spec activa; en los puntos de parada no continuar sin petición
+  explícita de la persona.
+- Si la comprobación real de cierre falla, se corrige dentro de la misma spec y
+  su rama y se repite; no se abre una spec nueva para parchear un objetivo
+  incumplido de otra.
+- Las evidencias y decisiones viven en `specs/NNN-.../` (`evidence.md`,
+  `evidence/`, `verifier-T-XX.md`, `convergence.md`) sin secretos ni PII; los
+  costes reales no verificados se marcan `[NO VERIFICADO]`; la política de push
+  (sin consentimiento previo; dudas a la persona y push tras su respuesta) y de
+  merge a `main`, tag y borrado de la rama (solo con petición explícita) es la
+  del paso 7.
 ```
 
 ## 12. Fases y puntos de parada
