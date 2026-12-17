@@ -616,3 +616,23 @@ job de Databricks ni el informe; el primer run nocturno con el flag
     y `ddl --dry-run` offline **0 changes** (idempotencia en prod sin segundo
     run); SQL warehouse `STOPPED` antes y después (0 sesiones);
     `evidence/t07-prod-run.md`.
+- **T-08 — instrucciones para Genie Code (2026-12-17): 0 €.** Bloque
+  `AGENTS.md` aprobado y sincronizado en dev con `bundle deploy -t dev` (solo
+  subida de ficheros; sin ejecutar jobs ni SQL; `3 uploaded`, recursos sin
+  cambios); prueba acotada de Genie Code en la UI de dev sin SQL ni despertar
+  el warehouse; `warehouses list` `STOPPED` antes y después
+  (`num_clusters=0`, verificado en T-08); allowance/consumo de Genie Code y
+  política de privacidad `[NO VERIFICADO]` (Account Console sin dashboard de
+  billing visible). Detalle en
+  `specs/015-Catalog-Metadata/evidence/t08-genie-instructions.md`.
+- **T-09 — documentación y cierre (2026-12-17): 0 €.** Desarrollo offline,
+  edición de documentación (`docs/RUNBOOK.md`, `docs/DATA_SOURCES.md`,
+  `docs/costs.md`), tests locales y `cli.py convergence --check --require-green`;
+  sin jobs, SQL ni deploy. Verificación en vivo del orquestador con CLI de solo
+  lectura el 2026-12-17 a las 23:06:30 +01:00:
+  `databricks warehouses list --profile vs_code -o json` → 1 warehouse,
+  `STOPPED`, `num_clusters=0`; 0 sesiones SQL y coste 0 €. Detalle en
+  `specs/015-Catalog-Metadata/evidence/t09-close.md`.
+- **Acumulado de la spec 015:** T-06+T-07 **~0,60 € estimados de 1 €** de techo
+  operativo (remanente ~0,40 €); T-08+T-09 **0 €**; factura real DBU/Azure sigue
+  **`[NO VERIFICADO]`**. No se despertó ningún SQL warehouse en T-08/T-09.

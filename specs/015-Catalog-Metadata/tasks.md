@@ -263,7 +263,7 @@
     T-09).
   - **Estimación:** 2–3 h.
 
-- [ ] **T-09 — Documentación, RUNBOOK, coste y cierre**
+- [x] **T-09 — Documentación, RUNBOOK, coste y cierre**
   - **Objetivo:** actualizar `docs/RUNBOOK.md` (paso manual tras cambio de
     esquema/descripciones), `docs/DATA_SOURCES.md` (o equivalente),
     `docs/costs.md`, `AGENTS.md` si se aprueba; crear
@@ -275,6 +275,25 @@
     `python databricks_notebooks/catalog_metadata/cli.py convergence --check specs/015-Catalog-Metadata/convergence.md --require-green`
     y evidencia de cierre; `evidence/t09-close.md`.
   - **Coste: 0 €.** **Punto de parada: revisión final del grupo.**
+  - **Cierre 2026-12-17:** `docs/RUNBOOK.md` §9.10 (paso manual tras cambio de
+    esquema/descripciones/tags: validación offline, dev/prod con aprobación,
+    job `catalog_metadata` sin schedule, `0 changes` del segundo run o
+    `ddl --dry-run --inventory` vivo, verificación CLI de lectura, `STOPPED`,
+    sin tocar `elt`, RF-8) y §6 con tests de docs; `docs/DATA_SOURCES.md`
+    actualizado con 013/015 sin duplicar metadata UC; `docs/costs.md` con
+    T-08/T-09 0 €, allowance/privacidad `[NO VERIFICADO]`, acumulado ~0,60 €
+    de 1 € y factura real `[NO VERIFICADO]`; `test_catalog_metadata_docs.py`
+    ampliado a 9 tests (3 seleccionados por `-k "costs or runbook"`; 93 en la
+    regresión de la 015); warehouse `STOPPED` verificado en vivo el
+    2026-12-17 23:06:30 +01:00 (CLI de lectura, `num_clusters=0`, 0 €);
+    `convergence.md` con 13/13 RF en `Verde` y
+    `cli.py convergence --check ... --require-green` rc=0; evidencia
+    `evidence/t09-close.md`. Verificación `verifier-T-09.md` **APTA** tras
+    corregir 1 MAYOR y 7 MENOR (0 abiertos; M-4 de T-08 resuelto). Pendientes
+    `[NO VERIFICADO]` factura real DBU/Azure, allowance/uso/privacidad de
+    Genie Code, suite completa de `databricks_notebooks/tests` y rama
+    `UNSET TAG ON COLUMN` en vivo. Merge a `main`, tag y borrado de la rama
+    pendientes de petición explícita de la persona.
 
 ## Dependencias y orden
 
