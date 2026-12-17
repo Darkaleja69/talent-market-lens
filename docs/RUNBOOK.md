@@ -728,9 +728,11 @@ The daily cycle no longer needs the laptop left powered on all night. The
 scheduled task `Scrapers_Daily_Upload` has **WakeToRun** enabled and passes
 `-SuspendWhenDone` to `run_pipeline_supervised.ps1`:
 
-- **Awake at 00:00** → the run behaves exactly as before, and the supervisor
-  records a "do not suspend" decision in `logs/suspend-<date>.json`
-  (`woken_by_task=false`). Nothing sleeps the machine under you.
+- **Awake at 00:00** → the run behaves as before, and at exit the supervisor
+  also sends the machine to S3 when you have been idle long enough (T-08);
+  if you are using it, it records a "do not suspend" decision in
+  `logs/suspend-<date>.json` (`woken_by_task=false`) and nothing sleeps the
+  machine under you.
 - **Suspended (S3) and plugged in at 00:00** → the task wakes it, the
   supervisor waits up to 90 s for Wi-Fi, the pipeline runs, and when the run
   ends the machine goes back to sleep — unless you came back and are using
@@ -746,6 +748,9 @@ Operating rules:
    plan); the **power button** suspends it manually whenever you want.
 3. Evidence per night: `scrapers-pipeline/logs/suspend-<date>.json`
    (wake context, idle seconds, decision, whether it suspended).
+   `suspended=true` means `SetSuspendState` returned Win32 `TRUE`; the call
+   blocks while the machine sleeps, so the file timestamp can be later than
+   the end of the run (it is written after waking).
 4. Manual runs are unaffected: `run_pipeline_supervised.ps1` without
    `-SuspendWhenDone` never sleeps the machine. To rehearse the decision
    without sleeping anything, set `TMLS_DISABLE_SLEEP=1` (used by the tests).

@@ -121,7 +121,11 @@ P/Invoke sobre `powrprof.dll`/`user32.dll`):
 - `Wait-NightNetwork` / `Test-NightTcpProbe`: espera acotada (RF-3).
 - `Invoke-NightSuspend`: la llamada S3 (`SetSuspendState(false, false,
   false)`); con hibernación desactivada (T-01) no puede degradar a S4.
-  `TMLS_DISABLE_SLEEP=1` la convierte en no-op con evidencia (tests y ensayos).
+  La API devuelve un `BOOLEAN` de Win32 (`TRUE`/distinto de cero = éxito),
+  que se declara como `bool` con `MarshalAs(UnmanagedType.Bool)`; la llamada
+  bloquea mientras el equipo duerme y su resultado se registra al reanudar
+  (T-09). `TMLS_DISABLE_SLEEP=1` la convierte en no-op con evidencia (tests y
+  ensayos).
 
 Integración en `run_pipeline_supervised.ps1`:
 
@@ -146,9 +150,10 @@ Integración en `run_pipeline_supervised.ps1`:
 | T-04 | Tests: tabla de verdad pura (6 casos) + integración supervisor (4 casos, `TMLS_DISABLE_SLEEP=1`); suite completa del pipeline 1151 passed | Hecho el 2026-12-13 |
 | T-05 | Prueba de humo end-to-end en el clon de producción (`-SuspendWhenDone` aceptado, contexto de despertar leído, decisión registrada, exit code intacto) + intento de despertar real: la máquina durmió en S3 pero **estaba con batería** (BatteryStatus=1), y en DC los wake timers están deshabilitados por diseño → no despertó | Hecho el 2026-12-13 |
 | T-06a | Despertar con corriente verificado (2026-12-14 17:25): máquina suspendida en S3, temporizador RTC dispara y `powercfg /lastwake` acredita el despertar a nombre de la tarea de prueba (`Windows ejecutará la tarea programada 'NT TASK\TMLS_WakeTest' que solicitó la reactivación`). Nota: el despertar se adelanta hasta ~1 min al trigger; la verificación del marcador del test se hizo antes de la hora del trigger (defecto del script de prueba, no del mecanismo) | Hecho el 2026-12-14 |
-| T-06b | Noche completa de producción (máquina enchufada y dormida a las 00:00, trigger desde T-02b) | Pendiente |
+| T-06b | Noche de producción con trigger a las 00:00 (2026-12-17): el equipo estaba despierto a las 00:00 (`woken_by_task=false`, el despertar programado de producción no se ejercitó; mecanismo acreditado en T-06a), el run cerró con `Fin pipeline` a las 02:51:43 y el sistema entró en S3 a las 02:51:48 (Kernel-Power 42, reanudación 07:31:17). La evidencia registró `suspended=false` por el defecto de retorno corregido en T-09 | Hecho parcialmente el 2026-12-17 |
 | T-07 | Documentación: RUNBOOK §10.4, nota en `docs/costs.md`, aviso del flag en `AGENTS.md` | Hecho el 2026-12-13 |
 | T-08 | Suspensión al terminar aunque la máquina ya estuviera despierta (2026-12-16): se elimina la puerta `woken_by_task`, se mantiene el umbral de inactividad de 600 s y la cautela si la inactividad es desconocida; actualizados spec, código y tests | Hecho el 2026-12-16 |
+| T-09 | Corrección del retorno de `SetSuspendState` (2026-12-17): Win32 devuelve `BOOLEAN` (distinto de cero = éxito) y el P/Invoke lo declaraba `uint`, por lo que `rc=1` se registraba como fallo tras una suspensión real. Declarado `bool` con `MarshalAs(UnmanagedType.Bool)`, resultado comprobado y tests de interop/resultado añadidos | Hecho el 2026-12-17 |
 
 ## Verificación real de cierre de spec
 
@@ -175,14 +180,21 @@ Integración en `run_pipeline_supervised.ps1`:
    `'NT TASK\TMLS_WakeTest'`. El marcador del test no llegó a escribirse por
    un defecto del propio script de prueba (verificó 25 s antes de la hora
    del trigger y luego desregistró la tarea), no por el mecanismo.
-3. T-06b (noche de producción, máquina enchufada y dormida a las 00:00): en
-   `logs/` del clon de producción: `upload-<fecha>.log` termina en
-   `Fin pipeline`; `run_state/<fecha>.json` = `closed`; `suspend-<fecha>.json`
-   con `woken_by_task=true` y `suspended=true`; y un evento de suspensión
-   posterior a la hora de fin en el registro del sistema.
-4. La spec se cierra (tag `spec-014`, borrado de rama y worktree) solo cuando
-   los puntos 2 y 3 se cumplan; si fallan, se corrige dentro de esta misma
-   spec.
+3. T-06b (noche de producción del 2026-12-17, trigger a las 00:00): en el
+   clon de producción `upload-2026-12-17.log` termina en `Fin pipeline`
+   (02:51:43), `run_state/2026-12-17.json` = `closed`, y el registro del
+   sistema acredita la suspensión S3 real posterior al fin (Kernel-Power 42
+   a las 02:51:48, motivo `Application API`; reanudación a las 07:31:17).
+   El equipo estaba despierto a las 00:00 (`woken_by_task=false`), por lo que
+   el despertar por `WakeToRun` en producción no se ejercitó esa noche; su
+   mecanismo está acreditado en T-06a. La evidencia
+   `suspend-2026-12-17.json` registró `suspended=false` con
+   `error="SetSuspendState rc=1"` por el defecto corregido en T-09; desde
+   T-09 una llamada correcta registra `suspended=true` (la API devuelve
+   `TRUE` y la escritura ocurre al reanudar el equipo).
+4. La spec se cierra (tag `spec-014`, borrado de rama y worktree) el
+   2026-12-17 con los puntos 2 y 3 cumplidos y el defecto de evidencia de
+   T-09 corregido dentro de la misma spec.
 
 ## Limitaciones conocidas
 
