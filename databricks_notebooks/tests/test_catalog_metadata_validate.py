@@ -464,6 +464,19 @@ def test_coverage_environment_exception_validation_edge_cases():
     )
 
 
+def test_coverage_environment_exception_single_live_catalog_skips_cross_catalog_check():
+    catalog, schemas, inventory = _env_fixture()
+    live_only = {
+        "reference": inventory["reference"],
+        "catalogs": {"job_offers_dev": inventory["catalogs"]["job_offers_dev"]},
+    }
+    report = validate.validate_metadata(
+        catalog, schemas, live_only, catalog_name="job_offers_dev"
+    )
+    assert report["ok"] is True
+    assert report["summary"]["environment_exceptions_applied"] == 1
+
+
 def test_coverage_exclusion_with_reason_allows_live_table():
     catalog, schemas, inventory = _valid_parts()
     del schemas["ops"]["tables"]["run_metrics"]

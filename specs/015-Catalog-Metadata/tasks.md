@@ -167,7 +167,7 @@
 
 ## 3. Aplicación en dev y prod
 
-- [ ] **T-06 — Job `catalog_metadata` del bundle + aplicación en dev**
+- [x] **T-06 — Job `catalog_metadata` del bundle + aplicación en dev**
   - **Objetivo:** añadir `resources/catalog_metadata.job.yml` (sin schedule,
     tarea, clúster de job) y el wrapper de aplicación; validar/deploy dev,
     ejecutar dos veces (idempotencia: segunda 0 cambios), verificar por CLI de
@@ -177,6 +177,24 @@
     doble `databricks bundle run catalog_metadata -t dev --profile vs_code` y
     evidencia CLI de comentarios/tags; `evidence/t06-dev-run.md`.
   - **Coste:** DBU del primer y segundo run (medir; estimación céntimos).
+  - **Cierre 2026-12-17:** job `catalog_metadata` sin schedule con clúster de
+    job single-node (`Standard_D4ds_v4`/DBR 17.3), wrapper
+    `catalog_metadata_apply.ipynb` y `state.py` (lectura del estado vivo por
+    Spark SQL sin warehouse). `bundle validate -t dev` OK y deploy dev rc=0;
+    run 1 `443701571308439` FAILED (987 s; 872/982 sentencias y fallo
+    `EXPECT_TABLE_NOT_VIEW` en columna de vista), corregido `ddl.py` para
+    columnas de vista (`COMMENT ON COLUMN`/`SET TAG ON COLUMN` con
+    `UNSET TAG ON COLUMN` al reemplazar tag declarado) y ajustado
+    `validate.py` para inventario vivo de un solo catálogo; run 2
+    `1077849249352528` SUCCESS (607 s; 110/110 restantes) y run 3
+    `240474748497327` SUCCESS (202 s; **0 changes**, idempotente). Verificación
+    CLI: 28/28 tablas y 458/458 columnas con comentario y tags, catálogo y 4
+    esquemas con comentario/tags; `validate` contra inventario vivo rc=0 y
+    `ddl --dry-run` 0 cambios. Warehouse `STOPPED` antes/después; coste
+    estimado ~0,37 € (3 runs, 29,94 min a ~0,75 €/h; remanente ~0,63 € para
+    T-07). 84 tests en verde. Verificación `verifier-T-06.md` **APTA** tras
+    actualizar `plan.md` y docstring. Pendientes `[NO VERIFICADO]` factura
+    real, `UNSET TAG ON COLUMN` en vivo, suite completa y prod (T-07).
   - **Estimación:** 2–3 h.
 
 - [ ] **T-07 — Aplicación en prod y verificación**

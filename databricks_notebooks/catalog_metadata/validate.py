@@ -696,6 +696,13 @@ def _inventory_tables_by_schema(inventory):
     return declared
 
 
+def _has_other_catalogs(inventory, catalog_name):
+    catalogs = inventory.get("catalogs") if isinstance(inventory, dict) else None
+    if not isinstance(catalogs, dict):
+        return False
+    return any(str(name) != str(catalog_name) for name in catalogs)
+
+
 def _check_coverage(catalog_raw, schema_raws, catalog_name, catalog_entry, inventory=None):
     errors = []
     environment = catalog_entry.get("environment")
@@ -703,6 +710,7 @@ def _check_coverage(catalog_raw, schema_raws, catalog_name, catalog_entry, inven
     inventory_tables = (
         _inventory_tables_by_schema(inventory) if inventory is not None else None
     )
+    has_other_catalogs = _has_other_catalogs(inventory, catalog_name)
     summary = {
         "catalog": catalog_name,
         "environment": environment,
@@ -811,7 +819,8 @@ def _check_coverage(catalog_raw, schema_raws, catalog_name, catalog_entry, inven
                 continue
             if meta_table_name in env_exception_objects:
                 if (
-                    inventory_tables is not None
+                    has_other_catalogs
+                    and inventory_tables is not None
                     and meta_table_name not in inventory_tables[schema_name]
                 ):
                     _add(

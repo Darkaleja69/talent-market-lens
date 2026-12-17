@@ -568,3 +568,30 @@ operativa y económica: sustituye "portátil encendido toda la noche" por
 electricidad** en lugar de dejarla a plena potencia toda la noche. No toca el
 job de Databricks ni el informe; el primer run nocturno con el flag
 (`-SuspendWhenDone`) es el de la 013 del 2026-12-13.
+
+## Spec 015 — Catálogo de metadatos y job `catalog_metadata` (2026-12-17)
+
+- **Método:** duración total del run (setup del clúster + ejecución) × la
+  referencia de **~0,75 €/h** de jobs clásicos de este documento. El importe
+  real en DBU/Azure y el Account Console quedan **`[NO VERIFICADO]`**; no se
+  despertó ningún SQL warehouse (`STOPPED` antes y después; 0 sesiones SQL).
+- **Job:** `catalog_metadata` (dev id `422502207295059`), sin schedule,
+  clúster de job single-node `Standard_D4ds_v4` DBR `17.3.x-scala2.13`; 3 runs
+  de dev, 1 de ellos fallido a mitad por la sintaxis de columna de vista en
+  DBR 17.3 (corregida en la misma spec y registrada en
+  `specs/015-Catalog-Metadata/evidence/t06-dev-run.md`):
+
+| Run | Fecha (2026-12-17) | Estado | Duración total | Setup + ejecución | Resultado | Coste estimado (0,75 €/h) |
+|---|---|---|---|---|---|---|
+| `443701571308439` | 13:55:39–14:12:06 | FAILED (INTERNAL_ERROR) | 987,476 s (16 min 27 s) | 382 s + 604 s | 872/982 sentencias aplicadas; fallo en la 873 (`ALTER TABLE` sobre columna de vista `EXPECT_TABLE_NOT_VIEW`) | ~0,21 € |
+| `1077849249352528` | 14:15:06–14:25:12 | SUCCESS | 606,907 s (10 min 07 s) | 442 s + 164 s | 110/110 sentencias restantes (columnas de vista con `COMMENT ON COLUMN`/`SET TAG ON COLUMN` + `ops`); total aplicado 872+110 = 982 | ~0,13 € |
+| `240474748497327` | 14:26:03–14:29:26 | SUCCESS | 202,165 s (3 min 22 s) | 142 s + 59 s | **0 changes** (idempotencia; 0 sentencias ejecutadas) | ~0,04 € |
+
+- **Total T-06:** **~0,37 € estimados** (29,94 min de job clásico a 0,75 €/h) de
+  los **1 € de techo operativo de T-06+T-07**; quedan ~0,63 € para el run de
+  producción de T-07. La factura real de DBU/VM/disco sigue
+  `[NO VERIFICADO]` hasta revisar Account Console/Azure (método gratuito).
+- **Verificación asociada:** sin coste (CLI/API de solo lectura): inventario
+  vivo dev saneado y `validate`/`ddl --dry-run` offline con cobertura 28/28
+  tablas, 458/458 columnas, 100 % de comentarios y tags, 0 cambios;
+  `evidence/t06-dev-run.md` y `evidence/t06-dev-live-inventory.json`.

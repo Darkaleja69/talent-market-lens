@@ -119,6 +119,16 @@ mayúsculas fallan):
   excepción para ese entorno sigue siendo error (RF-8). Una excepción no puede
   cubrir todos los entornos permitidos (`dev` y `prod`) ni amparar una tabla que
   no existe en ningún catálogo del inventario.
+  - **Alcance en la aplicación viva (T-06):** con un inventario vivo de un solo
+    catálogo (el job lee únicamente el catálogo destino con
+    `information_schema`), se omite la comprobación «tabla de
+    `environment_exceptions` ausente en todos los catálogos del inventario»,
+    porque no hay otro catálogo en el inventario con el que contrastar (en dev
+    las 3 tablas solo-prod con excepción `dev` no existen por diseño). Esa
+    comprobación sigue activa offline cuando el inventario contiene varios
+    catálogos (fixture de referencia/CLI); el rechazo de excepciones que
+    cubren todos los entornos y la cobertura estricta de tablas/columnas vivas
+    no cambian.
 - **Inventario de referencia:** se mantiene la forma del fixture de T-01
   (`reference.catalog`, `catalogs.<nombre>.environment`,
   `schemas.<esquema>.tables.<tabla>.columns[].name`); `--catalog` elige el
@@ -138,24 +148,38 @@ mayúsculas fallan):
    - `ddl.py`: calcula diff deseado (metadata) vs actual (inventario del
      catálogo/entorno elegido) y genera sentencias SQL idempotentes (solo lo
      que cambia; si no hay cambios, lista vacía y contador 0). Sintaxis de
-     Databricks confirmada en la documentación el 2026-12-17 para DBR 17.3
-     (ejecución real pendiente en T-06):
+     Databricks contrastada con la documentación el 2026-12-17 para DBR 17.3 y
+     ejecutada en dev en T-06 (la rama de reemplazo con `UNSET TAG ON COLUMN`
+     en columna de vista solo tiene test unitario y queda `[NO VERIFICADO]` en
+     vivo):
      - Catálogo: `COMMENT ON CATALOG <cat> IS '...'` y
        `ALTER CATALOG <cat> SET TAGS ('k' = 'v', ...)`.
      - Esquema: `COMMENT ON SCHEMA <cat>.<schema> IS '...'` y
        `ALTER SCHEMA <cat>.<schema> SET TAGS (...)`.
      - Tabla: `COMMENT ON TABLE <cat>.<schema>.<tabla> IS '...'` (el
        `ALTER TABLE ... COMMENT` de tabla no está documentado en DBR 17.3) y
-       `ALTER TABLE <cat>.<schema>.<tabla> SET TAGS (...)`.
-     - Columna: `ALTER TABLE <cat>.<schema>.<tabla> ALTER COLUMN <col> COMMENT '...'`
+       `ALTER TABLE <cat>.<schema>.<tabla> SET TAGS (...)`; en vistas,
+       `COMMENT ON TABLE <cat>.<schema>.<vista>` y
+       `ALTER TABLE <cat>.<schema>.<vista> SET TAGS (...)` funcionan igual.
+     - Columna de tabla: `ALTER TABLE <cat>.<schema>.<tabla> ALTER COLUMN <col> COMMENT '...'`
        y `ALTER TABLE <cat>.<schema>.<tabla> ALTER COLUMN <col> SET TAGS (...)`.
+     - Columna de vista (DBR 17.3 rechaza `ALTER TABLE <vista> ALTER COLUMN`
+       con `EXPECT_TABLE_NOT_VIEW`): ``COMMENT ON COLUMN <cat>.<schema>.<vista>.<col> IS '...'``
+       y ``SET TAG ON COLUMN <cat>.<schema>.<vista>.<col> `key` = `value` ``;
+       si una clave declarada ya existe con un valor distinto, se emite antes
+       ``UNSET TAG ON COLUMN <cat>.<schema>.<vista>.<col> `key` ``, porque
+       `SET TAG ON COLUMN` falla si la clave ya está asignada.
      - Identificadores entre backticks (backtick interno duplicado); literales
        con comillas simples escapando `\`, `'`, `\n`, `\r`, `\t` y `$`; se
        rechazan caracteres de control.
-     - Tags: solo se emite `SET TAGS` con las claves declaradas ausentes o con
-       valor distinto; no se emite `UNSET TAGS` ni se borran tags presentes no
-       declarados (tags ajenos intactos; si se retira una clave de la metadata,
-       su tag previo en UC no se elimina en la fase 1). PK/FK no se aplican.
+     - Tags: solo se emite `SET TAGS` (o `SET TAG ON COLUMN` en columna de
+       vista) con las claves declaradas ausentes o con valor distinto; no se
+       emite `UNSET TAGS` ni se borran tags presentes no declarados (tags ajenos
+       intactos; si se retira una clave de la metadata, su tag previo en UC no
+       se elimina en la fase 1). La única excepción puntual es
+       ``UNSET TAG ON COLUMN ... `key` `` antes de ``SET TAG ON COLUMN ... `key` = `value` ``
+       al reemplazar un tag declarado ya existente en una columna de vista.
+       PK/FK no se aplican.
      - Antes de generar el diff ejecuta la validación completa (forma,
        privacidad, cobertura estricta y excepciones de entorno) y exige que el
        catálogo y los 4 esquemas existan en el inventario actual; cualquier

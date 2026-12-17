@@ -13,11 +13,21 @@ SQL syntax follows the Databricks SQL language reference for DBR 17.3:
 - ``ALTER TABLE <table> ALTER COLUMN <column> COMMENT <literal>``
 - ``ALTER CATALOG|SCHEMA|TABLE ... SET TAGS ('key' = 'value', ...)``
 - ``ALTER TABLE <table> ALTER COLUMN <column> SET TAGS ('key' = 'value', ...)``
+- View columns (DBR 17.3 rejects ``ALTER TABLE <view> ALTER COLUMN`` with
+  ``EXPECT_TABLE_NOT_VIEW``): ``COMMENT ON COLUMN <view>.<column> IS <literal>``
+  and ``SET TAG ON COLUMN <view>.<column>`` with the key and value quoted as
+  backtick identifiers (plus ``UNSET TAG ON COLUMN <view>.<column>`` with the
+  key first when replacing an existing value, because ``SET TAG`` raises on an
+  already assigned key). Table-level comments and tags on views still use
+  ``COMMENT ON TABLE`` and ``ALTER TABLE ... SET TAGS``.
 
-Tags policy: only declared keys that are missing or differ are set;
-``UNSET TAGS`` is never emitted, so undeclared tags already present in Unity
-Catalog are left untouched (a declared key removed from the metadata keeps its
-previous tag in phase 1).
+Tags policy: only declared keys that are missing or differ are set, and
+undeclared tags already present in Unity Catalog are left untouched (a
+declared key removed from the metadata keeps its previous tag in phase 1;
+``UNSET TAGS`` is never emitted). The single exception is
+``UNSET TAG ON COLUMN`` immediately before ``SET TAG ON COLUMN`` when replacing
+an existing declared tag on a view column, because ``SET TAG ON COLUMN`` fails
+if the key is already assigned.
 """
 from __future__ import annotations
 
@@ -169,6 +179,13 @@ def _columns_by_name(live_table: dict, path: str, errors: List[dict]):
     return by_name
 
 
+def _is_view(live_table: dict) -> bool:
+    table_type = live_table.get("table_type")
+    if not isinstance(table_type, str):
+        return False
+    return table_type.strip().upper() in ("VIEW", "MATERIALIZED_VIEW", "METRIC_VIEW")
+
+
 def _generate_plan(metadata, catalog_name, environment, catalog_entry, live_schemas):
     statements: List[str] = []
     summary = _empty_summary()
@@ -290,15 +307,37 @@ def _generate_plan(metadata, catalog_name, environment, catalog_entry, live_sche
                     continue
                 column_ref = quote_identifier(column_name)
                 live_comment = _current_comment(live_column, column_path, errors)
+                live_column_tags = _current_tags(live_column, column_path, errors)
+                if _is_view(live_table):
+                    # DBR 17.3 rejects ALTER TABLE <view> ALTER COLUMN: use the
+                    # documented COMMENT ON COLUMN and SET TAG ON COLUMN forms.
+                    if column_meta.comment != live_comment:
+                        emit(
+                            "column_comment",
+                            f"COMMENT ON COLUMN {table_ref}.{column_ref} IS "
+                            f"{quote_literal(column_meta.comment)}",
+                        )
+                    changed = _changed_tags(column_meta.tags, live_column_tags)
+                    for tag_key, tag_value in changed.items():
+                        if tag_key in live_column_tags:
+                            emit(
+                                "column_tags",
+                                f"UNSET TAG ON COLUMN {table_ref}.{column_ref} "
+                                f"{quote_identifier(tag_key)}",
+                            )
+                        emit(
+                            "column_tags",
+                            f"SET TAG ON COLUMN {table_ref}.{column_ref} "
+                            f"{quote_identifier(tag_key)} = {quote_identifier(tag_value)}",
+                        )
+                    continue
                 if column_meta.comment != live_comment:
                     emit(
                         "column_comment",
                         f"ALTER TABLE {table_ref} ALTER COLUMN {column_ref} COMMENT "
                         f"{quote_literal(column_meta.comment)}",
                     )
-                changed = _changed_tags(
-                    column_meta.tags, _current_tags(live_column, column_path, errors)
-                )
+                changed = _changed_tags(column_meta.tags, live_column_tags)
                 if changed:
                     emit(
                         "column_tags",

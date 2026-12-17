@@ -1,0 +1,4516 @@
+{
+  "reference": {
+    "environment": "dev",
+    "catalog": "job_offers_dev"
+  },
+  "catalogs": {
+    "job_offers_dev": {
+      "environment": "dev",
+      "comment": "Central analytical catalog for Talent Market Lens job offer data.",
+      "tags": {
+        "domain": "job_offers",
+        "managed_by": "talent-market-lens"
+      },
+      "schemas": {
+        "bronze": {
+          "comment": "Raw bronze layer: one Delta table per scraper with the original source fields plus Auto Loader ingestion and audit columns; not an analytical consumption layer.",
+          "tags": {
+            "domain": "job_offers",
+            "layer": "bronze",
+            "managed_by": "talent-market-lens"
+          },
+          "tables": {
+            "indeed": {
+              "table_type": "MANAGED",
+              "comment": "Raw Indeed job-search results as ingested from landing Parquet files: original Indeed fields plus capture and ingest audit columns; one row per job key, with invalid rows diverted to quarantine.",
+              "tags": {
+                "domain": "job_offers",
+                "freshness": "weekly",
+                "layer": "bronze",
+                "managed_by": "talent-market-lens"
+              },
+              "columns": [
+                {
+                  "name": "job_key",
+                  "type": "string",
+                  "nullable": true,
+                  "comment": "Indeed job key (jk) from the search result; source key used by the bronze MERGE.",
+                  "tags": {
+                    "sensitivity": "none"
+                  }
+                },
+                {
+                  "name": "title",
+                  "type": "string",
+                  "nullable": true,
+                  "comment": "Job title as shown in the Indeed search result.",
+                  "tags": {
+                    "sensitivity": "none"
+                  }
+                },
+                {
+                  "name": "company",
+                  "type": "string",
+                  "nullable": true,
+                  "comment": "Company name as shown in the Indeed search result (raw; cleaned in silver).",
+                  "tags": {
+                    "sensitivity": "none"
+                  }
+                },
+                {
+                  "name": "location",
+                  "type": "string",
+                  "nullable": true,
+                  "comment": "Formatted location text from the Indeed search result.",
+                  "tags": {
+                    "sensitivity": "none"
+                  }
+                },
+                {
+                  "name": "city",
+                  "type": "string",
+                  "nullable": true,
+                  "comment": "City parsed from the Indeed job location (raw; normalized in silver).",
+                  "tags": {
+                    "sensitivity": "none"
+                  }
+                },
+                {
+                  "name": "state",
+                  "type": "string",
+                  "nullable": true,
+                  "comment": "State or region parsed from the Indeed job location (raw).",
+                  "tags": {
+                    "sensitivity": "none"
+                  }
+                },
+                {
+                  "name": "country",
+                  "type": "string",
+                  "nullable": true,
+                  "comment": "Country configured for the Indeed scrape used to capture the row (traceability).",
+                  "tags": {
+                    "sensitivity": "none"
+                  }
+                },
+                {
+                  "name": "salary_text",
+                  "type": "string",
+                  "nullable": true,
+                  "comment": "Raw salary text shown in the Indeed listing.",
+                  "tags": {
+                    "sensitivity": "none"
+                  }
+                },
+                {
+                  "name": "salary_min",
+                  "type": "bigint",
+                  "nullable": true,
+                  "comment": "Numeric lower salary bound extracted from the Indeed listing when present; NULL otherwise.",
+                  "tags": {
+                    "sensitivity": "none"
+                  }
+                },
+                {
+                  "name": "salary_max",
+                  "type": "bigint",
+                  "nullable": true,
+                  "comment": "Numeric upper salary bound extracted from the Indeed listing when present; NULL otherwise.",
+                  "tags": {
+                    "sensitivity": "none"
+                  }
+                },
+                {
+                  "name": "salary_type",
+                  "type": "string",
+                  "nullable": true,
+                  "comment": "Salary period token reported by Indeed extractedSalary (for example YEARLY or HOURLY).",
+                  "tags": {
+                    "sensitivity": "none"
+                  }
+                },
+                {
+                  "name": "is_remote",
+                  "type": "boolean",
+                  "nullable": true,
+                  "comment": "True when the Indeed listing appears remote by the scraper heuristic; false otherwise.",
+                  "tags": {
+                    "sensitivity": "none"
+                  }
+                },
+                {
+                  "name": "job_type",
+                  "type": "string",
+                  "nullable": true,
+                  "comment": "Job type text from the Indeed listing (raw).",
+                  "tags": {
+                    "sensitivity": "none"
+                  }
+                },
+                {
+                  "name": "posted_date",
+                  "type": "timestamp",
+                  "nullable": true,
+                  "comment": "Posting timestamp reported by Indeed (UTC); NULL when the listing does not publish a date.",
+                  "tags": {
+                    "sensitivity": "none"
+                  }
+                },
+                {
+                  "name": "posted_relative",
+                  "type": "string",
+                  "nullable": true,
+                  "comment": "Relative posting age text shown by Indeed (for example 'hace 30 dias').",
+                  "tags": {
+                    "sensitivity": "none"
+                  }
+                },
+                {
+                  "name": "company_rating",
+                  "type": "double",
+                  "nullable": true,
+                  "comment": "Company rating value shown in the Indeed listing when present.",
+                  "tags": {
+                    "sensitivity": "none"
+                  }
+                },
+                {
+                  "name": "company_review_count",
+                  "type": "bigint",
+                  "nullable": true,
+                  "comment": "Number of company reviews shown in the Indeed listing when present.",
+                  "tags": {
+                    "sensitivity": "none"
+                  }
+                },
+                {
+                  "name": "snippet",
+                  "type": "string",
+                  "nullable": true,
+                  "comment": "Short job snippet or bullets shown in the Indeed search result.",
+                  "tags": {
+                    "sensitivity": "internal"
+                  }
+                },
+                {
+                  "name": "description_html",
+                  "type": "string",
+                  "nullable": true,
+                  "comment": "Raw HTML of the full job description from the Indeed GraphQL response.",
+                  "tags": {
+                    "sensitivity": "internal"
+                  }
+                },
+                {
+                  "name": "viewjob_url",
+                  "type": "string",
+                  "nullable": true,
+                  "comment": "Canonical Indeed viewjob URL built from the job key.",
+                  "tags": {
+                    "sensitivity": "none"
+                  }
+                },
+                {
+                  "name": "apply_url",
+                  "type": "string",
+                  "nullable": true,
+                  "comment": "External application URL from the Indeed listing when present.",
+                  "tags": {
+                    "sensitivity": "none"
+                  }
+                },
+                {
+                  "name": "company_overview_link",
+                  "type": "string",
+                  "nullable": true,
+                  "comment": "Company overview link from the Indeed listing when present.",
+                  "tags": {
+                    "sensitivity": "none"
+                  }
+                },
+                {
+                  "name": "company_id_encrypted",
+                  "type": "string",
+                  "nullable": true,
+                  "comment": "Opaque encrypted company identifier from Indeed (fccid / companyIdEncrypted).",
+                  "tags": {
+                    "sensitivity": "none"
+                  }
+                },
+                {
+                  "name": "is_sponsored",
+                  "type": "boolean",
+                  "nullable": true,
+                  "comment": "True when the Indeed listing is marked as sponsored.",
+                  "tags": {
+                    "sensitivity": "none"
+                  }
+                },
+                {
+                  "name": "search_term",
+                  "type": "string",
+                  "nullable": true,
+                  "comment": "Search keyword used to find the offer.",
+                  "tags": {
+                    "sensitivity": "none"
+                  }
+                },
+                {
+                  "name": "city_query",
+                  "type": "string",
+                  "nullable": true,
+                  "comment": "City used in the Indeed search query.",
+                  "tags": {
+                    "sensitivity": "none"
+                  }
+                },
+                {
+                  "name": "page",
+                  "type": "bigint",
+                  "nullable": true,
+                  "comment": "Search-results page number where the listing appeared.",
+                  "tags": {
+                    "sensitivity": "none"
+                  }
+                },
+                {
+                  "name": "scraped_at",
+                  "type": "timestamp",
+                  "nullable": true,
+                  "comment": "UTC timestamp when the scraper captured the listing.",
+                  "tags": {
+                    "sensitivity": "none"
+                  }
+                },
+                {
+                  "name": "workplace_type",
+                  "type": "string",
+                  "nullable": true,
+                  "comment": "Workplace type derived from the Indeed remoteWorkModel (raw token such as remote, hybrid or onsite).",
+                  "tags": {
+                    "sensitivity": "none"
+                  }
+                },
+                {
+                  "name": "contract_type",
+                  "type": "string",
+                  "nullable": true,
+                  "comment": "Contract type text extracted from the Indeed listing when present.",
+                  "tags": {
+                    "sensitivity": "none"
+                  }
+                },
+                {
+                  "name": "schedule",
+                  "type": "string",
+                  "nullable": true,
+                  "comment": "Schedule or shift text extracted from the Indeed listing when present.",
+                  "tags": {
+                    "sensitivity": "none"
+                  }
+                },
+                {
+                  "name": "benefits",
+                  "type": "string",
+                  "nullable": true,
+                  "comment": "Benefits text extracted from the Indeed listing when present.",
+                  "tags": {
+                    "sensitivity": "internal"
+                  }
+                },
+                {
+                  "name": "description_text",
+                  "type": "string",
+                  "nullable": true,
+                  "comment": "Plain-text job description from the Indeed listing (HTML tags stripped).",
+                  "tags": {
+                    "sensitivity": "internal"
+                  }
+                },
+                {
+                  "name": "dia",
+                  "type": "date",
+                  "nullable": true,
+                  "comment": "Landing partition date from the dia=YYYY-MM-DD folder of the uploaded source file.",
+                  "tags": {
+                    "sensitivity": "none"
+                  }
+                },
+                {
+                  "name": "_rescued_data",
+                  "type": "string",
+                  "nullable": true,
+                  "comment": "Auto Loader rescued-data column: raw record text for columns that could not be parsed into the schema (JSON); NULL when the row parsed cleanly.",
+                  "tags": {
+                    "sensitivity": "internal"
+                  }
+                },
+                {
+                  "name": "_ingest_date",
+                  "type": "date",
+                  "nullable": true,
+                  "comment": "Date when the row was ingested into bronze by the ingestion task (current date at read time); tie-breaker of the bronze MERGE and watermark for silver.",
+                  "tags": {
+                    "sensitivity": "none"
+                  }
+                },
+                {
+                  "name": "_source_file",
+                  "type": "string",
+                  "nullable": true,
+                  "comment": "Landing file path the row was read from under landing/<source>/; audit trail and deduplication identity of the batch.",
+                  "tags": {
+                    "sensitivity": "internal"
+                  }
+                }
+              ]
+            },
+            "infojobs": {
+              "table_type": "MANAGED",
+              "comment": "Raw InfoJobs search results as ingested from landing Parquet files: original Spanish field names plus capture and ingest audit columns; one row per offer id, with invalid rows diverted to quarantine.",
+              "tags": {
+                "domain": "job_offers",
+                "freshness": "weekly",
+                "layer": "bronze",
+                "managed_by": "talent-market-lens"
+              },
+              "columns": [
+                {
+                  "name": "id_oferta",
+                  "type": "string",
+                  "nullable": true,
+                  "comment": "InfoJobs offer identifier; source key used by the bronze MERGE.",
+                  "tags": {
+                    "sensitivity": "none"
+                  }
+                },
+                {
+                  "name": "titulo",
+                  "type": "string",
+                  "nullable": true,
+                  "comment": "Job title as published on InfoJobs.",
+                  "tags": {
+                    "sensitivity": "none"
+                  }
+                },
+                {
+                  "name": "empresa",
+                  "type": "string",
+                  "nullable": true,
+                  "comment": "Company name as published on InfoJobs (raw; cleaned in silver).",
+                  "tags": {
+                    "sensitivity": "none"
+                  }
+                },
+                {
+                  "name": "ciudad",
+                  "type": "string",
+                  "nullable": true,
+                  "comment": "City text from the InfoJobs listing (raw).",
+                  "tags": {
+                    "sensitivity": "none"
+                  }
+                },
+                {
+                  "name": "provincia",
+                  "type": "string",
+                  "nullable": true,
+                  "comment": "Province or region text from the InfoJobs listing (raw).",
+                  "tags": {
+                    "sensitivity": "none"
+                  }
+                },
+                {
+                  "name": "pais",
+                  "type": "string",
+                  "nullable": true,
+                  "comment": "Country text from the InfoJobs listing (scraper default Spain).",
+                  "tags": {
+                    "sensitivity": "none"
+                  }
+                },
+                {
+                  "name": "fecha_publicacion",
+                  "type": "string",
+                  "nullable": true,
+                  "comment": "Publication date text from the InfoJobs listing when present; NULL otherwise.",
+                  "tags": {
+                    "sensitivity": "none"
+                  }
+                },
+                {
+                  "name": "categoria",
+                  "type": "string",
+                  "nullable": true,
+                  "comment": "Category slot from the InfoJobs listing; the current parser always writes NULL (not populated).",
+                  "tags": {
+                    "sensitivity": "none"
+                  }
+                },
+                {
+                  "name": "salario_raw",
+                  "type": "string",
+                  "nullable": true,
+                  "comment": "Raw salary text from the InfoJobs listing when present.",
+                  "tags": {
+                    "sensitivity": "none"
+                  }
+                },
+                {
+                  "name": "salario_min",
+                  "type": "double",
+                  "nullable": true,
+                  "comment": "Numeric lower salary bound parsed by the scraper when present; NULL otherwise.",
+                  "tags": {
+                    "sensitivity": "none"
+                  }
+                },
+                {
+                  "name": "salario_max",
+                  "type": "double",
+                  "nullable": true,
+                  "comment": "Numeric upper salary bound parsed by the scraper when present; NULL otherwise.",
+                  "tags": {
+                    "sensitivity": "none"
+                  }
+                },
+                {
+                  "name": "moneda",
+                  "type": "string",
+                  "nullable": true,
+                  "comment": "Currency text or code parsed from the InfoJobs salary text (for example EUR); NULL when not detected.",
+                  "tags": {
+                    "sensitivity": "none"
+                  }
+                },
+                {
+                  "name": "periodo",
+                  "type": "string",
+                  "nullable": true,
+                  "comment": "Salary period text parsed from the InfoJobs salary text (raw; normalized in silver).",
+                  "tags": {
+                    "sensitivity": "none"
+                  }
+                },
+                {
+                  "name": "jornada",
+                  "type": "string",
+                  "nullable": true,
+                  "comment": "Workday or employment type text from the InfoJobs listing (raw).",
+                  "tags": {
+                    "sensitivity": "none"
+                  }
+                },
+                {
+                  "name": "tipo_contrato",
+                  "type": "string",
+                  "nullable": true,
+                  "comment": "Contract type text from the InfoJobs listing when present.",
+                  "tags": {
+                    "sensitivity": "none"
+                  }
+                },
+                {
+                  "name": "experiencia_min",
+                  "type": "string",
+                  "nullable": true,
+                  "comment": "Minimum experience slot from the InfoJobs listing; the current parser always writes NULL (not populated).",
+                  "tags": {
+                    "sensitivity": "none"
+                  }
+                },
+                {
+                  "name": "modalidad",
+                  "type": "string",
+                  "nullable": true,
+                  "comment": "Work mode text from the InfoJobs listing (raw, in Spanish or English).",
+                  "tags": {
+                    "sensitivity": "none"
+                  }
+                },
+                {
+                  "name": "descripcion_snippet",
+                  "type": "string",
+                  "nullable": true,
+                  "comment": "Short description snippet shown in the InfoJobs result (raw text).",
+                  "tags": {
+                    "sensitivity": "internal"
+                  }
+                },
+                {
+                  "name": "url_oferta",
+                  "type": "string",
+                  "nullable": true,
+                  "comment": "URL of the offer on InfoJobs.",
+                  "tags": {
+                    "sensitivity": "none"
+                  }
+                },
+                {
+                  "name": "fecha_scraped",
+                  "type": "timestamp_ntz",
+                  "nullable": true,
+                  "comment": "Scrape timestamp recorded by the scraper when the listing was captured.",
+                  "tags": {
+                    "sensitivity": "none"
+                  }
+                },
+                {
+                  "name": "fuente",
+                  "type": "string",
+                  "nullable": true,
+                  "comment": "Source label set by the scraper (default infojobs).",
+                  "tags": {
+                    "sensitivity": "none"
+                  }
+                },
+                {
+                  "name": "ciudad_buscada",
+                  "type": "string",
+                  "nullable": true,
+                  "comment": "City used in the InfoJobs search query.",
+                  "tags": {
+                    "sensitivity": "none"
+                  }
+                },
+                {
+                  "name": "keyword_buscada",
+                  "type": "string",
+                  "nullable": true,
+                  "comment": "Keyword used in the InfoJobs search query.",
+                  "tags": {
+                    "sensitivity": "none"
+                  }
+                },
+                {
+                  "name": "pagina",
+                  "type": "bigint",
+                  "nullable": true,
+                  "comment": "Search-results page number where the listing appeared.",
+                  "tags": {
+                    "sensitivity": "none"
+                  }
+                },
+                {
+                  "name": "dia",
+                  "type": "date",
+                  "nullable": true,
+                  "comment": "Landing partition date from the dia=YYYY-MM-DD folder of the uploaded source file.",
+                  "tags": {
+                    "sensitivity": "none"
+                  }
+                },
+                {
+                  "name": "_rescued_data",
+                  "type": "string",
+                  "nullable": true,
+                  "comment": "Auto Loader rescued-data column: raw record text for columns that could not be parsed into the schema (JSON); NULL when the row parsed cleanly.",
+                  "tags": {
+                    "sensitivity": "internal"
+                  }
+                },
+                {
+                  "name": "_ingest_date",
+                  "type": "date",
+                  "nullable": true,
+                  "comment": "Date when the row was ingested into bronze by the ingestion task (current date at read time); tie-breaker of the bronze MERGE and watermark for silver.",
+                  "tags": {
+                    "sensitivity": "none"
+                  }
+                },
+                {
+                  "name": "_source_file",
+                  "type": "string",
+                  "nullable": true,
+                  "comment": "Landing file path the row was read from under landing/<source>/; audit trail and deduplication identity of the batch.",
+                  "tags": {
+                    "sensitivity": "internal"
+                  }
+                }
+              ]
+            },
+            "linkedin": {
+              "table_type": "MANAGED",
+              "comment": "Raw LinkedIn job postings as ingested from landing Parquet files: original fields plus capture and ingest audit columns; one row per job id, with invalid rows diverted to quarantine.",
+              "tags": {
+                "domain": "job_offers",
+                "freshness": "weekly",
+                "layer": "bronze",
+                "managed_by": "talent-market-lens"
+              },
+              "columns": [
+                {
+                  "name": "job_id",
+                  "type": "string",
+                  "nullable": true,
+                  "comment": "LinkedIn job identifier (numeric part of the posting urn); source key used by the bronze MERGE.",
+                  "tags": {
+                    "sensitivity": "none"
+                  }
+                },
+                {
+                  "name": "job_url",
+                  "type": "string",
+                  "nullable": true,
+                  "comment": "URL of the job posting on LinkedIn.",
+                  "tags": {
+                    "sensitivity": "none"
+                  }
+                },
+                {
+                  "name": "title",
+                  "type": "string",
+                  "nullable": true,
+                  "comment": "Job title as shown on LinkedIn.",
+                  "tags": {
+                    "sensitivity": "none"
+                  }
+                },
+                {
+                  "name": "company_name",
+                  "type": "string",
+                  "nullable": true,
+                  "comment": "Company name as shown on LinkedIn (raw; normalized in silver).",
+                  "tags": {
+                    "sensitivity": "none"
+                  }
+                },
+                {
+                  "name": "location_raw",
+                  "type": "string",
+                  "nullable": true,
+                  "comment": "Raw location text from LinkedIn.",
+                  "tags": {
+                    "sensitivity": "none"
+                  }
+                },
+                {
+                  "name": "location_city",
+                  "type": "string",
+                  "nullable": true,
+                  "comment": "City text parsed from the location reported by LinkedIn (raw).",
+                  "tags": {
+                    "sensitivity": "none"
+                  }
+                },
+                {
+                  "name": "location_region",
+                  "type": "string",
+                  "nullable": true,
+                  "comment": "Region or state text parsed from the location reported by LinkedIn (raw).",
+                  "tags": {
+                    "sensitivity": "none"
+                  }
+                },
+                {
+                  "name": "location_country",
+                  "type": "string",
+                  "nullable": true,
+                  "comment": "Country text parsed from the location reported by LinkedIn (raw).",
+                  "tags": {
+                    "sensitivity": "none"
+                  }
+                },
+                {
+                  "name": "posted_datetime",
+                  "type": "string",
+                  "nullable": true,
+                  "comment": "Posting datetime text from the LinkedIn search card when present (ISO text).",
+                  "tags": {
+                    "sensitivity": "none"
+                  }
+                },
+                {
+                  "name": "posted_relative",
+                  "type": "string",
+                  "nullable": true,
+                  "comment": "Relative posting age text shown by LinkedIn (for example 'hace 23 horas').",
+                  "tags": {
+                    "sensitivity": "none"
+                  }
+                },
+                {
+                  "name": "is_new",
+                  "type": "boolean",
+                  "nullable": true,
+                  "comment": "True when the LinkedIn card shows the new badge.",
+                  "tags": {
+                    "sensitivity": "none"
+                  }
+                },
+                {
+                  "name": "company_url",
+                  "type": "string",
+                  "nullable": true,
+                  "comment": "Company page URL from LinkedIn when present.",
+                  "tags": {
+                    "sensitivity": "none"
+                  }
+                },
+                {
+                  "name": "company_industry",
+                  "type": "string",
+                  "nullable": true,
+                  "comment": "Company industry text from the detail page of LinkedIn when present.",
+                  "tags": {
+                    "sensitivity": "none"
+                  }
+                },
+                {
+                  "name": "company_size",
+                  "type": "string",
+                  "nullable": true,
+                  "comment": "Company size text from the detail page of LinkedIn when present (raw; cleaned in silver).",
+                  "tags": {
+                    "sensitivity": "none"
+                  }
+                },
+                {
+                  "name": "work_mode",
+                  "type": "string",
+                  "nullable": true,
+                  "comment": "Work mode text from the LinkedIn detail page (raw, for example Remoto or Hibrido).",
+                  "tags": {
+                    "sensitivity": "none"
+                  }
+                },
+                {
+                  "name": "employment_type",
+                  "type": "string",
+                  "nullable": true,
+                  "comment": "Employment type text from the LinkedIn detail page (raw, for example Jornada completa).",
+                  "tags": {
+                    "sensitivity": "none"
+                  }
+                },
+                {
+                  "name": "experience_level",
+                  "type": "string",
+                  "nullable": true,
+                  "comment": "Experience or seniority text from the LinkedIn detail page (raw).",
+                  "tags": {
+                    "sensitivity": "none"
+                  }
+                },
+                {
+                  "name": "salary_raw",
+                  "type": "string",
+                  "nullable": true,
+                  "comment": "Raw salary text from the LinkedIn detail page when present.",
+                  "tags": {
+                    "sensitivity": "none"
+                  }
+                },
+                {
+                  "name": "salary_min",
+                  "type": "double",
+                  "nullable": true,
+                  "comment": "Numeric lower salary bound parsed from the LinkedIn salary text when present; NULL otherwise.",
+                  "tags": {
+                    "sensitivity": "none"
+                  }
+                },
+                {
+                  "name": "salary_max",
+                  "type": "double",
+                  "nullable": true,
+                  "comment": "Numeric upper salary bound parsed from the LinkedIn salary text when present; NULL otherwise.",
+                  "tags": {
+                    "sensitivity": "none"
+                  }
+                },
+                {
+                  "name": "salary_currency",
+                  "type": "string",
+                  "nullable": true,
+                  "comment": "Currency text or code parsed from the LinkedIn salary text when present.",
+                  "tags": {
+                    "sensitivity": "none"
+                  }
+                },
+                {
+                  "name": "salary_period",
+                  "type": "string",
+                  "nullable": true,
+                  "comment": "Salary period text parsed from the LinkedIn salary text (raw, for example year or month).",
+                  "tags": {
+                    "sensitivity": "none"
+                  }
+                },
+                {
+                  "name": "num_applicants",
+                  "type": "bigint",
+                  "nullable": true,
+                  "comment": "Number of applicants shown on LinkedIn when present.",
+                  "tags": {
+                    "sensitivity": "none"
+                  }
+                },
+                {
+                  "name": "description_full",
+                  "type": "string",
+                  "nullable": true,
+                  "comment": "Full job description text from the LinkedIn detail page.",
+                  "tags": {
+                    "sensitivity": "internal"
+                  }
+                },
+                {
+                  "name": "role_summary",
+                  "type": "string",
+                  "nullable": true,
+                  "comment": "Role summary text extracted from the LinkedIn description sections when present.",
+                  "tags": {
+                    "sensitivity": "internal"
+                  }
+                },
+                {
+                  "name": "company_description",
+                  "type": "string",
+                  "nullable": true,
+                  "comment": "Company description text from the LinkedIn detail page when present.",
+                  "tags": {
+                    "sensitivity": "internal"
+                  }
+                },
+                {
+                  "name": "responsibilities",
+                  "type": "string",
+                  "nullable": true,
+                  "comment": "Responsibilities text extracted from the LinkedIn description sections when present.",
+                  "tags": {
+                    "sensitivity": "internal"
+                  }
+                },
+                {
+                  "name": "requirements",
+                  "type": "string",
+                  "nullable": true,
+                  "comment": "Requirements text extracted from the LinkedIn description sections when present.",
+                  "tags": {
+                    "sensitivity": "internal"
+                  }
+                },
+                {
+                  "name": "benefits",
+                  "type": "string",
+                  "nullable": true,
+                  "comment": "Benefits text extracted from the LinkedIn description sections when present.",
+                  "tags": {
+                    "sensitivity": "internal"
+                  }
+                },
+                {
+                  "name": "skills",
+                  "type": "array<string>",
+                  "nullable": true,
+                  "comment": "Skills structured list provided by the LinkedIn posting at origin (array); empty when none.",
+                  "tags": {
+                    "sensitivity": "none"
+                  }
+                },
+                {
+                  "name": "search_role",
+                  "type": "string",
+                  "nullable": true,
+                  "comment": "Search keyword used to find the offer.",
+                  "tags": {
+                    "sensitivity": "none"
+                  }
+                },
+                {
+                  "name": "search_city",
+                  "type": "string",
+                  "nullable": true,
+                  "comment": "Search city used to find the offer.",
+                  "tags": {
+                    "sensitivity": "none"
+                  }
+                },
+                {
+                  "name": "source",
+                  "type": "string",
+                  "nullable": true,
+                  "comment": "Extraction path that captured the offer: local scraper or apify fallback.",
+                  "tags": {
+                    "sensitivity": "none"
+                  }
+                },
+                {
+                  "name": "scraped_at",
+                  "type": "string",
+                  "nullable": true,
+                  "comment": "UTC scrape timestamp string (ISO 8601) when the offer was captured.",
+                  "tags": {
+                    "sensitivity": "none"
+                  }
+                },
+                {
+                  "name": "dia",
+                  "type": "date",
+                  "nullable": true,
+                  "comment": "Landing partition date from the dia=YYYY-MM-DD folder of the uploaded source file.",
+                  "tags": {
+                    "sensitivity": "none"
+                  }
+                },
+                {
+                  "name": "_rescued_data",
+                  "type": "string",
+                  "nullable": true,
+                  "comment": "Auto Loader rescued-data column: raw record text for columns that could not be parsed into the schema (JSON); NULL when the row parsed cleanly.",
+                  "tags": {
+                    "sensitivity": "internal"
+                  }
+                },
+                {
+                  "name": "_ingest_date",
+                  "type": "date",
+                  "nullable": true,
+                  "comment": "Date when the row was ingested into bronze by the ingestion task (current date at read time); tie-breaker of the bronze MERGE and watermark for silver.",
+                  "tags": {
+                    "sensitivity": "none"
+                  }
+                },
+                {
+                  "name": "_source_file",
+                  "type": "string",
+                  "nullable": true,
+                  "comment": "Landing file path the row was read from under landing/<source>/; audit trail and deduplication identity of the batch.",
+                  "tags": {
+                    "sensitivity": "internal"
+                  }
+                }
+              ]
+            },
+            "multi_site": {
+              "table_type": "MANAGED",
+              "comment": "Raw Multi-site job postings from six portals (IrishJobs, StepStone NL, DevITJobs, NVB, jobs.ch and Glassdoor) as ingested from landing Parquet files: merged portal fields plus audit columns; one row per portal and job id.",
+              "tags": {
+                "domain": "job_offers",
+                "freshness": "weekly",
+                "layer": "bronze",
+                "managed_by": "talent-market-lens"
+              },
+              "columns": [
+                {
+                  "name": "job_id",
+                  "type": "string",
+                  "nullable": true,
+                  "comment": "Portal job identifier; unique only together with site (source composite key).",
+                  "tags": {
+                    "sensitivity": "none"
+                  }
+                },
+                {
+                  "name": "job_url",
+                  "type": "string",
+                  "nullable": true,
+                  "comment": "URL of the job posting on the portal.",
+                  "tags": {
+                    "sensitivity": "none"
+                  }
+                },
+                {
+                  "name": "title",
+                  "type": "string",
+                  "nullable": true,
+                  "comment": "Job title as shown on the portal.",
+                  "tags": {
+                    "sensitivity": "none"
+                  }
+                },
+                {
+                  "name": "company_name",
+                  "type": "string",
+                  "nullable": true,
+                  "comment": "Company name as shown on the portal (raw; normalized in silver).",
+                  "tags": {
+                    "sensitivity": "none"
+                  }
+                },
+                {
+                  "name": "location_raw",
+                  "type": "string",
+                  "nullable": true,
+                  "comment": "Raw location text from the portal.",
+                  "tags": {
+                    "sensitivity": "none"
+                  }
+                },
+                {
+                  "name": "location_city",
+                  "type": "string",
+                  "nullable": true,
+                  "comment": "City text parsed from the location reported by the portal (raw).",
+                  "tags": {
+                    "sensitivity": "none"
+                  }
+                },
+                {
+                  "name": "location_region",
+                  "type": "string",
+                  "nullable": true,
+                  "comment": "Region or state text parsed from the location reported by the portal (raw).",
+                  "tags": {
+                    "sensitivity": "none"
+                  }
+                },
+                {
+                  "name": "location_country",
+                  "type": "string",
+                  "nullable": true,
+                  "comment": "Country text parsed from the location reported by the portal (raw).",
+                  "tags": {
+                    "sensitivity": "none"
+                  }
+                },
+                {
+                  "name": "posted_datetime",
+                  "type": "string",
+                  "nullable": true,
+                  "comment": "Posting datetime text from the portal when present.",
+                  "tags": {
+                    "sensitivity": "none"
+                  }
+                },
+                {
+                  "name": "posted_relative",
+                  "type": "string",
+                  "nullable": true,
+                  "comment": "Relative posting age text shown by the portal when present (silver derives posted_date from it).",
+                  "tags": {
+                    "sensitivity": "none"
+                  }
+                },
+                {
+                  "name": "is_new",
+                  "type": "boolean",
+                  "nullable": true,
+                  "comment": "True when the portal marks the posting as new.",
+                  "tags": {
+                    "sensitivity": "none"
+                  }
+                },
+                {
+                  "name": "company_url",
+                  "type": "string",
+                  "nullable": true,
+                  "comment": "Company page URL from the portal when present.",
+                  "tags": {
+                    "sensitivity": "none"
+                  }
+                },
+                {
+                  "name": "company_industry",
+                  "type": "string",
+                  "nullable": true,
+                  "comment": "Company industry text from the detail page of the portal when present.",
+                  "tags": {
+                    "sensitivity": "none"
+                  }
+                },
+                {
+                  "name": "company_size",
+                  "type": "string",
+                  "nullable": true,
+                  "comment": "Company size text from the detail page of the portal when present (raw; cleaned in silver).",
+                  "tags": {
+                    "sensitivity": "none"
+                  }
+                },
+                {
+                  "name": "work_mode",
+                  "type": "string",
+                  "nullable": true,
+                  "comment": "Work mode text from the portal (raw, may be canonical or in local language).",
+                  "tags": {
+                    "sensitivity": "none"
+                  }
+                },
+                {
+                  "name": "employment_type",
+                  "type": "string",
+                  "nullable": true,
+                  "comment": "Employment type text from the portal when present (raw).",
+                  "tags": {
+                    "sensitivity": "none"
+                  }
+                },
+                {
+                  "name": "experience_level",
+                  "type": "string",
+                  "nullable": true,
+                  "comment": "Experience or seniority text from the portal when present (raw).",
+                  "tags": {
+                    "sensitivity": "none"
+                  }
+                },
+                {
+                  "name": "salary_raw",
+                  "type": "string",
+                  "nullable": true,
+                  "comment": "Raw salary text from the portal when present.",
+                  "tags": {
+                    "sensitivity": "none"
+                  }
+                },
+                {
+                  "name": "salary_min",
+                  "type": "double",
+                  "nullable": true,
+                  "comment": "Numeric lower salary bound provided by the portal when present; NULL otherwise.",
+                  "tags": {
+                    "sensitivity": "none"
+                  }
+                },
+                {
+                  "name": "salary_max",
+                  "type": "double",
+                  "nullable": true,
+                  "comment": "Numeric upper salary bound provided by the portal when present; NULL otherwise.",
+                  "tags": {
+                    "sensitivity": "none"
+                  }
+                },
+                {
+                  "name": "salary_currency",
+                  "type": "string",
+                  "nullable": true,
+                  "comment": "Salary currency text or code from the portal when present.",
+                  "tags": {
+                    "sensitivity": "none"
+                  }
+                },
+                {
+                  "name": "salary_period",
+                  "type": "string",
+                  "nullable": true,
+                  "comment": "Salary period text from the portal when present (raw, for example year or month).",
+                  "tags": {
+                    "sensitivity": "none"
+                  }
+                },
+                {
+                  "name": "num_applicants",
+                  "type": "double",
+                  "nullable": true,
+                  "comment": "Number of applicants when the portal provides it; NULL otherwise.",
+                  "tags": {
+                    "sensitivity": "none"
+                  }
+                },
+                {
+                  "name": "description_full",
+                  "type": "string",
+                  "nullable": true,
+                  "comment": "Full job description text from the portal detail page when present.",
+                  "tags": {
+                    "sensitivity": "internal"
+                  }
+                },
+                {
+                  "name": "description_snippet",
+                  "type": "string",
+                  "nullable": true,
+                  "comment": "Description snippet text from the portal listing (some portals truncate it); silver_multisite maps this column to description_clean.",
+                  "tags": {
+                    "sensitivity": "internal"
+                  }
+                },
+                {
+                  "name": "role_summary",
+                  "type": "string",
+                  "nullable": true,
+                  "comment": "Role summary text extracted from the description published by the portal when present.",
+                  "tags": {
+                    "sensitivity": "internal"
+                  }
+                },
+                {
+                  "name": "company_description",
+                  "type": "string",
+                  "nullable": true,
+                  "comment": "Company description text from the portal when present.",
+                  "tags": {
+                    "sensitivity": "internal"
+                  }
+                },
+                {
+                  "name": "responsibilities",
+                  "type": "string",
+                  "nullable": true,
+                  "comment": "Responsibilities text extracted from the description published by the portal when present.",
+                  "tags": {
+                    "sensitivity": "internal"
+                  }
+                },
+                {
+                  "name": "requirements",
+                  "type": "string",
+                  "nullable": true,
+                  "comment": "Requirements text extracted from the description published by the portal when present.",
+                  "tags": {
+                    "sensitivity": "internal"
+                  }
+                },
+                {
+                  "name": "benefits",
+                  "type": "string",
+                  "nullable": true,
+                  "comment": "Benefits text extracted from the description published by the portal when present.",
+                  "tags": {
+                    "sensitivity": "internal"
+                  }
+                },
+                {
+                  "name": "skills",
+                  "type": "string",
+                  "nullable": true,
+                  "comment": "Skills from the portal as text (pipe-separated when several); empty when none.",
+                  "tags": {
+                    "sensitivity": "none"
+                  }
+                },
+                {
+                  "name": "site",
+                  "type": "string",
+                  "nullable": true,
+                  "comment": "Source portal name within the Multi-site merge; part of the source key.",
+                  "tags": {
+                    "sensitivity": "none"
+                  }
+                },
+                {
+                  "name": "country",
+                  "type": "string",
+                  "nullable": true,
+                  "comment": "Country code configured for the portal scrape (traceability).",
+                  "tags": {
+                    "sensitivity": "none"
+                  }
+                },
+                {
+                  "name": "workload_pct",
+                  "type": "string",
+                  "nullable": true,
+                  "comment": "Workload percentage text (for example 80% or 50-80%); hours from some portals are converted to percent by the merge script.",
+                  "tags": {
+                    "sensitivity": "none"
+                  }
+                },
+                {
+                  "name": "salary_disclosed",
+                  "type": "boolean",
+                  "nullable": true,
+                  "comment": "True when the portal indicates the salary is disclosed; mapped to is_salary_available in silver.",
+                  "tags": {
+                    "sensitivity": "none"
+                  }
+                },
+                {
+                  "name": "search_role",
+                  "type": "string",
+                  "nullable": true,
+                  "comment": "Search keyword used to find the offer.",
+                  "tags": {
+                    "sensitivity": "none"
+                  }
+                },
+                {
+                  "name": "search_city",
+                  "type": "string",
+                  "nullable": true,
+                  "comment": "Search city used to find the offer.",
+                  "tags": {
+                    "sensitivity": "none"
+                  }
+                },
+                {
+                  "name": "source",
+                  "type": "string",
+                  "nullable": true,
+                  "comment": "Extraction source label recorded by the portal scraper (default local).",
+                  "tags": {
+                    "sensitivity": "none"
+                  }
+                },
+                {
+                  "name": "scraped_at",
+                  "type": "string",
+                  "nullable": true,
+                  "comment": "UTC scrape timestamp string (ISO 8601) when the offer was captured.",
+                  "tags": {
+                    "sensitivity": "none"
+                  }
+                },
+                {
+                  "name": "salary_source",
+                  "type": "string",
+                  "nullable": true,
+                  "comment": "Portal salary source label when available (for example employer-provided on DevITJobs/NVB or the Glassdoor salarySource value); empty otherwise.",
+                  "tags": {
+                    "sensitivity": "none"
+                  }
+                },
+                {
+                  "name": "salary_is_estimated",
+                  "type": "string",
+                  "nullable": true,
+                  "comment": "Estimated-salary flag from the portal (boolean-like text); empty or false when not provided.",
+                  "tags": {
+                    "sensitivity": "none"
+                  }
+                },
+                {
+                  "name": "salary_raw_original",
+                  "type": "string",
+                  "nullable": true,
+                  "comment": "Formatted salary text built from the Glassdoor adjusted pay bounds (p10 to p90) when present; kept even when salary_raw is cleared; empty otherwise.",
+                  "tags": {
+                    "sensitivity": "none"
+                  }
+                },
+                {
+                  "name": "dia",
+                  "type": "date",
+                  "nullable": true,
+                  "comment": "Landing partition date from the dia=YYYY-MM-DD folder of the uploaded source file.",
+                  "tags": {
+                    "sensitivity": "none"
+                  }
+                },
+                {
+                  "name": "_rescued_data",
+                  "type": "string",
+                  "nullable": true,
+                  "comment": "Auto Loader rescued-data column: raw record text for columns that could not be parsed into the schema (JSON); NULL when the row parsed cleanly.",
+                  "tags": {
+                    "sensitivity": "internal"
+                  }
+                },
+                {
+                  "name": "_ingest_date",
+                  "type": "date",
+                  "nullable": true,
+                  "comment": "Date when the row was ingested into bronze by the ingestion task (current date at read time); tie-breaker of the bronze MERGE and watermark for silver.",
+                  "tags": {
+                    "sensitivity": "none"
+                  }
+                },
+                {
+                  "name": "_source_file",
+                  "type": "string",
+                  "nullable": true,
+                  "comment": "Landing file path the row was read from under landing/<source>/; audit trail and deduplication identity of the batch.",
+                  "tags": {
+                    "sensitivity": "internal"
+                  }
+                }
+              ]
+            }
+          }
+        },
+        "silver": {
+          "comment": "Silver layer: per-source cleaned and enriched job offers and company tables plus the governed AI extraction cache and offer-to-description map.",
+          "tags": {
+            "domain": "job_offers",
+            "layer": "silver",
+            "managed_by": "talent-market-lens"
+          },
+          "tables": {
+            "ai_description_extraction": {
+              "table_type": "MANAGED",
+              "comment": "Content-addressed AI extraction cache: one row per normalized description hash and contract version with status, validation outcome, raw extraction JSON, normalized JSON, error, attempts, estimated tokens and cost, latency and cache flag.",
+              "tags": {
+                "domain": "job_offers",
+                "freshness": "weekly",
+                "layer": "silver",
+                "managed_by": "talent-market-lens"
+              },
+              "columns": [
+                {
+                  "name": "description_hash",
+                  "type": "string",
+                  "nullable": false,
+                  "comment": "SHA-256 hex digest of the normalized description (NFKC, newlines unified, whitespace collapsed); part of the cache key.",
+                  "tags": {
+                    "sensitivity": "internal"
+                  }
+                },
+                {
+                  "name": "version_id",
+                  "type": "string",
+                  "nullable": false,
+                  "comment": "AI contract version identifier used for this extraction; part of the cache key and a foreign key to ops.ai_extraction_versions.version_id.",
+                  "tags": {
+                    "sensitivity": "internal"
+                  }
+                },
+                {
+                  "name": "status",
+                  "type": "string",
+                  "nullable": false,
+                  "comment": "Outcome of the extraction: ok when an extraction was accepted, error after retries, validation or model-call failure, skipped when the description was blank; queued rows are not persisted.",
+                  "tags": {
+                    "sensitivity": "internal"
+                  }
+                },
+                {
+                  "name": "validation_status",
+                  "type": "string",
+                  "nullable": true,
+                  "comment": "Validation outcome: ok when at least one value is accepted, abstained when the output is schema-valid with no accepted values, invalid when schema, evidence or PII checks fail or when the model call fails (status error); NULL for skipped rows.",
+                  "tags": {
+                    "sensitivity": "internal"
+                  }
+                },
+                {
+                  "name": "extraction_json",
+                  "type": "string",
+                  "nullable": true,
+                  "comment": "Validated raw extraction returned by the model as JSON text before normalization; NULL for error and skipped rows.",
+                  "tags": {
+                    "sensitivity": "internal"
+                  }
+                },
+                {
+                  "name": "normalized_json",
+                  "type": "string",
+                  "nullable": true,
+                  "comment": "Normalized contract output as JSON text with canonical values, evidence and confidence per item; NULL for error and skipped rows.",
+                  "tags": {
+                    "sensitivity": "internal"
+                  }
+                },
+                {
+                  "name": "error",
+                  "type": "string",
+                  "nullable": true,
+                  "comment": "Sanitized error message for a failed or skipped description (for example invalid_extraction with the failing path or empty_description); NULL for ok rows and cache hits.",
+                  "tags": {
+                    "sensitivity": "internal"
+                  }
+                },
+                {
+                  "name": "attempts",
+                  "type": "int",
+                  "nullable": false,
+                  "comment": "Number of model call attempts made for this description; zero for skipped rows (cache hits reuse the stored ok row unchanged).",
+                  "tags": {
+                    "sensitivity": "internal"
+                  }
+                },
+                {
+                  "name": "input_tokens",
+                  "type": "bigint",
+                  "nullable": false,
+                  "comment": "Estimated input tokens accumulated over model calls and retries for this description; zero for skipped rows (cache hits reuse the stored ok row unchanged).",
+                  "tags": {
+                    "sensitivity": "internal"
+                  }
+                },
+                {
+                  "name": "output_tokens",
+                  "type": "bigint",
+                  "nullable": false,
+                  "comment": "Estimated output tokens accumulated over model calls and retries for this description; zero for skipped rows (cache hits reuse the stored ok row unchanged).",
+                  "tags": {
+                    "sensitivity": "internal"
+                  }
+                },
+                {
+                  "name": "cost_estimate_eur",
+                  "type": "double",
+                  "nullable": false,
+                  "comment": "Estimated extraction cost in EUR for this description including retries; zero for skipped rows (cache hits reuse the stored ok row unchanged); not an invoice value.",
+                  "tags": {
+                    "sensitivity": "internal"
+                  }
+                },
+                {
+                  "name": "latency_ms",
+                  "type": "double",
+                  "nullable": false,
+                  "comment": "Latency in milliseconds of the last model call of this description; zero for skipped rows (cache hits reuse the stored ok row unchanged).",
+                  "tags": {
+                    "sensitivity": "internal"
+                  }
+                },
+                {
+                  "name": "cache_hit",
+                  "type": "boolean",
+                  "nullable": false,
+                  "comment": "Cache-hit flag produced by the runner; stored rows keep false from their original extraction because cache hits reuse the immutable ok row without updating it, and hits are counted in ops.ai_extraction_runs.cache_hits.",
+                  "tags": {
+                    "sensitivity": "internal"
+                  }
+                },
+                {
+                  "name": "extracted_at",
+                  "type": "timestamp",
+                  "nullable": true,
+                  "comment": "UTC timestamp when the extraction attempt was produced; cache hits do not update the stored ok row, which keeps its original extraction timestamp.",
+                  "tags": {
+                    "sensitivity": "internal"
+                  }
+                }
+              ]
+            },
+            "ai_offer_extraction": {
+              "table_type": "MANAGED",
+              "comment": "Offer-to-description map for AI extraction: one row per mapped offer with the description hash and contract version used to resolve its extraction.",
+              "tags": {
+                "domain": "job_offers",
+                "freshness": "weekly",
+                "layer": "silver",
+                "managed_by": "talent-market-lens"
+              },
+              "columns": [
+                {
+                  "name": "source_scraper",
+                  "type": "string",
+                  "nullable": false,
+                  "comment": "Source scraper or portal of the mapped offer (Indeed, Linkedin, infojobs or the Multi-site portal name); part of the map key.",
+                  "tags": {
+                    "sensitivity": "internal"
+                  }
+                },
+                {
+                  "name": "job_id",
+                  "type": "string",
+                  "nullable": false,
+                  "comment": "Source job identifier of the mapped offer; part of the map key together with source_scraper.",
+                  "tags": {
+                    "sensitivity": "internal"
+                  }
+                },
+                {
+                  "name": "description_hash",
+                  "type": "string",
+                  "nullable": false,
+                  "comment": "SHA-256 hex digest of the normalized description used as the content-cache key; join with version_id to silver.ai_description_extraction.",
+                  "tags": {
+                    "sensitivity": "internal"
+                  }
+                },
+                {
+                  "name": "version_id",
+                  "type": "string",
+                  "nullable": false,
+                  "comment": "AI contract version used to resolve the extraction; foreign key to ops.ai_extraction_versions.version_id.",
+                  "tags": {
+                    "sensitivity": "internal"
+                  }
+                },
+                {
+                  "name": "first_seen_at",
+                  "type": "timestamp",
+                  "nullable": false,
+                  "comment": "UTC timestamp when the offer was first mapped to an extraction; preserved across later runs.",
+                  "tags": {
+                    "sensitivity": "internal"
+                  }
+                },
+                {
+                  "name": "last_seen_at",
+                  "type": "timestamp",
+                  "nullable": false,
+                  "comment": "UTC timestamp when the offer was last seen and mapped by an AI extraction run.",
+                  "tags": {
+                    "sensitivity": "internal"
+                  }
+                }
+              ]
+            },
+            "companies_indeed": {
+              "table_type": "MANAGED",
+              "comment": "Indeed company reference built from Indeed captures: normalized company name with the rating and review count from the capture with the most reviews.",
+              "tags": {
+                "domain": "job_offers",
+                "freshness": "weekly",
+                "layer": "silver",
+                "managed_by": "talent-market-lens"
+              },
+              "columns": [
+                {
+                  "name": "company_name",
+                  "type": "string",
+                  "nullable": true,
+                  "comment": "Company name normalized to title case with collapsed whitespace and canonical alias mapping; primary key.",
+                  "tags": {
+                    "sensitivity": "none"
+                  }
+                },
+                {
+                  "name": "company_review_count",
+                  "type": "bigint",
+                  "nullable": true,
+                  "comment": "Number of company reviews from the Indeed capture kept for the company; used to rank duplicates.",
+                  "tags": {
+                    "sensitivity": "none"
+                  }
+                },
+                {
+                  "name": "company_rating",
+                  "type": "double",
+                  "nullable": true,
+                  "comment": "Company rating from the Indeed capture when the review count is greater than zero; NULL otherwise.",
+                  "tags": {
+                    "sensitivity": "none"
+                  }
+                }
+              ]
+            },
+            "companies_infojobs": {
+              "table_type": "MANAGED",
+              "comment": "Distinct company names found in the current silver InfoJobs offer table.",
+              "tags": {
+                "domain": "job_offers",
+                "freshness": "weekly",
+                "layer": "silver",
+                "managed_by": "talent-market-lens"
+              },
+              "columns": [
+                {
+                  "name": "company_name",
+                  "type": "string",
+                  "nullable": true,
+                  "comment": "Company name normalized by silver_infojobs (title case, collapsed whitespace, canonical aliases); distinct values from offers_infojobs.",
+                  "tags": {
+                    "sensitivity": "none"
+                  }
+                }
+              ]
+            },
+            "companies_linkedin": {
+              "table_type": "MANAGED",
+              "comment": "LinkedIn company reference built from LinkedIn captures: normalized company name with industry, description and a cleaned employee-size band.",
+              "tags": {
+                "domain": "job_offers",
+                "freshness": "weekly",
+                "layer": "silver",
+                "managed_by": "talent-market-lens"
+              },
+              "columns": [
+                {
+                  "name": "company_name",
+                  "type": "string",
+                  "nullable": true,
+                  "comment": "LinkedIn company name normalized to title case with collapsed whitespace and canonical alias mapping; primary key.",
+                  "tags": {
+                    "sensitivity": "none"
+                  }
+                },
+                {
+                  "name": "company_industry",
+                  "type": "string",
+                  "nullable": true,
+                  "comment": "Company industry text from the LinkedIn capture when present; NULL otherwise.",
+                  "tags": {
+                    "sensitivity": "none"
+                  }
+                },
+                {
+                  "name": "company_description",
+                  "type": "string",
+                  "nullable": true,
+                  "comment": "Free-text company description from the LinkedIn capture when present; internal prose.",
+                  "tags": {
+                    "sensitivity": "internal"
+                  }
+                },
+                {
+                  "name": "company_size",
+                  "type": "string",
+                  "nullable": true,
+                  "comment": "Cleaned company size band derived from the bronze company_size value: buckets 2-10, 11-50, 51-200, 201-500, 501-1000, 1001-5000 and 5001-10000, one top bucket above 10000, or unknown.",
+                  "tags": {
+                    "sensitivity": "none"
+                  }
+                }
+              ]
+            },
+            "companies_multi_site": {
+              "table_type": "MANAGED",
+              "comment": "Distinct company names found in the current silver Multi-site offer table.",
+              "tags": {
+                "domain": "job_offers",
+                "freshness": "weekly",
+                "layer": "silver",
+                "managed_by": "talent-market-lens"
+              },
+              "columns": [
+                {
+                  "name": "company_name",
+                  "type": "string",
+                  "nullable": true,
+                  "comment": "Company name normalized by silver_multisite (title case, collapsed whitespace, canonical aliases); distinct values from offers_multi_site.",
+                  "tags": {
+                    "sensitivity": "none"
+                  }
+                }
+              ]
+            },
+            "offers_indeed": {
+              "table_type": "MANAGED",
+              "comment": "Cleaned and enriched Indeed job offers from bronze.indeed: one row per deduplicated semantic group (title, company, city) with normalized salary annual values, work mode, seniority, role and skills; feeds gold.fact_offers.",
+              "tags": {
+                "domain": "job_offers",
+                "freshness": "weekly",
+                "layer": "silver",
+                "managed_by": "talent-market-lens"
+              },
+              "columns": [
+                {
+                  "name": "company_name",
+                  "type": "string",
+                  "nullable": true,
+                  "comment": "Company name normalized to title case with collapsed whitespace and canonical alias mapping (major-company aliases grouped).",
+                  "tags": {
+                    "sensitivity": "none"
+                  }
+                },
+                {
+                  "name": "job_id",
+                  "type": "string",
+                  "nullable": true,
+                  "comment": "Indeed job identifier kept from bronze job_key for the surviving row; primary key within this source table.",
+                  "tags": {
+                    "sensitivity": "none"
+                  }
+                },
+                {
+                  "name": "job_url",
+                  "type": "string",
+                  "nullable": true,
+                  "comment": "URL of the original job posting on Indeed.",
+                  "tags": {
+                    "sensitivity": "none"
+                  }
+                },
+                {
+                  "name": "title",
+                  "type": "string",
+                  "nullable": true,
+                  "comment": "Job title as published in the offer.",
+                  "tags": {
+                    "sensitivity": "none"
+                  }
+                },
+                {
+                  "name": "location_city",
+                  "type": "string",
+                  "nullable": true,
+                  "comment": "City normalized to the canonical English name where recognized (trimmed); original trimmed value when unknown; empty string when missing.",
+                  "tags": {
+                    "sensitivity": "none"
+                  }
+                },
+                {
+                  "name": "location_region",
+                  "type": "string",
+                  "nullable": true,
+                  "comment": "Region, state or autonomous community translated to canonical English names where recognized and inferred from the city when missing; empty string when unknown.",
+                  "tags": {
+                    "sensitivity": "none"
+                  }
+                },
+                {
+                  "name": "location_country",
+                  "type": "string",
+                  "nullable": true,
+                  "comment": "Country translated to the canonical English name where recognized and inferred from the city when missing; empty string when unknown.",
+                  "tags": {
+                    "sensitivity": "none"
+                  }
+                },
+                {
+                  "name": "posted_date",
+                  "type": "date",
+                  "nullable": true,
+                  "comment": "Posting date used for analysis: the original posting date when available, otherwise filled from scraped_date (see posted_date_source).",
+                  "tags": {
+                    "sensitivity": "none"
+                  }
+                },
+                {
+                  "name": "is_salary_available",
+                  "type": "boolean",
+                  "nullable": true,
+                  "comment": "True when salary_raw is non-empty at source, false otherwise; it does not guarantee a valid converted EUR salary.",
+                  "tags": {
+                    "sensitivity": "none"
+                  }
+                },
+                {
+                  "name": "salary_currency",
+                  "type": "string",
+                  "nullable": true,
+                  "comment": "Salary currency fixed to EUR by silver_indeed (the source targets Spain only).",
+                  "tags": {
+                    "sensitivity": "none"
+                  }
+                },
+                {
+                  "name": "salary_raw",
+                  "type": "string",
+                  "nullable": true,
+                  "comment": "Raw salary text as published by Indeed.",
+                  "tags": {
+                    "sensitivity": "none"
+                  }
+                },
+                {
+                  "name": "experience_level",
+                  "type": "string",
+                  "nullable": true,
+                  "comment": "Seniority category normalized to a closed set: Unknown, Intern, Junior, Mid-Senior, Senior, Executive; derived from title first and description second, normalizing existing values.",
+                  "tags": {
+                    "sensitivity": "none"
+                  }
+                },
+                {
+                  "name": "description_clean",
+                  "type": "string",
+                  "nullable": true,
+                  "comment": "Plain-text job description from bronze description_text (HTML stripped at scrape); internal content used for analysis and AI extraction.",
+                  "tags": {
+                    "sensitivity": "internal"
+                  }
+                },
+                {
+                  "name": "skills",
+                  "type": "array<string>",
+                  "nullable": true,
+                  "comment": "Array of deterministic non-AI skill names: source-provided skills reused when present (skills_source=existing), otherwise canonical skills extracted by regex from description_clean (skills_source=derived); empty array when none.",
+                  "tags": {
+                    "sensitivity": "none"
+                  }
+                },
+                {
+                  "name": "source_scraper",
+                  "type": "string",
+                  "nullable": true,
+                  "comment": "Source scraper label fixed to Indeed.",
+                  "tags": {
+                    "sensitivity": "none"
+                  }
+                },
+                {
+                  "name": "search_role",
+                  "type": "string",
+                  "nullable": true,
+                  "comment": "Search keyword or role used by the scraper to find the offer.",
+                  "tags": {
+                    "sensitivity": "none"
+                  }
+                },
+                {
+                  "name": "_ingest_date",
+                  "type": "date",
+                  "nullable": true,
+                  "comment": "Bronze ingest date carried from the source row; watermark for the incremental MERGE window (default lookback 7 days).",
+                  "tags": {
+                    "sensitivity": "none"
+                  }
+                },
+                {
+                  "name": "skills_source",
+                  "type": "string",
+                  "nullable": true,
+                  "comment": "Origin of skills: existing when source-provided skills were kept, derived when extracted from description_clean, empty when none.",
+                  "tags": {
+                    "sensitivity": "none"
+                  }
+                },
+                {
+                  "name": "experience_level_source",
+                  "type": "string",
+                  "nullable": true,
+                  "comment": "Origin of experience_level: existing when normalized from an existing value, title when derived from the title, description when derived from the description, empty when none.",
+                  "tags": {
+                    "sensitivity": "none"
+                  }
+                },
+                {
+                  "name": "employment_type",
+                  "type": "string",
+                  "nullable": true,
+                  "comment": "Employment type inferred from title first and description second: Internship, Part Time, Contract or Full Time; empty when not recognized.",
+                  "tags": {
+                    "sensitivity": "none"
+                  }
+                },
+                {
+                  "name": "role_category",
+                  "type": "string",
+                  "nullable": true,
+                  "comment": "Role category derived from the job title: Machine Learning & AI, Data Scientist, Analytics Engineer, Data Engineer, Data Analyst & BI, Data (Other) or Other.",
+                  "tags": {
+                    "sensitivity": "none"
+                  }
+                },
+                {
+                  "name": "salary_source",
+                  "type": "string",
+                  "nullable": true,
+                  "comment": "Origin of salary_min/salary_max and annual values: existing when the source provided a numeric min or max, parsed_raw when parsed from salary_raw, empty when no salary.",
+                  "tags": {
+                    "sensitivity": "none"
+                  }
+                },
+                {
+                  "name": "salary_min_annual",
+                  "type": "double",
+                  "nullable": true,
+                  "comment": "Annualized lower salary bound in the source currency (period factor applied); NULL when no valid salary, invalid amount or range, unknown period or outlier.",
+                  "tags": {
+                    "sensitivity": "none"
+                  }
+                },
+                {
+                  "name": "salary_max_annual",
+                  "type": "double",
+                  "nullable": true,
+                  "comment": "Annualized upper salary bound in the source currency (period factor applied); NULL when no valid salary, invalid amount or range, unknown period or outlier.",
+                  "tags": {
+                    "sensitivity": "none"
+                  }
+                },
+                {
+                  "name": "salary_quality",
+                  "type": "string",
+                  "nullable": true,
+                  "comment": "Quality flag of the salary: ok when a valid annual salary exists, missing without salary, invalid when <=0 or min>max, unknown_period when the period is unrecognized, outlier_review above plausibility bounds.",
+                  "tags": {
+                    "sensitivity": "none"
+                  }
+                },
+                {
+                  "name": "salary_period",
+                  "type": "string",
+                  "nullable": true,
+                  "comment": "Normalized salary period: YEAR, MONTH or WEEK; empty when unknown or sub-monthly (hour or day).",
+                  "tags": {
+                    "sensitivity": "none"
+                  }
+                },
+                {
+                  "name": "work_mode",
+                  "type": "string",
+                  "nullable": true,
+                  "comment": "Normalized work mode: Remote, Hybrid or On-site; empty when no mode is recognized (explicit source value normalized first, otherwise derived from title and description).",
+                  "tags": {
+                    "sensitivity": "none"
+                  }
+                },
+                {
+                  "name": "work_mode_source",
+                  "type": "string",
+                  "nullable": true,
+                  "comment": "Origin of work_mode: explicit when the source value was recognized, derived when inferred from title and description, empty when none.",
+                  "tags": {
+                    "sensitivity": "none"
+                  }
+                },
+                {
+                  "name": "posted_date_raw",
+                  "type": "date",
+                  "nullable": true,
+                  "comment": "Original posting date before fallback fill (from bronze posted_date); NULL when the source did not publish a date.",
+                  "tags": {
+                    "sensitivity": "none"
+                  }
+                },
+                {
+                  "name": "scraped_date",
+                  "type": "date",
+                  "nullable": true,
+                  "comment": "Date of the scrape timestamp, falling back to the bronze _ingest_date when the scrape timestamp is missing.",
+                  "tags": {
+                    "sensitivity": "none"
+                  }
+                },
+                {
+                  "name": "posted_date_source",
+                  "type": "string",
+                  "nullable": true,
+                  "comment": "Origin of posted_date: posted when an original posting date exists, scraped when filled from scraped_date, empty when neither exists.",
+                  "tags": {
+                    "sensitivity": "none"
+                  }
+                }
+              ]
+            },
+            "offers_infojobs": {
+              "table_type": "MANAGED",
+              "comment": "Cleaned and enriched InfoJobs job offers from bronze.infojobs: one row per deduplicated semantic group (title, company, city) with normalized salary annual values, work mode, seniority, role and skills; feeds gold.fact_offers.",
+              "tags": {
+                "domain": "job_offers",
+                "freshness": "weekly",
+                "layer": "silver",
+                "managed_by": "talent-market-lens"
+              },
+              "columns": [
+                {
+                  "name": "job_id",
+                  "type": "string",
+                  "nullable": true,
+                  "comment": "InfoJobs offer identifier kept from bronze id_oferta for the surviving row; primary key within this source table.",
+                  "tags": {
+                    "sensitivity": "none"
+                  }
+                },
+                {
+                  "name": "job_url",
+                  "type": "string",
+                  "nullable": true,
+                  "comment": "URL of the original job posting on InfoJobs.",
+                  "tags": {
+                    "sensitivity": "none"
+                  }
+                },
+                {
+                  "name": "title",
+                  "type": "string",
+                  "nullable": true,
+                  "comment": "Job title as published in the offer.",
+                  "tags": {
+                    "sensitivity": "none"
+                  }
+                },
+                {
+                  "name": "company_name",
+                  "type": "string",
+                  "nullable": true,
+                  "comment": "Company name normalized to title case with collapsed whitespace and canonical alias mapping (major-company aliases grouped).",
+                  "tags": {
+                    "sensitivity": "none"
+                  }
+                },
+                {
+                  "name": "location_city",
+                  "type": "string",
+                  "nullable": true,
+                  "comment": "City normalized to the canonical English name where recognized (trimmed); original trimmed value when unknown; empty string when missing.",
+                  "tags": {
+                    "sensitivity": "none"
+                  }
+                },
+                {
+                  "name": "location_region",
+                  "type": "string",
+                  "nullable": true,
+                  "comment": "Region, state or autonomous community translated to canonical English names where recognized and inferred from the city when missing; empty string when unknown.",
+                  "tags": {
+                    "sensitivity": "none"
+                  }
+                },
+                {
+                  "name": "location_country",
+                  "type": "string",
+                  "nullable": true,
+                  "comment": "Country translated to the canonical English name where recognized and inferred from the city when missing; empty string when unknown.",
+                  "tags": {
+                    "sensitivity": "none"
+                  }
+                },
+                {
+                  "name": "posted_date",
+                  "type": "date",
+                  "nullable": true,
+                  "comment": "Posting date used for analysis: the original posting date when available, otherwise filled from scraped_date (see posted_date_source).",
+                  "tags": {
+                    "sensitivity": "none"
+                  }
+                },
+                {
+                  "name": "is_salary_available",
+                  "type": "boolean",
+                  "nullable": true,
+                  "comment": "True when salary_raw is non-empty at source, false otherwise; it does not guarantee a valid converted EUR salary.",
+                  "tags": {
+                    "sensitivity": "none"
+                  }
+                },
+                {
+                  "name": "salary_currency",
+                  "type": "string",
+                  "nullable": true,
+                  "comment": "Salary currency code as provided by InfoJobs or detected from salary_raw; empty string when unknown.",
+                  "tags": {
+                    "sensitivity": "none"
+                  }
+                },
+                {
+                  "name": "salary_min",
+                  "type": "double",
+                  "nullable": true,
+                  "comment": "Lower bound of the source salary range in the source currency and period; existing value kept, otherwise parsed from salary_raw; NULL when not available.",
+                  "tags": {
+                    "sensitivity": "none"
+                  }
+                },
+                {
+                  "name": "salary_max",
+                  "type": "double",
+                  "nullable": true,
+                  "comment": "Upper bound of the source salary range in the source currency and period; existing value kept, otherwise parsed from salary_raw; NULL when not available.",
+                  "tags": {
+                    "sensitivity": "none"
+                  }
+                },
+                {
+                  "name": "salary_raw",
+                  "type": "string",
+                  "nullable": true,
+                  "comment": "Raw salary text as published by InfoJobs.",
+                  "tags": {
+                    "sensitivity": "none"
+                  }
+                },
+                {
+                  "name": "experience_level",
+                  "type": "string",
+                  "nullable": true,
+                  "comment": "Seniority category normalized to a closed set: Unknown, Intern, Junior, Mid-Senior, Senior, Executive; derived from title first and description second, normalizing existing values.",
+                  "tags": {
+                    "sensitivity": "none"
+                  }
+                },
+                {
+                  "name": "description_clean",
+                  "type": "string",
+                  "nullable": true,
+                  "comment": "Description text from bronze descripcion_snippet (a short listing snippet, not the full posting); internal content used for analysis and AI extraction.",
+                  "tags": {
+                    "sensitivity": "internal"
+                  }
+                },
+                {
+                  "name": "skills",
+                  "type": "array<string>",
+                  "nullable": true,
+                  "comment": "Array of deterministic non-AI skill names: source-provided skills reused when present (skills_source=existing), otherwise canonical skills extracted by regex from description_clean (skills_source=derived); empty array when none.",
+                  "tags": {
+                    "sensitivity": "none"
+                  }
+                },
+                {
+                  "name": "source_scraper",
+                  "type": "string",
+                  "nullable": true,
+                  "comment": "Source scraper label from bronze fuente (default infojobs).",
+                  "tags": {
+                    "sensitivity": "none"
+                  }
+                },
+                {
+                  "name": "search_role",
+                  "type": "string",
+                  "nullable": true,
+                  "comment": "Search keyword or role used by the scraper to find the offer.",
+                  "tags": {
+                    "sensitivity": "none"
+                  }
+                },
+                {
+                  "name": "_ingest_date",
+                  "type": "date",
+                  "nullable": true,
+                  "comment": "Bronze ingest date carried from the source row; watermark for the incremental MERGE window (default lookback 7 days).",
+                  "tags": {
+                    "sensitivity": "none"
+                  }
+                },
+                {
+                  "name": "skills_source",
+                  "type": "string",
+                  "nullable": true,
+                  "comment": "Origin of skills: existing when source-provided skills were kept, derived when extracted from description_clean, empty when none.",
+                  "tags": {
+                    "sensitivity": "none"
+                  }
+                },
+                {
+                  "name": "experience_level_source",
+                  "type": "string",
+                  "nullable": true,
+                  "comment": "Origin of experience_level: existing when normalized from an existing value, title when derived from the title, description when derived from the description, empty when none.",
+                  "tags": {
+                    "sensitivity": "none"
+                  }
+                },
+                {
+                  "name": "employment_type",
+                  "type": "string",
+                  "nullable": true,
+                  "comment": "Employment type inferred from title first and description second: Internship, Part Time, Contract or Full Time; empty when not recognized.",
+                  "tags": {
+                    "sensitivity": "none"
+                  }
+                },
+                {
+                  "name": "role_category",
+                  "type": "string",
+                  "nullable": true,
+                  "comment": "Role category derived from the job title: Machine Learning & AI, Data Scientist, Analytics Engineer, Data Engineer, Data Analyst & BI, Data (Other) or Other.",
+                  "tags": {
+                    "sensitivity": "none"
+                  }
+                },
+                {
+                  "name": "salary_source",
+                  "type": "string",
+                  "nullable": true,
+                  "comment": "Origin of salary_min/salary_max and annual values: existing when the source provided a numeric min or max, parsed_raw when parsed from salary_raw, empty when no salary.",
+                  "tags": {
+                    "sensitivity": "none"
+                  }
+                },
+                {
+                  "name": "salary_min_annual",
+                  "type": "double",
+                  "nullable": true,
+                  "comment": "Annualized lower salary bound in the source currency (period factor applied); NULL when no valid salary, invalid amount or range, unknown period or outlier.",
+                  "tags": {
+                    "sensitivity": "none"
+                  }
+                },
+                {
+                  "name": "salary_max_annual",
+                  "type": "double",
+                  "nullable": true,
+                  "comment": "Annualized upper salary bound in the source currency (period factor applied); NULL when no valid salary, invalid amount or range, unknown period or outlier.",
+                  "tags": {
+                    "sensitivity": "none"
+                  }
+                },
+                {
+                  "name": "salary_quality",
+                  "type": "string",
+                  "nullable": true,
+                  "comment": "Quality flag of the salary: ok when a valid annual salary exists, missing without salary, invalid when <=0 or min>max, unknown_period when the period is unrecognized, outlier_review above plausibility bounds.",
+                  "tags": {
+                    "sensitivity": "none"
+                  }
+                },
+                {
+                  "name": "salary_period",
+                  "type": "string",
+                  "nullable": true,
+                  "comment": "Normalized salary period: YEAR, MONTH or WEEK; empty when unknown or sub-monthly (hour or day).",
+                  "tags": {
+                    "sensitivity": "none"
+                  }
+                },
+                {
+                  "name": "work_mode",
+                  "type": "string",
+                  "nullable": true,
+                  "comment": "Normalized work mode: Remote, Hybrid or On-site; empty when no mode is recognized (explicit source value normalized first, otherwise derived from title and description).",
+                  "tags": {
+                    "sensitivity": "none"
+                  }
+                },
+                {
+                  "name": "work_mode_source",
+                  "type": "string",
+                  "nullable": true,
+                  "comment": "Origin of work_mode: explicit when the source value was recognized, derived when inferred from title and description, empty when none.",
+                  "tags": {
+                    "sensitivity": "none"
+                  }
+                },
+                {
+                  "name": "posted_date_raw",
+                  "type": "date",
+                  "nullable": true,
+                  "comment": "Original posting date before fallback fill (from bronze fecha_publicacion); NULL when the source did not publish a date.",
+                  "tags": {
+                    "sensitivity": "none"
+                  }
+                },
+                {
+                  "name": "scraped_date",
+                  "type": "date",
+                  "nullable": true,
+                  "comment": "Date of the scrape timestamp, falling back to the bronze _ingest_date when the scrape timestamp is missing.",
+                  "tags": {
+                    "sensitivity": "none"
+                  }
+                },
+                {
+                  "name": "posted_date_source",
+                  "type": "string",
+                  "nullable": true,
+                  "comment": "Origin of posted_date: posted when an original posting date exists, scraped when filled from scraped_date, empty when neither exists.",
+                  "tags": {
+                    "sensitivity": "none"
+                  }
+                }
+              ]
+            },
+            "offers_linkedin": {
+              "table_type": "MANAGED",
+              "comment": "Cleaned and enriched LinkedIn job offers from bronze.linkedin: one row per deduplicated semantic group (title, company, city) with normalized salary annual values, work mode, seniority, role and skills; feeds gold.fact_offers.",
+              "tags": {
+                "domain": "job_offers",
+                "freshness": "weekly",
+                "layer": "silver",
+                "managed_by": "talent-market-lens"
+              },
+              "columns": [
+                {
+                  "name": "company_name",
+                  "type": "string",
+                  "nullable": true,
+                  "comment": "Company name normalized to title case with collapsed whitespace and canonical alias mapping (major-company aliases grouped).",
+                  "tags": {
+                    "sensitivity": "none"
+                  }
+                },
+                {
+                  "name": "job_id",
+                  "type": "string",
+                  "nullable": true,
+                  "comment": "LinkedIn job identifier kept from bronze job_id for the surviving row; primary key within this source table.",
+                  "tags": {
+                    "sensitivity": "none"
+                  }
+                },
+                {
+                  "name": "job_url",
+                  "type": "string",
+                  "nullable": true,
+                  "comment": "URL of the original job posting on LinkedIn.",
+                  "tags": {
+                    "sensitivity": "none"
+                  }
+                },
+                {
+                  "name": "title",
+                  "type": "string",
+                  "nullable": true,
+                  "comment": "Job title as published in the offer.",
+                  "tags": {
+                    "sensitivity": "none"
+                  }
+                },
+                {
+                  "name": "location_city",
+                  "type": "string",
+                  "nullable": true,
+                  "comment": "City normalized to the canonical English name where recognized (trimmed); original trimmed value when unknown; empty string when missing.",
+                  "tags": {
+                    "sensitivity": "none"
+                  }
+                },
+                {
+                  "name": "location_region",
+                  "type": "string",
+                  "nullable": true,
+                  "comment": "Region, state or autonomous community translated to canonical English names where recognized and inferred from the city when missing; empty string when unknown.",
+                  "tags": {
+                    "sensitivity": "none"
+                  }
+                },
+                {
+                  "name": "location_country",
+                  "type": "string",
+                  "nullable": true,
+                  "comment": "Country translated to the canonical English name where recognized and inferred from the city when missing; empty string when unknown.",
+                  "tags": {
+                    "sensitivity": "none"
+                  }
+                },
+                {
+                  "name": "posted_date",
+                  "type": "date",
+                  "nullable": true,
+                  "comment": "Posting date used for analysis: the original posting date when available, otherwise filled from scraped_date (see posted_date_source).",
+                  "tags": {
+                    "sensitivity": "none"
+                  }
+                },
+                {
+                  "name": "is_salary_available",
+                  "type": "boolean",
+                  "nullable": true,
+                  "comment": "True when salary_raw is non-empty at source, false otherwise; it does not guarantee a valid converted EUR salary.",
+                  "tags": {
+                    "sensitivity": "none"
+                  }
+                },
+                {
+                  "name": "salary_currency",
+                  "type": "string",
+                  "nullable": true,
+                  "comment": "Salary currency as provided by LinkedIn or detected from salary_raw; empty string when unknown.",
+                  "tags": {
+                    "sensitivity": "none"
+                  }
+                },
+                {
+                  "name": "salary_min",
+                  "type": "double",
+                  "nullable": true,
+                  "comment": "Lower bound of the source salary range in the source currency and period; existing value kept, otherwise parsed from salary_raw; NULL when not available.",
+                  "tags": {
+                    "sensitivity": "none"
+                  }
+                },
+                {
+                  "name": "salary_max",
+                  "type": "double",
+                  "nullable": true,
+                  "comment": "Upper bound of the source salary range in the source currency and period; existing value kept, otherwise parsed from salary_raw; NULL when not available.",
+                  "tags": {
+                    "sensitivity": "none"
+                  }
+                },
+                {
+                  "name": "salary_raw",
+                  "type": "string",
+                  "nullable": true,
+                  "comment": "Raw salary text as published by LinkedIn.",
+                  "tags": {
+                    "sensitivity": "none"
+                  }
+                },
+                {
+                  "name": "experience_level",
+                  "type": "string",
+                  "nullable": true,
+                  "comment": "Seniority category normalized to a closed set: Unknown, Intern, Junior, Mid-Senior, Senior, Executive; derived from title first and description second, normalizing existing values.",
+                  "tags": {
+                    "sensitivity": "none"
+                  }
+                },
+                {
+                  "name": "description_clean",
+                  "type": "string",
+                  "nullable": true,
+                  "comment": "Full plain-text job description from bronze description_full; internal content used for analysis and AI extraction.",
+                  "tags": {
+                    "sensitivity": "internal"
+                  }
+                },
+                {
+                  "name": "skills",
+                  "type": "array<string>",
+                  "nullable": true,
+                  "comment": "Array of deterministic non-AI skill names: source-provided skills reused when present (skills_source=existing), otherwise canonical skills extracted by regex from description_clean (skills_source=derived); empty array when none.",
+                  "tags": {
+                    "sensitivity": "none"
+                  }
+                },
+                {
+                  "name": "source_scraper",
+                  "type": "string",
+                  "nullable": true,
+                  "comment": "Source scraper label fixed to Linkedin.",
+                  "tags": {
+                    "sensitivity": "none"
+                  }
+                },
+                {
+                  "name": "search_role",
+                  "type": "string",
+                  "nullable": true,
+                  "comment": "Search keyword or role used by the scraper to find the offer.",
+                  "tags": {
+                    "sensitivity": "none"
+                  }
+                },
+                {
+                  "name": "_ingest_date",
+                  "type": "date",
+                  "nullable": true,
+                  "comment": "Bronze ingest date carried from the source row; watermark for the incremental MERGE window (default lookback 7 days).",
+                  "tags": {
+                    "sensitivity": "none"
+                  }
+                },
+                {
+                  "name": "skills_source",
+                  "type": "string",
+                  "nullable": true,
+                  "comment": "Origin of skills: existing when source-provided skills were kept, derived when extracted from description_clean, empty when none.",
+                  "tags": {
+                    "sensitivity": "none"
+                  }
+                },
+                {
+                  "name": "experience_level_source",
+                  "type": "string",
+                  "nullable": true,
+                  "comment": "Origin of experience_level: existing when normalized from an existing value, title when derived from the title, description when derived from the description, empty when none.",
+                  "tags": {
+                    "sensitivity": "none"
+                  }
+                },
+                {
+                  "name": "employment_type",
+                  "type": "string",
+                  "nullable": true,
+                  "comment": "Employment type inferred from title first and description second: Internship, Part Time, Contract or Full Time; empty when not recognized.",
+                  "tags": {
+                    "sensitivity": "none"
+                  }
+                },
+                {
+                  "name": "role_category",
+                  "type": "string",
+                  "nullable": true,
+                  "comment": "Role category derived from the job title: Machine Learning & AI, Data Scientist, Analytics Engineer, Data Engineer, Data Analyst & BI, Data (Other) or Other.",
+                  "tags": {
+                    "sensitivity": "none"
+                  }
+                },
+                {
+                  "name": "salary_source",
+                  "type": "string",
+                  "nullable": true,
+                  "comment": "Origin of salary_min/salary_max and annual values: existing when the source provided a numeric min or max, parsed_raw when parsed from salary_raw, empty when no salary.",
+                  "tags": {
+                    "sensitivity": "none"
+                  }
+                },
+                {
+                  "name": "salary_min_annual",
+                  "type": "double",
+                  "nullable": true,
+                  "comment": "Annualized lower salary bound in the source currency (period factor applied); NULL when no valid salary, invalid amount or range, unknown period or outlier.",
+                  "tags": {
+                    "sensitivity": "none"
+                  }
+                },
+                {
+                  "name": "salary_max_annual",
+                  "type": "double",
+                  "nullable": true,
+                  "comment": "Annualized upper salary bound in the source currency (period factor applied); NULL when no valid salary, invalid amount or range, unknown period or outlier.",
+                  "tags": {
+                    "sensitivity": "none"
+                  }
+                },
+                {
+                  "name": "salary_quality",
+                  "type": "string",
+                  "nullable": true,
+                  "comment": "Quality flag of the salary: ok when a valid annual salary exists, missing without salary, invalid when <=0 or min>max, unknown_period when the period is unrecognized, outlier_review above plausibility bounds.",
+                  "tags": {
+                    "sensitivity": "none"
+                  }
+                },
+                {
+                  "name": "salary_period",
+                  "type": "string",
+                  "nullable": true,
+                  "comment": "Normalized salary period: YEAR, MONTH or WEEK; empty when unknown or sub-monthly (hour or day).",
+                  "tags": {
+                    "sensitivity": "none"
+                  }
+                },
+                {
+                  "name": "work_mode",
+                  "type": "string",
+                  "nullable": true,
+                  "comment": "Normalized work mode: Remote, Hybrid or On-site; empty when no mode is recognized (explicit source value normalized first, otherwise derived from title and description).",
+                  "tags": {
+                    "sensitivity": "none"
+                  }
+                },
+                {
+                  "name": "work_mode_source",
+                  "type": "string",
+                  "nullable": true,
+                  "comment": "Origin of work_mode: explicit when the source value was recognized, derived when inferred from title and description, empty when none.",
+                  "tags": {
+                    "sensitivity": "none"
+                  }
+                },
+                {
+                  "name": "posted_date_raw",
+                  "type": "date",
+                  "nullable": true,
+                  "comment": "Original posting date before fallback fill (from posted_datetime when present, otherwise from posted_relative against scraped_at); NULL when neither yields a date.",
+                  "tags": {
+                    "sensitivity": "none"
+                  }
+                },
+                {
+                  "name": "scraped_date",
+                  "type": "date",
+                  "nullable": true,
+                  "comment": "Date of the scrape timestamp, falling back to the bronze _ingest_date when the scrape timestamp is missing.",
+                  "tags": {
+                    "sensitivity": "none"
+                  }
+                },
+                {
+                  "name": "posted_date_source",
+                  "type": "string",
+                  "nullable": true,
+                  "comment": "Origin of posted_date: posted when an original posting date exists, scraped when filled from scraped_date, empty when neither exists.",
+                  "tags": {
+                    "sensitivity": "none"
+                  }
+                }
+              ]
+            },
+            "offers_multi_site": {
+              "table_type": "MANAGED",
+              "comment": "Cleaned and enriched Multi-site job offers from bronze.multi_site (six portals): one row per deduplicated semantic group (title, company, city) with normalized salary annual values, work mode, seniority, role and skills; feeds gold.fact_offers.",
+              "tags": {
+                "domain": "job_offers",
+                "freshness": "weekly",
+                "layer": "silver",
+                "managed_by": "talent-market-lens"
+              },
+              "columns": [
+                {
+                  "name": "company_name",
+                  "type": "string",
+                  "nullable": true,
+                  "comment": "Company name normalized to title case with collapsed whitespace and canonical alias mapping (major-company aliases grouped).",
+                  "tags": {
+                    "sensitivity": "none"
+                  }
+                },
+                {
+                  "name": "job_id",
+                  "type": "string",
+                  "nullable": true,
+                  "comment": "Portal job identifier kept from bronze job_id for the surviving row; primary key together with source_scraper.",
+                  "tags": {
+                    "sensitivity": "none"
+                  }
+                },
+                {
+                  "name": "job_url",
+                  "type": "string",
+                  "nullable": true,
+                  "comment": "URL of the original job posting on Multi-site.",
+                  "tags": {
+                    "sensitivity": "none"
+                  }
+                },
+                {
+                  "name": "title",
+                  "type": "string",
+                  "nullable": true,
+                  "comment": "Job title as published in the offer.",
+                  "tags": {
+                    "sensitivity": "none"
+                  }
+                },
+                {
+                  "name": "location_city",
+                  "type": "string",
+                  "nullable": true,
+                  "comment": "City normalized to the canonical English name where recognized (trimmed); original trimmed value when unknown; empty string when missing.",
+                  "tags": {
+                    "sensitivity": "none"
+                  }
+                },
+                {
+                  "name": "location_region",
+                  "type": "string",
+                  "nullable": true,
+                  "comment": "Region, state or autonomous community translated to canonical English names where recognized and inferred from the city when missing; empty string when unknown.",
+                  "tags": {
+                    "sensitivity": "none"
+                  }
+                },
+                {
+                  "name": "location_country",
+                  "type": "string",
+                  "nullable": true,
+                  "comment": "Country translated to the canonical English name where recognized and inferred from the city when missing; empty string when unknown.",
+                  "tags": {
+                    "sensitivity": "none"
+                  }
+                },
+                {
+                  "name": "posted_date",
+                  "type": "date",
+                  "nullable": true,
+                  "comment": "Posting date used for analysis: the original posting date when available, otherwise filled from scraped_date (see posted_date_source).",
+                  "tags": {
+                    "sensitivity": "none"
+                  }
+                },
+                {
+                  "name": "is_salary_available",
+                  "type": "boolean",
+                  "nullable": true,
+                  "comment": "Salary disclosure flag copied from bronze multi_site.salary_disclosed (whether the portal discloses salary); it does not guarantee a valid converted EUR salary.",
+                  "tags": {
+                    "sensitivity": "none"
+                  }
+                },
+                {
+                  "name": "salary_currency",
+                  "type": "string",
+                  "nullable": true,
+                  "comment": "Salary currency as provided by the portal or detected from salary_raw; empty string when unknown.",
+                  "tags": {
+                    "sensitivity": "none"
+                  }
+                },
+                {
+                  "name": "salary_min",
+                  "type": "double",
+                  "nullable": true,
+                  "comment": "Lower bound of the source salary range in the source currency and period; existing value kept, otherwise parsed from salary_raw; NULL when not available.",
+                  "tags": {
+                    "sensitivity": "none"
+                  }
+                },
+                {
+                  "name": "salary_max",
+                  "type": "double",
+                  "nullable": true,
+                  "comment": "Upper bound of the source salary range in the source currency and period; existing value kept, otherwise parsed from salary_raw; NULL when not available.",
+                  "tags": {
+                    "sensitivity": "none"
+                  }
+                },
+                {
+                  "name": "salary_raw",
+                  "type": "string",
+                  "nullable": true,
+                  "comment": "Raw salary text as published by Multi-site.",
+                  "tags": {
+                    "sensitivity": "none"
+                  }
+                },
+                {
+                  "name": "experience_level",
+                  "type": "string",
+                  "nullable": true,
+                  "comment": "Seniority category normalized to a closed set: Unknown, Intern, Junior, Mid-Senior, Senior, Executive; derived from title first and description second, normalizing existing values.",
+                  "tags": {
+                    "sensitivity": "none"
+                  }
+                },
+                {
+                  "name": "description_clean",
+                  "type": "string",
+                  "nullable": true,
+                  "comment": "Description text from bronze description_snippet (portal snippets can be truncated); internal content used for analysis and AI extraction.",
+                  "tags": {
+                    "sensitivity": "internal"
+                  }
+                },
+                {
+                  "name": "skills",
+                  "type": "array<string>",
+                  "nullable": true,
+                  "comment": "Array of deterministic non-AI skill names: source-provided skills reused when present (skills_source=existing), otherwise canonical skills extracted by regex from description_clean (skills_source=derived); empty array when none.",
+                  "tags": {
+                    "sensitivity": "none"
+                  }
+                },
+                {
+                  "name": "source_scraper",
+                  "type": "string",
+                  "nullable": true,
+                  "comment": "Source portal label from bronze site (for example irishjobs, stepstone_nl, devitjobs, nvb, jobs_ch or glassdoor).",
+                  "tags": {
+                    "sensitivity": "none"
+                  }
+                },
+                {
+                  "name": "search_role",
+                  "type": "string",
+                  "nullable": true,
+                  "comment": "Search keyword or role used by the scraper to find the offer.",
+                  "tags": {
+                    "sensitivity": "none"
+                  }
+                },
+                {
+                  "name": "_ingest_date",
+                  "type": "date",
+                  "nullable": true,
+                  "comment": "Bronze ingest date carried from the source row; watermark for the incremental MERGE window (default lookback 7 days).",
+                  "tags": {
+                    "sensitivity": "none"
+                  }
+                },
+                {
+                  "name": "skills_source",
+                  "type": "string",
+                  "nullable": true,
+                  "comment": "Origin of skills: existing when source-provided skills were kept, derived when extracted from description_clean, empty when none.",
+                  "tags": {
+                    "sensitivity": "none"
+                  }
+                },
+                {
+                  "name": "experience_level_source",
+                  "type": "string",
+                  "nullable": true,
+                  "comment": "Origin of experience_level: existing when normalized from an existing value, title when derived from the title, description when derived from the description, empty when none.",
+                  "tags": {
+                    "sensitivity": "none"
+                  }
+                },
+                {
+                  "name": "employment_type",
+                  "type": "string",
+                  "nullable": true,
+                  "comment": "Employment type inferred from title first and description second: Internship, Part Time, Contract or Full Time; empty when not recognized.",
+                  "tags": {
+                    "sensitivity": "none"
+                  }
+                },
+                {
+                  "name": "role_category",
+                  "type": "string",
+                  "nullable": true,
+                  "comment": "Role category derived from the job title: Machine Learning & AI, Data Scientist, Analytics Engineer, Data Engineer, Data Analyst & BI, Data (Other) or Other.",
+                  "tags": {
+                    "sensitivity": "none"
+                  }
+                },
+                {
+                  "name": "salary_source",
+                  "type": "string",
+                  "nullable": true,
+                  "comment": "Origin of salary_min/salary_max and annual values: existing when the source provided a numeric min or max, parsed_raw when parsed from salary_raw, empty when no salary.",
+                  "tags": {
+                    "sensitivity": "none"
+                  }
+                },
+                {
+                  "name": "salary_min_annual",
+                  "type": "double",
+                  "nullable": true,
+                  "comment": "Annualized lower salary bound in the source currency (period factor applied); NULL when no valid salary, invalid amount or range, unknown period or outlier.",
+                  "tags": {
+                    "sensitivity": "none"
+                  }
+                },
+                {
+                  "name": "salary_max_annual",
+                  "type": "double",
+                  "nullable": true,
+                  "comment": "Annualized upper salary bound in the source currency (period factor applied); NULL when no valid salary, invalid amount or range, unknown period or outlier.",
+                  "tags": {
+                    "sensitivity": "none"
+                  }
+                },
+                {
+                  "name": "salary_quality",
+                  "type": "string",
+                  "nullable": true,
+                  "comment": "Quality flag of the salary: ok when a valid annual salary exists, missing without salary, invalid when <=0 or min>max, unknown_period when the period is unrecognized, outlier_review above plausibility bounds.",
+                  "tags": {
+                    "sensitivity": "none"
+                  }
+                },
+                {
+                  "name": "salary_period",
+                  "type": "string",
+                  "nullable": true,
+                  "comment": "Normalized salary period: YEAR, MONTH or WEEK; empty when unknown or sub-monthly (hour or day).",
+                  "tags": {
+                    "sensitivity": "none"
+                  }
+                },
+                {
+                  "name": "work_mode",
+                  "type": "string",
+                  "nullable": true,
+                  "comment": "Normalized work mode: Remote, Hybrid or On-site; empty when no mode is recognized (explicit source value normalized first, otherwise derived from title and description).",
+                  "tags": {
+                    "sensitivity": "none"
+                  }
+                },
+                {
+                  "name": "work_mode_source",
+                  "type": "string",
+                  "nullable": true,
+                  "comment": "Origin of work_mode: explicit when the source value was recognized, derived when inferred from title and description, empty when none.",
+                  "tags": {
+                    "sensitivity": "none"
+                  }
+                },
+                {
+                  "name": "posted_date_raw",
+                  "type": "date",
+                  "nullable": true,
+                  "comment": "Original posting date before fallback fill (derived from posted_relative against scraped_at); NULL when the relative text yields no date.",
+                  "tags": {
+                    "sensitivity": "none"
+                  }
+                },
+                {
+                  "name": "scraped_date",
+                  "type": "date",
+                  "nullable": true,
+                  "comment": "Date of the scrape timestamp, falling back to the bronze _ingest_date when the scrape timestamp is missing.",
+                  "tags": {
+                    "sensitivity": "none"
+                  }
+                },
+                {
+                  "name": "posted_date_source",
+                  "type": "string",
+                  "nullable": true,
+                  "comment": "Origin of posted_date: posted when an original posting date exists, scraped when filled from scraped_date, empty when neither exists.",
+                  "tags": {
+                    "sensitivity": "none"
+                  }
+                }
+              ]
+            }
+          }
+        },
+        "gold": {
+          "comment": "Business-ready gold layer: deduplicated job offers, dimensions, AI-enriched fields and human review views.",
+          "tags": {
+            "domain": "job_offers",
+            "layer": "gold",
+            "managed_by": "talent-market-lens"
+          },
+          "tables": {
+            "companies_complete_catalog": {
+              "table_type": "MANAGED",
+              "comment": "Company directory built from the four source catalogs (Indeed, LinkedIn, InfoJobs and Multi-site) and deduplicated into one row per normalized company-name key.",
+              "tags": {
+                "domain": "job_offers",
+                "freshness": "weekly",
+                "layer": "gold",
+                "managed_by": "talent-market-lens"
+              },
+              "columns": [
+                {
+                  "name": "company_name",
+                  "type": "string",
+                  "nullable": true,
+                  "comment": "Company name from the kept source row; trimmed for LinkedIn and Indeed rows, original text for InfoJobs and Multi-site-only rows, deduplicated case-insensitively on a whitespace-collapsed key.",
+                  "tags": {
+                    "sensitivity": "none"
+                  }
+                },
+                {
+                  "name": "company_industry",
+                  "type": "string",
+                  "nullable": true,
+                  "comment": "Company industry text when provided (LinkedIn company catalog); NULL for sources without industry.",
+                  "tags": {
+                    "sensitivity": "none"
+                  }
+                },
+                {
+                  "name": "company_description",
+                  "type": "string",
+                  "nullable": true,
+                  "comment": "Free-text company description when provided (LinkedIn company catalog); internal prose, NULL for other sources.",
+                  "tags": {
+                    "sensitivity": "internal"
+                  }
+                },
+                {
+                  "name": "company_size",
+                  "type": "string",
+                  "nullable": true,
+                  "comment": "Company size band as text when provided (LinkedIn company catalog); not a numeric employee count.",
+                  "tags": {
+                    "sensitivity": "none"
+                  }
+                },
+                {
+                  "name": "source",
+                  "type": "string",
+                  "nullable": true,
+                  "comment": "Source label of rows contributed by the LinkedIn or Indeed company catalogs; NULL for rows that come only from InfoJobs or Multi-site names.",
+                  "tags": {
+                    "sensitivity": "none"
+                  }
+                },
+                {
+                  "name": "company_rating",
+                  "type": "double",
+                  "nullable": true,
+                  "comment": "Company rating when provided by Indeed; NULL otherwise.",
+                  "tags": {
+                    "sensitivity": "none"
+                  }
+                },
+                {
+                  "name": "company_review_count",
+                  "type": "bigint",
+                  "nullable": true,
+                  "comment": "Number of company reviews when provided by Indeed; NULL otherwise.",
+                  "tags": {
+                    "sensitivity": "none"
+                  }
+                }
+              ]
+            },
+            "dim_calendar": {
+              "table_type": "MANAGED",
+              "comment": "Daily calendar dimension covering the range of posting dates in the gold build, with year, month, quarter, ISO week and English day labels.",
+              "tags": {
+                "domain": "job_offers",
+                "freshness": "weekly",
+                "layer": "gold",
+                "managed_by": "talent-market-lens"
+              },
+              "columns": [
+                {
+                  "name": "Date",
+                  "type": "date",
+                  "nullable": true,
+                  "comment": "Calendar date; primary key of the dimension.",
+                  "tags": {
+                    "sensitivity": "none"
+                  }
+                },
+                {
+                  "name": "DateKey",
+                  "type": "int",
+                  "nullable": true,
+                  "comment": "Integer date key in yyyyMMdd format.",
+                  "tags": {
+                    "sensitivity": "none"
+                  }
+                },
+                {
+                  "name": "Year",
+                  "type": "int",
+                  "nullable": true,
+                  "comment": "Four-digit calendar year.",
+                  "tags": {
+                    "sensitivity": "none"
+                  }
+                },
+                {
+                  "name": "MonthNumber",
+                  "type": "int",
+                  "nullable": true,
+                  "comment": "Calendar month number, 1 for January through 12 for December.",
+                  "tags": {
+                    "sensitivity": "none"
+                  }
+                },
+                {
+                  "name": "MonthName",
+                  "type": "string",
+                  "nullable": true,
+                  "comment": "English full month name (January through December).",
+                  "tags": {
+                    "sensitivity": "none"
+                  }
+                },
+                {
+                  "name": "ShortMonth",
+                  "type": "string",
+                  "nullable": true,
+                  "comment": "English three-letter month abbreviation (Jan through Dec).",
+                  "tags": {
+                    "sensitivity": "none"
+                  }
+                },
+                {
+                  "name": "YearMonth",
+                  "type": "string",
+                  "nullable": true,
+                  "comment": "Year and month text in yyyy-MM format.",
+                  "tags": {
+                    "sensitivity": "none"
+                  }
+                },
+                {
+                  "name": "Quarter",
+                  "type": "int",
+                  "nullable": true,
+                  "comment": "Calendar quarter number from 1 through 4.",
+                  "tags": {
+                    "sensitivity": "none"
+                  }
+                },
+                {
+                  "name": "YearQuarter",
+                  "type": "string",
+                  "nullable": true,
+                  "comment": "Year and quarter label composed of the year, hyphen, T and quarter number 1-4.",
+                  "tags": {
+                    "sensitivity": "none"
+                  }
+                },
+                {
+                  "name": "WeekISO",
+                  "type": "int",
+                  "nullable": true,
+                  "comment": "ISO week number of the year.",
+                  "tags": {
+                    "sensitivity": "none"
+                  }
+                },
+                {
+                  "name": "Day",
+                  "type": "int",
+                  "nullable": true,
+                  "comment": "Day of the month from 1 through 31.",
+                  "tags": {
+                    "sensitivity": "none"
+                  }
+                },
+                {
+                  "name": "WeekDay",
+                  "type": "int",
+                  "nullable": true,
+                  "comment": "Day of week number with Monday=1 through Sunday=7.",
+                  "tags": {
+                    "sensitivity": "none"
+                  }
+                },
+                {
+                  "name": "DayName",
+                  "type": "string",
+                  "nullable": true,
+                  "comment": "English day name (Monday through Sunday).",
+                  "tags": {
+                    "sensitivity": "none"
+                  }
+                },
+                {
+                  "name": "IsWeekend",
+                  "type": "boolean",
+                  "nullable": true,
+                  "comment": "True when WeekDay is 6 (Saturday) or 7 (Sunday).",
+                  "tags": {
+                    "sensitivity": "none"
+                  }
+                }
+              ]
+            },
+            "dim_currency": {
+              "table_type": "MANAGED",
+              "comment": "Currency reference dimension with currency code, name, symbol or alias and the FX rate used to convert annual salaries to EUR.",
+              "tags": {
+                "domain": "job_offers",
+                "freshness": "static",
+                "layer": "gold",
+                "managed_by": "talent-market-lens"
+              },
+              "columns": [
+                {
+                  "name": "CurrencyCode",
+                  "type": "string",
+                  "nullable": true,
+                  "comment": "ISO 4217 currency code; primary key of the dimension.",
+                  "tags": {
+                    "sensitivity": "none"
+                  }
+                },
+                {
+                  "name": "CurrencyName",
+                  "type": "string",
+                  "nullable": true,
+                  "comment": "English display name of the currency.",
+                  "tags": {
+                    "sensitivity": "none"
+                  }
+                },
+                {
+                  "name": "AltCode",
+                  "type": "string",
+                  "nullable": true,
+                  "comment": "Alternative symbol or alias accepted by the salary conversion lookup for this currency.",
+                  "tags": {
+                    "sensitivity": "none"
+                  }
+                },
+                {
+                  "name": "UnitsPerEUR",
+                  "type": "double",
+                  "nullable": true,
+                  "comment": "Number of currency units per 1 EUR in the fixed snapshot; divisor for the EUR salary conversion.",
+                  "tags": {
+                    "sensitivity": "none"
+                  }
+                },
+                {
+                  "name": "FXSnapshotDate",
+                  "type": "string",
+                  "nullable": true,
+                  "comment": "Snapshot date of the FX rates as text in YYYY-MM-DD form.",
+                  "tags": {
+                    "sensitivity": "none"
+                  }
+                }
+              ]
+            },
+            "dim_skill_list": {
+              "table_type": "MANAGED",
+              "comment": "Curated reporting catalog mapping selected skill names to categories; its vocabulary only partially overlaps the enrichment and AI normalization vocabularies.",
+              "tags": {
+                "domain": "job_offers",
+                "freshness": "static",
+                "layer": "gold",
+                "managed_by": "talent-market-lens"
+              },
+              "columns": [
+                {
+                  "name": "SkillName",
+                  "type": "string",
+                  "nullable": true,
+                  "comment": "Skill name entry in the curated reporting catalog; primary key.",
+                  "tags": {
+                    "sensitivity": "none"
+                  }
+                },
+                {
+                  "name": "SkillCategory",
+                  "type": "string",
+                  "nullable": true,
+                  "comment": "Category grouping assigned to the skill in the reporting catalog.",
+                  "tags": {
+                    "sensitivity": "none"
+                  }
+                }
+              ]
+            },
+            "fact_offer_benefits": {
+              "table_type": "MANAGED",
+              "comment": "Bridge table of AI-extracted benefits per offer with evidence, confidence and contract metadata; rebuilt from the selected ok extraction.",
+              "tags": {
+                "domain": "job_offers",
+                "freshness": "weekly",
+                "layer": "gold",
+                "managed_by": "talent-market-lens"
+              },
+              "columns": [
+                {
+                  "name": "JobID",
+                  "type": "string",
+                  "nullable": true,
+                  "comment": "Offer identifier of the job offer; foreign key to fact_offers.job_id.",
+                  "tags": {
+                    "sensitivity": "none"
+                  }
+                },
+                {
+                  "name": "Benefit",
+                  "type": "string",
+                  "nullable": true,
+                  "comment": "AI-extracted benefit name or category for the offer.",
+                  "tags": {
+                    "sensitivity": "internal"
+                  }
+                },
+                {
+                  "name": "Evidence",
+                  "type": "string",
+                  "nullable": true,
+                  "comment": "Short verbatim excerpt from description_clean supporting the benefit (up to 120 characters); NULL when not provided.",
+                  "tags": {
+                    "sensitivity": "internal"
+                  }
+                },
+                {
+                  "name": "Confidence",
+                  "type": "string",
+                  "nullable": true,
+                  "comment": "Confidence of this benefit item: high, medium or low.",
+                  "tags": {
+                    "sensitivity": "internal"
+                  }
+                }
+              ]
+            },
+            "fact_offer_certifications": {
+              "table_type": "MANAGED",
+              "comment": "Bridge table of AI-extracted certifications per offer with evidence, confidence and contract metadata; rebuilt from the selected ok extraction.",
+              "tags": {
+                "domain": "job_offers",
+                "freshness": "weekly",
+                "layer": "gold",
+                "managed_by": "talent-market-lens"
+              },
+              "columns": [
+                {
+                  "name": "JobID",
+                  "type": "string",
+                  "nullable": true,
+                  "comment": "Offer identifier of the job offer; foreign key to fact_offers.job_id.",
+                  "tags": {
+                    "sensitivity": "none"
+                  }
+                },
+                {
+                  "name": "Certification",
+                  "type": "string",
+                  "nullable": true,
+                  "comment": "AI-extracted certification name stated in the description.",
+                  "tags": {
+                    "sensitivity": "internal"
+                  }
+                },
+                {
+                  "name": "Evidence",
+                  "type": "string",
+                  "nullable": true,
+                  "comment": "Short verbatim excerpt from description_clean supporting the certification (up to 120 characters); NULL when not provided.",
+                  "tags": {
+                    "sensitivity": "internal"
+                  }
+                },
+                {
+                  "name": "Confidence",
+                  "type": "string",
+                  "nullable": true,
+                  "comment": "Confidence of this certification item: high, medium or low.",
+                  "tags": {
+                    "sensitivity": "internal"
+                  }
+                }
+              ]
+            },
+            "fact_offer_languages": {
+              "table_type": "MANAGED",
+              "comment": "Bridge table of AI-extracted languages per offer with proficiency level, evidence, confidence and contract metadata; rebuilt from the selected ok extraction.",
+              "tags": {
+                "domain": "job_offers",
+                "freshness": "weekly",
+                "layer": "gold",
+                "managed_by": "talent-market-lens"
+              },
+              "columns": [
+                {
+                  "name": "JobID",
+                  "type": "string",
+                  "nullable": true,
+                  "comment": "Offer identifier of the job offer; foreign key to fact_offers.job_id.",
+                  "tags": {
+                    "sensitivity": "none"
+                  }
+                },
+                {
+                  "name": "Language",
+                  "type": "string",
+                  "nullable": true,
+                  "comment": "AI-extracted language name, canonicalized when recognized and otherwise kept as extracted.",
+                  "tags": {
+                    "sensitivity": "internal"
+                  }
+                },
+                {
+                  "name": "Level",
+                  "type": "string",
+                  "nullable": true,
+                  "comment": "AI-extracted proficiency level for the language: CEFR levels A1 to C2, native, fluent, intermediate, basic or unknown.",
+                  "tags": {
+                    "sensitivity": "internal"
+                  }
+                },
+                {
+                  "name": "Evidence",
+                  "type": "string",
+                  "nullable": true,
+                  "comment": "Short verbatim excerpt from description_clean supporting the language (up to 120 characters); NULL when not provided.",
+                  "tags": {
+                    "sensitivity": "internal"
+                  }
+                },
+                {
+                  "name": "Confidence",
+                  "type": "string",
+                  "nullable": true,
+                  "comment": "Confidence of this language item: high, medium or low.",
+                  "tags": {
+                    "sensitivity": "internal"
+                  }
+                }
+              ]
+            },
+            "fact_offer_skills": {
+              "table_type": "MANAGED",
+              "comment": "Bridge table of deterministic non-AI skills per offer: source-provided skills reused when present, otherwise regex-extracted from description_clean; one row per distinct job offer and skill, exported to the public web dashboard and the internal report.",
+              "tags": {
+                "domain": "job_offers",
+                "freshness": "weekly",
+                "layer": "gold",
+                "managed_by": "talent-market-lens"
+              },
+              "columns": [
+                {
+                  "name": "JobID",
+                  "type": "string",
+                  "nullable": true,
+                  "comment": "Offer identifier of the job offer; foreign key to fact_offers.job_id.",
+                  "tags": {
+                    "sensitivity": "none"
+                  }
+                },
+                {
+                  "name": "Skill",
+                  "type": "string",
+                  "nullable": true,
+                  "comment": "Skill name from the offer deterministic skills array: source-provided value reused or regex-derived canonical value from enrichment (trimmed, non-empty).",
+                  "tags": {
+                    "sensitivity": "none"
+                  }
+                }
+              ]
+            },
+            "fact_offer_skills_ai": {
+              "table_type": "MANAGED",
+              "comment": "Bridge table of AI-extracted skills per offer with must-have flag, evidence, confidence and contract metadata; rebuilt from the selected ok extraction.",
+              "tags": {
+                "domain": "job_offers",
+                "freshness": "weekly",
+                "layer": "gold",
+                "managed_by": "talent-market-lens"
+              },
+              "columns": [
+                {
+                  "name": "JobID",
+                  "type": "string",
+                  "nullable": true,
+                  "comment": "Offer identifier of the job offer; foreign key to fact_offers.job_id.",
+                  "tags": {
+                    "sensitivity": "none"
+                  }
+                },
+                {
+                  "name": "Skill",
+                  "type": "string",
+                  "nullable": true,
+                  "comment": "AI-extracted skill name, canonicalized to the curated vocabulary when known, otherwise kept as extracted.",
+                  "tags": {
+                    "sensitivity": "internal"
+                  }
+                },
+                {
+                  "name": "MustHave",
+                  "type": "boolean",
+                  "nullable": true,
+                  "comment": "True when the model marked the skill as required, false when nice-to-have, NULL when the model did not specify.",
+                  "tags": {
+                    "sensitivity": "internal"
+                  }
+                },
+                {
+                  "name": "Evidence",
+                  "type": "string",
+                  "nullable": true,
+                  "comment": "Short verbatim excerpt from description_clean supporting the skill (up to 120 characters); NULL when not provided.",
+                  "tags": {
+                    "sensitivity": "internal"
+                  }
+                },
+                {
+                  "name": "Confidence",
+                  "type": "string",
+                  "nullable": true,
+                  "comment": "Confidence of this skill item: high, medium or low.",
+                  "tags": {
+                    "sensitivity": "internal"
+                  }
+                },
+                {
+                  "name": "PromptVersion",
+                  "type": "string",
+                  "nullable": true,
+                  "comment": "Prompt version of the selected extraction (the active contract stores v6, corresponding to prompt_v6).",
+                  "tags": {
+                    "sensitivity": "internal"
+                  }
+                },
+                {
+                  "name": "Model",
+                  "type": "string",
+                  "nullable": true,
+                  "comment": "Model endpoint of the selected extraction (currently databricks-meta-llama-3-3-70b-instruct).",
+                  "tags": {
+                    "sensitivity": "internal"
+                  }
+                },
+                {
+                  "name": "ExtractedAt",
+                  "type": "timestamp",
+                  "nullable": true,
+                  "comment": "UTC timestamp when the selected accepted extraction was produced.",
+                  "tags": {
+                    "sensitivity": "internal"
+                  }
+                }
+              ]
+            },
+            "fact_offers": {
+              "table_type": "MANAGED",
+              "comment": "Analytical fact table of deduplicated job offers with EUR salary conversion, work-mode bucket, posting-date flags, role and skills fields, 19 nullable AI extraction scalars, and the internal description_clean (full posting text or portal snippet by source) excluded from the public web export.",
+              "tags": {
+                "domain": "job_offers",
+                "freshness": "weekly",
+                "layer": "gold",
+                "managed_by": "talent-market-lens"
+              },
+              "columns": [
+                {
+                  "name": "job_id",
+                  "type": "string",
+                  "nullable": true,
+                  "comment": "Unique job offer identifier after cross-source deduplication; primary key of the fact table. Identifier formats vary by source.",
+                  "tags": {
+                    "sensitivity": "none"
+                  }
+                },
+                {
+                  "name": "job_url",
+                  "type": "string",
+                  "nullable": true,
+                  "comment": "URL of the original job posting as provided by the source scraper.",
+                  "tags": {
+                    "sensitivity": "none"
+                  }
+                },
+                {
+                  "name": "title",
+                  "type": "string",
+                  "nullable": true,
+                  "comment": "Job title as published in the offer.",
+                  "tags": {
+                    "sensitivity": "none"
+                  }
+                },
+                {
+                  "name": "company_name",
+                  "type": "string",
+                  "nullable": true,
+                  "comment": "Company name after canonicalization and trimming in silver enrichment.",
+                  "tags": {
+                    "sensitivity": "none"
+                  }
+                },
+                {
+                  "name": "location_city",
+                  "type": "string",
+                  "nullable": true,
+                  "comment": "Normalized city name (canonical English mapping where recognized) or the original value when unknown.",
+                  "tags": {
+                    "sensitivity": "none"
+                  }
+                },
+                {
+                  "name": "location_region",
+                  "type": "string",
+                  "nullable": true,
+                  "comment": "Region, state or autonomous community of the offer, normalized to English canonical names where recognized.",
+                  "tags": {
+                    "sensitivity": "none"
+                  }
+                },
+                {
+                  "name": "location_country",
+                  "type": "string",
+                  "nullable": true,
+                  "comment": "Country of the offer, normalized to English canonical names where recognized; empty string when unknown ((Not specified) is derived only by the exports, not stored here).",
+                  "tags": {
+                    "sensitivity": "none"
+                  }
+                },
+                {
+                  "name": "posted_date",
+                  "type": "date",
+                  "nullable": true,
+                  "comment": "Posting date used for analysis: the original posting date when available, otherwise filled from the scrape or ingest date (see posted_date_source).",
+                  "tags": {
+                    "sensitivity": "none"
+                  }
+                },
+                {
+                  "name": "posted_date_raw",
+                  "type": "date",
+                  "nullable": true,
+                  "comment": "Original posting date before fallback fill; NULL when the source did not publish a date.",
+                  "tags": {
+                    "sensitivity": "none"
+                  }
+                },
+                {
+                  "name": "posted_date_source",
+                  "type": "string",
+                  "nullable": true,
+                  "comment": "Origin of posted_date: posted when an original posting date exists, scraped when filled from the scrape or ingest date, empty when neither exists.",
+                  "tags": {
+                    "sensitivity": "none"
+                  }
+                },
+                {
+                  "name": "PostedYearMonth",
+                  "type": "string",
+                  "nullable": true,
+                  "comment": "Posting year and month in yyyy-MM format derived from posted_date; NULL when posted_date is NULL.",
+                  "tags": {
+                    "sensitivity": "none"
+                  }
+                },
+                {
+                  "name": "IsValidPostingDate",
+                  "type": "boolean",
+                  "nullable": true,
+                  "comment": "True when posted_date is not null and its year is from 2026 (inclusive) to 2090 (exclusive); false otherwise.",
+                  "tags": {
+                    "sensitivity": "none"
+                  }
+                },
+                {
+                  "name": "work_mode",
+                  "type": "string",
+                  "nullable": true,
+                  "comment": "Normalized work mode from silver enrichment: Remote, Hybrid or On-site; empty when no mode is recognized.",
+                  "tags": {
+                    "sensitivity": "none"
+                  }
+                },
+                {
+                  "name": "WorkModeBucket",
+                  "type": "string",
+                  "nullable": true,
+                  "comment": "Analytical work-mode bucket derived from work_mode: Remote, Hybrid, On-site or (Not specified); an unrecognized raw value is kept uppercased.",
+                  "tags": {
+                    "sensitivity": "none"
+                  }
+                },
+                {
+                  "name": "is_salary_available",
+                  "type": "boolean",
+                  "nullable": true,
+                  "comment": "Boolean salary availability flag from silver: true when the source reports salary information (for Multi-site from salary_disclosed, for other sources from a non-empty salary_raw); it does not guarantee a valid converted EUR value.",
+                  "tags": {
+                    "sensitivity": "none"
+                  }
+                },
+                {
+                  "name": "salary_currency",
+                  "type": "string",
+                  "nullable": true,
+                  "comment": "Salary currency code reported or derived for the offer (ISO 4217; known codes are in dim_currency); empty string when unknown.",
+                  "tags": {
+                    "sensitivity": "none"
+                  }
+                },
+                {
+                  "name": "salary_period",
+                  "type": "string",
+                  "nullable": true,
+                  "comment": "Normalized salary period from silver: YEAR, MONTH or WEEK; empty when the period is unknown or sub-monthly (hour or day).",
+                  "tags": {
+                    "sensitivity": "none"
+                  }
+                },
+                {
+                  "name": "SalaryMinAnnual_EUR",
+                  "type": "double",
+                  "nullable": true,
+                  "comment": "Minimum annual salary converted to EUR using dim_currency; NULL when there is no valid salary, unknown period, outlier, invalid range or unknown currency.",
+                  "tags": {
+                    "sensitivity": "none"
+                  }
+                },
+                {
+                  "name": "SalaryMaxAnnual_EUR",
+                  "type": "double",
+                  "nullable": true,
+                  "comment": "Maximum annual salary converted to EUR using dim_currency; NULL when there is no valid salary, unknown period, outlier, invalid range or unknown currency.",
+                  "tags": {
+                    "sensitivity": "none"
+                  }
+                },
+                {
+                  "name": "SalaryMidAnnual_EUR",
+                  "type": "double",
+                  "nullable": true,
+                  "comment": "Midpoint of SalaryMinAnnual_EUR and SalaryMaxAnnual_EUR in EUR; NULL unless both endpoints are present.",
+                  "tags": {
+                    "sensitivity": "none"
+                  }
+                },
+                {
+                  "name": "salary_quality",
+                  "type": "string",
+                  "nullable": true,
+                  "comment": "Quality flag of the salary: ok when a valid annual salary exists, missing without salary, invalid when <=0 or min>max, unknown_period when the period is unrecognized, outlier_review above plausibility bounds; EUR conversion can still be NULL when the currency is unknown.",
+                  "tags": {
+                    "sensitivity": "none"
+                  }
+                },
+                {
+                  "name": "experience_level",
+                  "type": "string",
+                  "nullable": true,
+                  "comment": "Seniority category from silver enrichment: the normalized existing value, otherwise inferred deterministically from the title first and description second; Unknown when not classifiable.",
+                  "tags": {
+                    "sensitivity": "none"
+                  }
+                },
+                {
+                  "name": "experience_level_source",
+                  "type": "string",
+                  "nullable": true,
+                  "comment": "Origin of experience_level in silver: existing when normalized from the source value, title or description when derived, empty when none.",
+                  "tags": {
+                    "sensitivity": "none"
+                  }
+                },
+                {
+                  "name": "employment_type",
+                  "type": "string",
+                  "nullable": true,
+                  "comment": "Employment type inferred from title or description rules: Internship, Part Time, Contract or Full Time; empty when not recognized.",
+                  "tags": {
+                    "sensitivity": "none"
+                  }
+                },
+                {
+                  "name": "role_category",
+                  "type": "string",
+                  "nullable": true,
+                  "comment": "Role category derived from the job title: Machine Learning & AI, Data Scientist, Analytics Engineer, Data Engineer, Data Analyst & BI, Data (Other) or Other.",
+                  "tags": {
+                    "sensitivity": "none"
+                  }
+                },
+                {
+                  "name": "description_clean",
+                  "type": "string",
+                  "nullable": true,
+                  "comment": "Internal plain-text job description from silver: full posting text for Indeed and LinkedIn, portal snippet for InfoJobs and Multi-site (some portals truncate it); used for analysis and AI extraction, deliberately excluded from the public web export but included in the internal Power BI export.",
+                  "tags": {
+                    "sensitivity": "internal"
+                  }
+                },
+                {
+                  "name": "skills",
+                  "type": "array<string>",
+                  "nullable": true,
+                  "comment": "Array of deterministic non-AI skill names for the offer: source-provided skills reused when present (skills_source=existing), otherwise canonical skill names detected by regex in description_clean (skills_source=derived); can be empty or NULL.",
+                  "tags": {
+                    "sensitivity": "none"
+                  }
+                },
+                {
+                  "name": "skills_source",
+                  "type": "string",
+                  "nullable": true,
+                  "comment": "Origin of skills in silver: existing when source-provided skills were kept, derived when extracted from the description, empty when none.",
+                  "tags": {
+                    "sensitivity": "none"
+                  }
+                },
+                {
+                  "name": "source_scraper",
+                  "type": "string",
+                  "nullable": true,
+                  "comment": "Source scraper or portal that produced the offer.",
+                  "tags": {
+                    "sensitivity": "none"
+                  }
+                },
+                {
+                  "name": "ai_seniority",
+                  "type": "string",
+                  "nullable": true,
+                  "comment": "AI-extracted seniority classification; NULL when no extraction is attached or when the model abstained (normalized Unknown).",
+                  "tags": {
+                    "sensitivity": "internal"
+                  }
+                },
+                {
+                  "name": "ai_years_min",
+                  "type": "int",
+                  "nullable": true,
+                  "comment": "AI-extracted minimum years of experience stated in the description; NULL when not stated, abstained or no extraction.",
+                  "tags": {
+                    "sensitivity": "internal"
+                  }
+                },
+                {
+                  "name": "ai_years_max",
+                  "type": "int",
+                  "nullable": true,
+                  "comment": "AI-extracted maximum years of experience stated in the description; NULL when not stated, abstained or no extraction.",
+                  "tags": {
+                    "sensitivity": "internal"
+                  }
+                },
+                {
+                  "name": "ai_education_level",
+                  "type": "string",
+                  "nullable": true,
+                  "comment": "AI-extracted minimum education level: none, high_school, vocational, bachelor, master or phd; NULL when abstained or no extraction.",
+                  "tags": {
+                    "sensitivity": "internal"
+                  }
+                },
+                {
+                  "name": "ai_education_field",
+                  "type": "string",
+                  "nullable": true,
+                  "comment": "AI-extracted field of study or education area when stated (free text up to 120 characters); NULL when absent, abstained or no extraction.",
+                  "tags": {
+                    "sensitivity": "internal"
+                  }
+                },
+                {
+                  "name": "ai_contract_type",
+                  "type": "string",
+                  "nullable": true,
+                  "comment": "AI-extracted contract type: permanent, temporary, freelance or internship; NULL when abstained or no extraction.",
+                  "tags": {
+                    "sensitivity": "internal"
+                  }
+                },
+                {
+                  "name": "ai_contract_schedule",
+                  "type": "string",
+                  "nullable": true,
+                  "comment": "AI-extracted work schedule: full_time, part_time or reduced; defaults to full_time when the schedule is unknown or not stated (prompt_v6 rule); NULL only when no extraction is attached.",
+                  "tags": {
+                    "sensitivity": "internal"
+                  }
+                },
+                {
+                  "name": "ai_usage_type",
+                  "type": "string",
+                  "nullable": true,
+                  "comment": "AI-extracted AI usage type: build, use, govern or none; NULL when abstained or no extraction.",
+                  "tags": {
+                    "sensitivity": "internal"
+                  }
+                },
+                {
+                  "name": "ai_uses_ai",
+                  "type": "boolean",
+                  "nullable": true,
+                  "comment": "AI-extracted boolean indicating whether the role uses AI; NULL when abstained or no extraction; false is reserved for an explicit none usage type.",
+                  "tags": {
+                    "sensitivity": "internal"
+                  }
+                },
+                {
+                  "name": "ai_salary_mentioned",
+                  "type": "boolean",
+                  "nullable": true,
+                  "comment": "AI-extracted boolean indicating whether the description mentions salary; false is a real answer that no salary was mentioned; NULL only when no extraction is attached.",
+                  "tags": {
+                    "sensitivity": "internal"
+                  }
+                },
+                {
+                  "name": "ai_salary_raw",
+                  "type": "string",
+                  "nullable": true,
+                  "comment": "AI-extracted raw salary text as stated in the description (up to 120 characters); NULL when no salary is mentioned, abstained or no extraction.",
+                  "tags": {
+                    "sensitivity": "internal"
+                  }
+                },
+                {
+                  "name": "ai_salary_min",
+                  "type": "double",
+                  "nullable": true,
+                  "comment": "AI-extracted minimum salary amount in ai_salary_currency per ai_salary_period; normalization also parses it from ai_salary_raw when missing; NULL when not stated or no extraction.",
+                  "tags": {
+                    "sensitivity": "internal"
+                  }
+                },
+                {
+                  "name": "ai_salary_max",
+                  "type": "double",
+                  "nullable": true,
+                  "comment": "AI-extracted maximum salary amount in ai_salary_currency per ai_salary_period; normalization also parses it from ai_salary_raw when missing; NULL when not stated or no extraction.",
+                  "tags": {
+                    "sensitivity": "internal"
+                  }
+                },
+                {
+                  "name": "ai_salary_currency",
+                  "type": "string",
+                  "nullable": true,
+                  "comment": "AI-extracted salary currency as a three-letter uppercase code (normalization detects EUR, USD and GBP from value or salary text); NULL when not stated, abstained or no extraction.",
+                  "tags": {
+                    "sensitivity": "internal"
+                  }
+                },
+                {
+                  "name": "ai_salary_period",
+                  "type": "string",
+                  "nullable": true,
+                  "comment": "AI-extracted salary period: YEAR, MONTH, WEEK, DAY or HOUR; NULL when not stated, abstained or no extraction.",
+                  "tags": {
+                    "sensitivity": "internal"
+                  }
+                },
+                {
+                  "name": "ai_confidence",
+                  "type": "string",
+                  "nullable": true,
+                  "comment": "Confidence of the accepted AI extraction: the minimum (lowest) of the confidence values of accepted values, high, medium or low; NULL when no values are accepted (full abstention) or no extraction is attached.",
+                  "tags": {
+                    "sensitivity": "internal"
+                  }
+                },
+                {
+                  "name": "ai_prompt_version",
+                  "type": "string",
+                  "nullable": true,
+                  "comment": "Prompt version of the selected extraction contract (the active contract stores v6, corresponding to prompt_v6); NULL when no extraction is attached.",
+                  "tags": {
+                    "sensitivity": "internal"
+                  }
+                },
+                {
+                  "name": "ai_model",
+                  "type": "string",
+                  "nullable": true,
+                  "comment": "Model endpoint of the selected extraction contract (currently databricks-meta-llama-3-3-70b-instruct, logical model llama-3.3-70b); NULL when no extraction is attached.",
+                  "tags": {
+                    "sensitivity": "internal"
+                  }
+                },
+                {
+                  "name": "ai_extracted_at",
+                  "type": "timestamp",
+                  "nullable": true,
+                  "comment": "UTC timestamp when the selected accepted extraction was produced; NULL when no extraction is attached.",
+                  "tags": {
+                    "sensitivity": "internal"
+                  }
+                }
+              ]
+            },
+            "v_fact_offer_skills_all": {
+              "table_type": "VIEW",
+              "comment": "View uniting deterministic non-AI skills (fact_offer_skills, source regex) and AI-extracted skills (fact_offer_skills_ai, source llm) with a source discriminator; the regex label names the branch, not the origin of each skill.",
+              "tags": {
+                "domain": "job_offers",
+                "freshness": "weekly",
+                "layer": "gold",
+                "managed_by": "talent-market-lens"
+              },
+              "columns": [
+                {
+                  "name": "JobID",
+                  "type": "string",
+                  "nullable": true,
+                  "comment": "Offer identifier of the job offer; foreign key to fact_offers.job_id.",
+                  "tags": {
+                    "sensitivity": "none"
+                  }
+                },
+                {
+                  "name": "Skill",
+                  "type": "string",
+                  "nullable": true,
+                  "comment": "Skill name from the deterministic non-AI bridge or the AI bridge depending on source.",
+                  "tags": {
+                    "sensitivity": "none"
+                  }
+                },
+                {
+                  "name": "MustHave",
+                  "type": "boolean",
+                  "nullable": true,
+                  "comment": "AI must-have flag for llm rows; NULL for regex rows.",
+                  "tags": {
+                    "sensitivity": "internal"
+                  }
+                },
+                {
+                  "name": "Evidence",
+                  "type": "string",
+                  "nullable": true,
+                  "comment": "AI evidence excerpt from description_clean for llm rows; NULL for regex rows.",
+                  "tags": {
+                    "sensitivity": "internal"
+                  }
+                },
+                {
+                  "name": "Confidence",
+                  "type": "string",
+                  "nullable": true,
+                  "comment": "AI per-item confidence for llm rows; NULL for regex rows.",
+                  "tags": {
+                    "sensitivity": "internal"
+                  }
+                },
+                {
+                  "name": "source",
+                  "type": "string",
+                  "nullable": false,
+                  "comment": "Branch label of the skill row: regex for fact_offer_skills (non-AI deterministic, source-provided or regex-derived) and llm for fact_offer_skills_ai (AI extraction); not a per-skill origin.",
+                  "tags": {
+                    "sensitivity": "internal"
+                  }
+                }
+              ]
+            }
+          }
+        },
+        "ops": {
+          "comment": "Operational metadata for Talent Market Lens: weekly run metrics, AI extraction runs, contract versions and human review.",
+          "tags": {
+            "domain": "job_offers",
+            "layer": "ops",
+            "managed_by": "talent-market-lens"
+          },
+          "tables": {
+            "ai_extraction_runs": {
+              "table_type": "MANAGED",
+              "comment": "Operational metrics of each AI extraction run: state, offer and description counts, queue, token estimates, estimated cost, latency, contract version and review sample size.",
+              "tags": {
+                "domain": "job_offers",
+                "freshness": "weekly",
+                "layer": "ops",
+                "managed_by": "talent-market-lens"
+              },
+              "columns": [
+                {
+                  "name": "run_id",
+                  "type": "string",
+                  "nullable": false,
+                  "comment": "Identifier of the run (Databricks run id passed by the job or manual); primary key and MERGE key.",
+                  "tags": {
+                    "sensitivity": "internal"
+                  }
+                },
+                {
+                  "name": "job_id",
+                  "type": "string",
+                  "nullable": true,
+                  "comment": "Databricks job id of the run when launched by the job; NULL for manual runs without a job id.",
+                  "tags": {
+                    "sensitivity": "internal"
+                  }
+                },
+                {
+                  "name": "task_key",
+                  "type": "string",
+                  "nullable": true,
+                  "comment": "Databricks task key that produced the run (AI_Description_Extraction in the weekly job).",
+                  "tags": {
+                    "sensitivity": "internal"
+                  }
+                },
+                {
+                  "name": "started_at",
+                  "type": "timestamp",
+                  "nullable": true,
+                  "comment": "UTC start timestamp of the extraction run.",
+                  "tags": {
+                    "sensitivity": "internal"
+                  }
+                },
+                {
+                  "name": "finished_at",
+                  "type": "timestamp",
+                  "nullable": true,
+                  "comment": "UTC finish timestamp of the extraction run.",
+                  "tags": {
+                    "sensitivity": "internal"
+                  }
+                },
+                {
+                  "name": "status",
+                  "type": "string",
+                  "nullable": false,
+                  "comment": "Run outcome emitted by the runner: ok with no row errors, degraded with isolated row or endpoint errors (fail-soft); the closing check treats any other state (such as a configuration error) as failed.",
+                  "tags": {
+                    "sensitivity": "internal"
+                  }
+                },
+                {
+                  "name": "version_id",
+                  "type": "string",
+                  "nullable": false,
+                  "comment": "AI contract version used by the run; foreign key to ops.ai_extraction_versions.version_id.",
+                  "tags": {
+                    "sensitivity": "internal"
+                  }
+                },
+                {
+                  "name": "endpoint",
+                  "type": "string",
+                  "nullable": false,
+                  "comment": "Model serving endpoint used for extraction (currently databricks-meta-llama-3-3-70b-instruct).",
+                  "tags": {
+                    "sensitivity": "internal"
+                  }
+                },
+                {
+                  "name": "offers_pending",
+                  "type": "bigint",
+                  "nullable": false,
+                  "comment": "Number of distinct source_scraper and job_id offers considered in the run.",
+                  "tags": {
+                    "sensitivity": "internal"
+                  }
+                },
+                {
+                  "name": "offers_mapped",
+                  "type": "bigint",
+                  "nullable": false,
+                  "comment": "Number of offers mapped to a processed description record (ok, error or skipped); offers_pending = mapped + queued.",
+                  "tags": {
+                    "sensitivity": "internal"
+                  }
+                },
+                {
+                  "name": "offers_queued",
+                  "type": "bigint",
+                  "nullable": false,
+                  "comment": "Number of offers left queued for a later run because their description stayed queued.",
+                  "tags": {
+                    "sensitivity": "internal"
+                  }
+                },
+                {
+                  "name": "descriptions_pending",
+                  "type": "bigint",
+                  "nullable": false,
+                  "comment": "Number of distinct description hashes considered in the run; equals ok + error + skipped + queued.",
+                  "tags": {
+                    "sensitivity": "internal"
+                  }
+                },
+                {
+                  "name": "descriptions_ok",
+                  "type": "bigint",
+                  "nullable": false,
+                  "comment": "Number of descriptions with an accepted ok extraction, including cache hits.",
+                  "tags": {
+                    "sensitivity": "internal"
+                  }
+                },
+                {
+                  "name": "descriptions_error",
+                  "type": "bigint",
+                  "nullable": false,
+                  "comment": "Number of descriptions that ended in error after retries or validation failures.",
+                  "tags": {
+                    "sensitivity": "internal"
+                  }
+                },
+                {
+                  "name": "descriptions_skipped",
+                  "type": "bigint",
+                  "nullable": false,
+                  "comment": "Number of blank descriptions skipped without calling the model.",
+                  "tags": {
+                    "sensitivity": "internal"
+                  }
+                },
+                {
+                  "name": "descriptions_queued",
+                  "type": "bigint",
+                  "nullable": false,
+                  "comment": "Number of pending descriptions left queued by the run or monthly budget cap.",
+                  "tags": {
+                    "sensitivity": "internal"
+                  }
+                },
+                {
+                  "name": "input_tokens",
+                  "type": "bigint",
+                  "nullable": false,
+                  "comment": "Estimated input tokens summed over model calls in the run, estimated from text length because ai_query does not expose usage.",
+                  "tags": {
+                    "sensitivity": "internal"
+                  }
+                },
+                {
+                  "name": "output_tokens",
+                  "type": "bigint",
+                  "nullable": false,
+                  "comment": "Estimated output tokens summed over model calls in the run, estimated from response length.",
+                  "tags": {
+                    "sensitivity": "internal"
+                  }
+                },
+                {
+                  "name": "cost_estimate_usd",
+                  "type": "double",
+                  "nullable": false,
+                  "comment": "Estimated run cost in USD from token estimates and model prices; derived from the EUR estimate.",
+                  "tags": {
+                    "sensitivity": "internal"
+                  }
+                },
+                {
+                  "name": "cost_estimate_eur",
+                  "type": "double",
+                  "nullable": false,
+                  "comment": "Estimated run cost in EUR from token estimates and model prices; not the billed amount; includes retries and respects the run cap.",
+                  "tags": {
+                    "sensitivity": "internal"
+                  }
+                },
+                {
+                  "name": "latency_p50_ms",
+                  "type": "double",
+                  "nullable": true,
+                  "comment": "Median latency in milliseconds of non-cached ok model calls; NULL when no call latency was measured.",
+                  "tags": {
+                    "sensitivity": "internal"
+                  }
+                },
+                {
+                  "name": "latency_p95_ms",
+                  "type": "double",
+                  "nullable": true,
+                  "comment": "95th percentile latency in milliseconds of non-cached ok model calls; NULL when no call latency was measured.",
+                  "tags": {
+                    "sensitivity": "internal"
+                  }
+                },
+                {
+                  "name": "cache_hits",
+                  "type": "bigint",
+                  "nullable": false,
+                  "comment": "Number of descriptions served from the content cache without calling the model.",
+                  "tags": {
+                    "sensitivity": "internal"
+                  }
+                },
+                {
+                  "name": "error_summary",
+                  "type": "string",
+                  "nullable": true,
+                  "comment": "Truncated joined error messages from failed descriptions (up to 240 characters); NULL when there were no errors.",
+                  "tags": {
+                    "sensitivity": "internal"
+                  }
+                },
+                {
+                  "name": "sample_review_count",
+                  "type": "int",
+                  "nullable": false,
+                  "comment": "Number of distinct offers included in the deterministic ops.ai_review sample for this run (12 by default).",
+                  "tags": {
+                    "sensitivity": "internal"
+                  }
+                }
+              ]
+            },
+            "ai_extraction_versions": {
+              "table_type": "MANAGED",
+              "comment": "Registry of AI extraction contract versions: deterministic version id, prompt and schema versions and hashes, model endpoint and first creation time.",
+              "tags": {
+                "domain": "job_offers",
+                "freshness": "manual",
+                "layer": "ops",
+                "managed_by": "talent-market-lens"
+              },
+              "columns": [
+                {
+                  "name": "version_id",
+                  "type": "string",
+                  "nullable": false,
+                  "comment": "Deterministic version identifier: first 16 hex characters of SHA-256 of prompt_version|schema_version|model|prompt_hash|schema_hash; primary key.",
+                  "tags": {
+                    "sensitivity": "internal"
+                  }
+                },
+                {
+                  "name": "prompt_version",
+                  "type": "string",
+                  "nullable": false,
+                  "comment": "Prompt artifact version of the contract (active contract stores v6, the prompt_v6 file; historical candidates v1 to v5 exist in the repository).",
+                  "tags": {
+                    "sensitivity": "internal"
+                  }
+                },
+                {
+                  "name": "schema_version",
+                  "type": "string",
+                  "nullable": false,
+                  "comment": "Output JSON Schema version of the contract (active contract v1, backed by schema_v1.json).",
+                  "tags": {
+                    "sensitivity": "internal"
+                  }
+                },
+                {
+                  "name": "model",
+                  "type": "string",
+                  "nullable": false,
+                  "comment": "Model endpoint of the contract (currently databricks-meta-llama-3-3-70b-instruct, logical model llama-3.3-70b).",
+                  "tags": {
+                    "sensitivity": "internal"
+                  }
+                },
+                {
+                  "name": "prompt_hash",
+                  "type": "string",
+                  "nullable": false,
+                  "comment": "SHA-256 hex digest of the prompt artifact bytes (prompt_v6.md for the active contract).",
+                  "tags": {
+                    "sensitivity": "internal"
+                  }
+                },
+                {
+                  "name": "schema_hash",
+                  "type": "string",
+                  "nullable": false,
+                  "comment": "SHA-256 hex digest of the JSON Schema artifact bytes (schema_v1.json for schema v1).",
+                  "tags": {
+                    "sensitivity": "internal"
+                  }
+                },
+                {
+                  "name": "created_at",
+                  "type": "timestamp",
+                  "nullable": false,
+                  "comment": "UTC timestamp when this contract version row was first inserted; preserved by later MERGEs.",
+                  "tags": {
+                    "sensitivity": "internal"
+                  }
+                }
+              ]
+            },
+            "run_metrics": {
+              "table_type": "MANAGED",
+              "comment": "Closing metrics of each weekly job run: duration, bronze and quarantine rows, data date and age, closing checks JSON, bronze metrics JSON and record time.",
+              "tags": {
+                "domain": "job_offers",
+                "freshness": "weekly",
+                "layer": "ops",
+                "managed_by": "talent-market-lens"
+              },
+              "columns": [
+                {
+                  "name": "run_id",
+                  "type": "string",
+                  "nullable": true,
+                  "comment": "Job run identifier from the job run id; primary key and MERGE key (the writer requires it non-empty).",
+                  "tags": {
+                    "sensitivity": "internal"
+                  }
+                },
+                {
+                  "name": "job_id",
+                  "type": "string",
+                  "nullable": true,
+                  "comment": "Databricks job id of the run; the writer requires it non-empty.",
+                  "tags": {
+                    "sensitivity": "internal"
+                  }
+                },
+                {
+                  "name": "started_at",
+                  "type": "timestamp",
+                  "nullable": true,
+                  "comment": "UTC start timestamp of the job run from the job run start time.",
+                  "tags": {
+                    "sensitivity": "internal"
+                  }
+                },
+                {
+                  "name": "finished_at",
+                  "type": "timestamp",
+                  "nullable": true,
+                  "comment": "UTC timestamp when the closing metrics row was completed; defaults to the record time.",
+                  "tags": {
+                    "sensitivity": "internal"
+                  }
+                },
+                {
+                  "name": "duration_s",
+                  "type": "double",
+                  "nullable": true,
+                  "comment": "Run duration in seconds between started_at and finished_at; negative clock skew is clamped to zero.",
+                  "tags": {
+                    "sensitivity": "internal"
+                  }
+                },
+                {
+                  "name": "bronze_rows",
+                  "type": "bigint",
+                  "nullable": true,
+                  "comment": "Total rows read by the four bronze streams in this run, summed from the bronze summary input counters; NULL when no bronze summary was available.",
+                  "tags": {
+                    "sensitivity": "internal"
+                  }
+                },
+                {
+                  "name": "quarantine_rows",
+                  "type": "bigint",
+                  "nullable": true,
+                  "comment": "Total quarantined rows across the four bronze streams in this run; NULL when no bronze summary was available.",
+                  "tags": {
+                    "sensitivity": "internal"
+                  }
+                },
+                {
+                  "name": "data_date",
+                  "type": "date",
+                  "nullable": true,
+                  "comment": "Data date read from the web export meta.json (the latest posted_date of the offers); NULL when meta.json is missing or corrupt.",
+                  "tags": {
+                    "sensitivity": "internal"
+                  }
+                },
+                {
+                  "name": "data_age_days",
+                  "type": "int",
+                  "nullable": true,
+                  "comment": "Age in days of data_date against the UTC date of the record; negative for a future date and NULL when data_date is NULL.",
+                  "tags": {
+                    "sensitivity": "internal"
+                  }
+                },
+                {
+                  "name": "status",
+                  "type": "string",
+                  "nullable": true,
+                  "comment": "State of the closing checks: success when all checks pass, failed when any check fails; not the aggregate of task states.",
+                  "tags": {
+                    "sensitivity": "internal"
+                  }
+                },
+                {
+                  "name": "checks",
+                  "type": "string",
+                  "nullable": true,
+                  "comment": "Byte-stable JSON object with the closing checks: bronze_summary, bronze_sources, freshness, pending_files and the ai_extraction_status check built from the run's ops.ai_extraction_runs row; sorted keys and no whitespace.",
+                  "tags": {
+                    "sensitivity": "internal"
+                  }
+                },
+                {
+                  "name": "metrics",
+                  "type": "string",
+                  "nullable": true,
+                  "comment": "Byte-stable JSON string with the bronze summary as received (empty object when absent); non-finite floats replaced by null.",
+                  "tags": {
+                    "sensitivity": "internal"
+                  }
+                },
+                {
+                  "name": "recorded_at",
+                  "type": "timestamp",
+                  "nullable": true,
+                  "comment": "UTC timestamp when the metrics row was built and recorded.",
+                  "tags": {
+                    "sensitivity": "internal"
+                  }
+                }
+              ]
+            }
+          }
+        }
+      }
+    }
+  }
+}

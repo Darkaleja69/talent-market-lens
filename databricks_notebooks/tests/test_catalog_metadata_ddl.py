@@ -364,6 +364,61 @@ def test_ddl_partial_changes_only_emit_changed_columns_and_tags():
     ]
 
 
+def test_ddl_view_columns_use_comment_on_column_and_set_tag_on_column():
+    catalog, schemas = _desired_metadata()
+    current = _empty_current()
+    current["schemas"]["gold"]["tables"]["fact_offers"]["table_type"] = "VIEW"
+    plan = ddl.build_plan(catalog, schemas, _inventory(current))
+    assert plan["ok"] is True
+    sql = "\n".join(plan["statements"])
+    view_ref = "`job_offers`.`gold`.`fact_offers`"
+    column_ref = f"{view_ref}.`job_id`"
+    assert f"COMMENT ON TABLE {view_ref} IS " in sql
+    assert f"ALTER TABLE {view_ref} SET TAGS (" in sql
+    assert f"ALTER TABLE {view_ref} ALTER COLUMN" not in sql
+    assert (
+        f"COMMENT ON COLUMN {column_ref} IS "
+        "'Stores the job id value for each record.'"
+    ) in sql
+    assert f"SET TAG ON COLUMN {column_ref} `sensitivity` = `none`" in sql
+    other_table = "`job_offers`.`gold`.`fact_offer_skills`"
+    assert (
+        f"ALTER TABLE {other_table} ALTER COLUMN `job_id` COMMENT "
+        "'Stores the job id value for each record.'"
+    ) in sql
+    assert f"ALTER TABLE {other_table} ALTER COLUMN `job_id` SET TAGS (" in sql
+
+
+def test_ddl_view_column_tag_update_unsets_then_sets():
+    catalog, schemas = _desired_metadata()
+    current = _current_from_metadata(catalog, schemas)
+    table = current["schemas"]["gold"]["tables"]["fact_offers"]
+    table["table_type"] = "VIEW"
+    column = table["columns"][0]
+    assert column["name"] == "job_id"
+    column["tags"] = {"sensitivity": "internal", "kept_by_other_team": "yes"}
+    plan = ddl.build_plan(catalog, schemas, _inventory(current))
+    assert plan["ok"] is True
+    view_column = "`job_offers`.`gold`.`fact_offers`.`job_id`"
+    statements = plan["statements"]
+    unset_sql = f"UNSET TAG ON COLUMN {view_column} `sensitivity`"
+    set_sql = f"SET TAG ON COLUMN {view_column} `sensitivity` = `none`"
+    assert unset_sql in statements
+    assert set_sql in statements
+    assert statements.index(unset_sql) < statements.index(set_sql)
+    assert all("kept_by_other_team" not in statement for statement in statements)
+
+
+def test_ddl_view_column_identical_metadata_is_idempotent():
+    catalog, schemas = _desired_metadata()
+    current = _current_from_metadata(catalog, schemas)
+    current["schemas"]["gold"]["tables"]["fact_offers"]["table_type"] = "VIEW"
+    plan = ddl.build_plan(catalog, schemas, _inventory(current))
+    assert plan["ok"] is True
+    assert plan["changes"] == 0
+    assert plan["statements"] == []
+
+
 # --- RF-8 safety and environment exceptions ------------------------------
 
 
