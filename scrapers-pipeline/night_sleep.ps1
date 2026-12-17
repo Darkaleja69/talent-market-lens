@@ -43,7 +43,8 @@ namespace NightSleep {
         [DllImport("kernel32.dll", SetLastError = true)]
         public static extern uint GetTickCount();
         [DllImport("powrprof.dll", SetLastError = true)]
-        public static extern uint SetSuspendState(bool hibernate, bool forceCritical, bool disableWakeEvent);
+        [return: MarshalAs(UnmanagedType.Bool)]
+        public static extern bool SetSuspendState(bool hibernate, bool forceCritical, bool disableWakeEvent);
     }
 }
 "@
@@ -208,13 +209,19 @@ function Wait-NightNetwork {
 # =============================================================================
 #  Invoke-NightSuspend
 #  Requests an S3 suspend (hibernate=$false; T-01 disables hibernation so the
-#  request cannot degrade into S4). TMLS_DISABLE_SLEEP=1 keeps the machine
+#  request cannot degrade into S4). SetSuspendState returns a Win32 BOOLEAN:
+#  nonzero (TRUE) means success, zero (FALSE) means failure. The call blocks
+#  while the machine sleeps and returns only after it resumes, so the result
+#  is recorded after waking (T-09). TMLS_DISABLE_SLEEP=1 keeps the machine
 #  awake and marks the evidence as simulated: used by tests and dry runs so
 #  pytest can never sleep a developer machine. A failure is returned, never
 #  thrown, so the supervisor exit code stays the pipeline's own (RF-6).
 # =============================================================================
 function Invoke-NightSuspend {
-    param([scriptblock]$Logger)
+    param(
+        [scriptblock]$Logger,
+        [scriptblock]$SuspendCall
+    )
     $log = if ($Logger) { $Logger } else { { param($m) Write-Host $m } }
     if ($env:TMLS_DISABLE_SLEEP -eq "1") {
         & $log "Suspension simulada (TMLS_DISABLE_SLEEP=1); la maquina NO se suspende."
@@ -222,11 +229,14 @@ function Invoke-NightSuspend {
     }
     & $log "Suspendiendo la maquina (S3) al terminar el run nocturno..."
     try {
-        Ensure-NightNativeType
-        $rc = [NightSleep.Native]::SetSuspendState($false, $false, $false)
-        if ($rc -ne 0) {
-            & $log "SetSuspendState devolvio $rc; la maquina puede no haberse suspendido." -Level WARN
-            return @{ suspended = $false; simulated = $false; error = "SetSuspendState rc=$rc" }
+        if ($null -eq $SuspendCall) {
+            Ensure-NightNativeType
+            $SuspendCall = { [NightSleep.Native]::SetSuspendState($false, $false, $false) }
+        }
+        $succeeded = [bool](& $SuspendCall)
+        if (-not $succeeded) {
+            & $log "SetSuspendState devolvio false; la maquina no se ha suspendido." -Level WARN
+            return @{ suspended = $false; simulated = $false; error = "SetSuspendState returned false" }
         }
         return @{ suspended = $true; simulated = $false; error = $null }
     } catch {

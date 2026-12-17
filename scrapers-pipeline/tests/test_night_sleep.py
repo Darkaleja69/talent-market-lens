@@ -146,6 +146,69 @@ def test_decision_idle_unknown_still_suspends():
 
 
 # --------------------------------------------------------------------------
+# Suspend call outcome (night_sleep.ps1 Invoke-NightSuspend; both states are
+# injected so no test can ever touch the machine's real power state)
+# --------------------------------------------------------------------------
+
+
+def _run_invoke_suspend(suspend_call: str) -> dict:
+    ps = _require_powershell()
+    command = (
+        f". '{NIGHT_SLEEP}'; "
+        f"$r = Invoke-NightSuspend -Logger {{ param($m) }} -SuspendCall {{ {suspend_call} }}; "
+        "$r | ConvertTo-Json -Compress"
+    )
+    env = dict(os.environ)
+    env.pop("TMLS_DISABLE_SLEEP", None)
+    completed = subprocess.run(
+        [ps, "-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", command],
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+        timeout=120,
+        env=env,
+    )
+    assert completed.returncode == 0, completed.stdout + completed.stderr
+    return json.loads(completed.stdout)
+
+
+def test_set_suspend_state_interop_uses_win32_boolean():
+    # SetSuspendState returns a BOOLEAN (TRUE/nonzero = success). Reading it
+    # as a uint inverted the meaning of 1 and recorded a real suspend as a
+    # failure (T-09).
+    ps = _require_powershell()
+    command = (
+        f". '{NIGHT_SLEEP}'; Ensure-NightNativeType; "
+        "[NightSleep.Native].GetMethod('SetSuspendState').ReturnType.FullName"
+    )
+    completed = subprocess.run(
+        [ps, "-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", command],
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+        timeout=120,
+    )
+    assert completed.returncode == 0, completed.stdout + completed.stderr
+    assert completed.stdout.strip() == "System.Boolean"
+
+
+def test_suspend_true_result_is_recorded_as_suspended():
+    payload = _run_invoke_suspend("$true")
+    assert payload["suspended"] is True
+    assert payload["simulated"] is False
+    assert payload["error"] is None
+
+
+def test_suspend_false_result_is_recorded_as_failure():
+    payload = _run_invoke_suspend("$false")
+    assert payload["suspended"] is False
+    assert payload["simulated"] is False
+    assert "SetSuspendState" in payload["error"]
+
+
+# --------------------------------------------------------------------------
 # Supervisor integration (run_pipeline_supervised.ps1 -SuspendWhenDone)
 # --------------------------------------------------------------------------
 
