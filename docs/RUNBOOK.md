@@ -161,6 +161,11 @@ Notes:
 
 - Requires Java 17/21 and `pyspark` (see `requirements.txt`).
 - The full suite is intended to run on Databricks or Linux CI.
+- For the spec 015 catalog metadata and documentation checks (offline,
+  standard library only, no Spark):
+  `python -m pytest databricks_notebooks/tests/test_catalog_metadata_docs.py -q`
+  and `python databricks_notebooks/catalog_metadata/cli.py validate --metadata-dir databricks_notebooks/catalog_metadata/metadata`.
+  The manual metadata apply step is in §9.10.
 
 ---
 
@@ -211,8 +216,9 @@ Same job definition for both environments; only the variables change:
 | `job_name` | `Git Based ELT Dev` (the bundle prefixes `[dev <user>]` on deploy) | `Git Based ELT` |
 | Schedule | none (manual runs only) | `50 0 23 ? * SUN`, `Europe/Madrid`, `UNPAUSED` (Sundays 23:00) |
 
-`sync` is limited to `databricks_notebooks`, so a deploy uploads only what the
-job runs.
+`sync` includes `databricks_notebooks` and `AGENTS.md`, so a deploy uploads the
+job notebooks and the workspace instructions file, not the rest of the
+repository.
 
 ### 9.2 Deploy
 
@@ -615,6 +621,86 @@ See [`ai/governance.md`](ai/governance.md) for the governance note (contract,
 cost, evaluation, real errors and agent protocol) and
 [`specs/013-Governed-AI-Extraction/`](../specs/013-Governed-AI-Extraction/)
 for the spec, plan, tasks, convergence matrix and evidence.
+
+### 9.10 Catalog metadata and Genie Code instructions (spec 015)
+
+The comments and tags of Unity Catalog objects (catalog, `bronze`/`silver`/`gold`/`ops`
+schemas, tables, views and columns in `job_offers` and `job_offers_dev`) are
+versioned in `databricks_notebooks/catalog_metadata/metadata/` (`catalog.json`,
+`bronze.json`, `silver.json`, `gold.json`, `ops.json`). That repository directory
+is the single source of truth for descriptions and tags; changes are reviewed
+by PR. Editing comments in Catalog Explorer is overwritten by the next
+`catalog_metadata` run.
+
+**Manual step after a schema change or a description/tag change:**
+
+1. Edit the JSON files in `databricks_notebooks/catalog_metadata/metadata/`
+   (English, no real data, PII or secrets). If a live table or column is added,
+   removed or renamed, describe it or add an explicit justified exclusion; a
+   live object without description or exclusion makes validation fail. When the
+   offline reference snapshot changes, update
+   `databricks_notebooks/catalog_metadata/metadata/inventory_reference.json`.
+2. Validate offline before any deploy (no SQL warehouse, no network):
+
+   ```powershell
+   python databricks_notebooks/catalog_metadata/cli.py validate --metadata-dir databricks_notebooks/catalog_metadata/metadata
+   python databricks_notebooks/catalog_metadata/cli.py ddl --dry-run --metadata-dir databricks_notebooks/catalog_metadata/metadata
+   ```
+
+   `validate` exits 0 when metadata is valid, 1 on validation errors and 2 on
+   read/JSON errors. `ddl --dry-run` without `--inventory` compares the metadata
+   against the offline reference fixture `inventory_reference.json` (a baseline
+   without comments or tags), so it prints the desired DDL (1066 statements for
+   prod) and is **not** an idempotency check. Idempotency (`0 changes`) is
+   checked with the second `bundle run catalog_metadata` on the live catalog
+   (step 3), or offline with
+   `ddl --dry-run --metadata-dir databricks_notebooks/catalog_metadata/metadata --inventory <sanitized live inventory> --catalog <catalog>`
+   using a live inventory captured read-only (see
+   `specs/015-Catalog-Metadata/evidence/t06-dev-run.md` and `t07-prod-run.md`).
+3. Apply in **dev** first (`job_offers_dev` with `-t dev`):
+
+   ```powershell
+   databricks bundle validate -t dev --profile <profile>
+   databricks bundle deploy   -t dev --profile <profile>
+   databricks bundle run catalog_metadata -t dev --profile <profile>
+   ```
+
+   `catalog_metadata` is its own bundle job, with no schedule and a job cluster;
+   it never uses the SQL warehouse and does not touch the weekly `elt` job. It
+   is idempotent: the second run with the same metadata reports `0 changes` and
+   executes no DDL statements.
+4. Verify with free read-only CLI/API (keep the SQL warehouse `STOPPED`):
+
+   ```powershell
+   databricks catalogs get <catalog> --profile <profile> -o json
+   databricks schemas get <catalog>.<schema> --profile <profile> -o json
+   databricks tables get <catalog>.<schema>.<table> --profile <profile> -o json
+   databricks warehouses list --profile <profile> -o json   # expect STOPPED
+   ```
+
+   Check comments and tags (table/column tags are returned by the tags API if
+   the `tables get` output omits them; the tags endpoint is
+   `databricks api get /api/2.1/unity-catalog/entity-tag-assignments/<catalogs|schemas|tables|columns>/<full_name>/tags --profile <profile>`).
+   The expected cost is only the job cluster DBUs; record it in
+   [`docs/costs.md`](costs.md).
+5. Apply in **prod** (`job_offers` with `-t prod`) with the same `bundle
+   validate`, `bundle deploy` and `bundle run catalog_metadata -t prod`
+   commands, only after explicit approval of the person. Prod deploy does not
+   run the weekly `elt` job, and the SQL warehouse stays `STOPPED`.
+
+If validation fails or a declared object or column does not exist, the job fails
+and applies no changes (no partial application, RF-8).
+
+`AGENTS.md` is synchronized with the bundle (`sync.paths` includes
+`databricks_notebooks` and `AGENTS.md`) so Genie Code reads the data routing and
+usage rules; do not duplicate Unity Catalog metadata in `AGENTS.md` or in this
+runbook. Descriptions and tags live in Unity Catalog (source:
+`databricks_notebooks/catalog_metadata/metadata/`); sources and contracts are in
+[`docs/DATA_SOURCES.md`](DATA_SOURCES.md) and AI governance in
+[`docs/ai/governance.md`](ai/governance.md). Evidence: T-06/T-07 runs in
+[`specs/015-Catalog-Metadata/evidence/`](../specs/015-Catalog-Metadata/evidence/)
+(`t06-dev-run.md`, `t07-prod-run.md`, `t08-genie-instructions.md`,
+`t09-close.md`), and costs in [`docs/costs.md`](costs.md).
 
 ## 10. Local scrapers pipeline: quarantine and the config clone
 

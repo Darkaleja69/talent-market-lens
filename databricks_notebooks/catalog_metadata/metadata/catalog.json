@@ -1,0 +1,7 @@
+{
+  "comment": "Central analytical catalog for Talent Market Lens job offer data.",
+  "tags": {
+    "domain": "job_offers",
+    "managed_by": "talent-market-lens"
+  }
+}

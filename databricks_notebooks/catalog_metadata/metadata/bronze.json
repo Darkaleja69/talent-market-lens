@@ -1,0 +1,1073 @@
+{
+  "schema": "bronze",
+  "comment": "Raw bronze layer: one Delta table per scraper with the original source fields plus Auto Loader ingestion and audit columns; not an analytical consumption layer.",
+  "tags": {
+    "layer": "bronze",
+    "domain": "job_offers",
+    "managed_by": "talent-market-lens"
+  },
+  "exclusions": [],
+  "environment_exceptions": [],
+  "tables": {
+    "indeed": {
+      "comment": "Raw Indeed job-search results as ingested from landing Parquet files: original Indeed fields plus capture and ingest audit columns; one row per job key, with invalid rows diverted to quarantine.",
+      "grain": "One row per Indeed job key (job_key): the latest capture instant (scraped_at, tie-broken by _ingest_date) kept by the bronze MERGE.",
+      "use_when": [
+        "raw-source debugging and rebuilding silver offers_indeed or companies_indeed",
+        "inspecting original Indeed fields, query traceability and capture timestamps"
+      ],
+      "avoid_when": [
+        "business or KPI analytics (use gold tables)",
+        "expecting cleaned company names, locations or salary values (silver normalizes them)"
+      ],
+      "freshness": "Bronze_Ingestion (Auto Loader, availableNow) ingests pending landing files on the weekly job (Sundays 23:00 Europe/Madrid); the daily scraper cycle uploads them under dia=YYYY-MM-DD folders.",
+      "caveats": [
+        "Raw landing output: values are not normalized; field names follow the Indeed scraper output.",
+        "Auto Loader with mergeSchema evolves the table when new source columns appear; _rescued_data holds raw values that could not be parsed, and rows without the job key or a usable capture time go to bronze.indeed_quarantine instead of this table.",
+        "One row per job_key is maintained by the bronze MERGE (latest capture instant, _ingest_date tie-breaker); older accumulated snapshots are not kept as separate rows.",
+        "Not an analytical layer: use silver.offers_indeed or gold.fact_offers for analysis."
+      ],
+      "tags": {
+        "layer": "bronze",
+        "domain": "job_offers",
+        "managed_by": "talent-market-lens",
+        "freshness": "weekly"
+      },
+      "columns": {
+        "job_key": {
+          "comment": "Indeed job key (jk) from the search result; source key used by the bronze MERGE.",
+          "tags": {
+            "sensitivity": "none"
+          }
+        },
+        "title": {
+          "comment": "Job title as shown in the Indeed search result.",
+          "tags": {
+            "sensitivity": "none"
+          }
+        },
+        "company": {
+          "comment": "Company name as shown in the Indeed search result (raw; cleaned in silver).",
+          "tags": {
+            "sensitivity": "none"
+          }
+        },
+        "location": {
+          "comment": "Formatted location text from the Indeed search result.",
+          "tags": {
+            "sensitivity": "none"
+          }
+        },
+        "city": {
+          "comment": "City parsed from the Indeed job location (raw; normalized in silver).",
+          "tags": {
+            "sensitivity": "none"
+          }
+        },
+        "state": {
+          "comment": "State or region parsed from the Indeed job location (raw).",
+          "tags": {
+            "sensitivity": "none"
+          }
+        },
+        "country": {
+          "comment": "Country configured for the Indeed scrape used to capture the row (traceability).",
+          "tags": {
+            "sensitivity": "none"
+          }
+        },
+        "salary_text": {
+          "comment": "Raw salary text shown in the Indeed listing.",
+          "tags": {
+            "sensitivity": "none"
+          }
+        },
+        "salary_min": {
+          "comment": "Numeric lower salary bound extracted from the Indeed listing when present; NULL otherwise.",
+          "tags": {
+            "sensitivity": "none"
+          },
+          "unit": "source currency units"
+        },
+        "salary_max": {
+          "comment": "Numeric upper salary bound extracted from the Indeed listing when present; NULL otherwise.",
+          "tags": {
+            "sensitivity": "none"
+          },
+          "unit": "source currency units"
+        },
+        "salary_type": {
+          "comment": "Salary period token reported by Indeed extractedSalary (for example YEARLY or HOURLY).",
+          "tags": {
+            "sensitivity": "none"
+          }
+        },
+        "is_remote": {
+          "comment": "True when the Indeed listing appears remote by the scraper heuristic; false otherwise.",
+          "tags": {
+            "sensitivity": "none"
+          }
+        },
+        "job_type": {
+          "comment": "Job type text from the Indeed listing (raw).",
+          "tags": {
+            "sensitivity": "none"
+          }
+        },
+        "workplace_type": {
+          "comment": "Workplace type derived from the Indeed remoteWorkModel (raw token such as remote, hybrid or onsite).",
+          "tags": {
+            "sensitivity": "none"
+          }
+        },
+        "contract_type": {
+          "comment": "Contract type text extracted from the Indeed listing when present.",
+          "tags": {
+            "sensitivity": "none"
+          }
+        },
+        "schedule": {
+          "comment": "Schedule or shift text extracted from the Indeed listing when present.",
+          "tags": {
+            "sensitivity": "none"
+          }
+        },
+        "benefits": {
+          "comment": "Benefits text extracted from the Indeed listing when present.",
+          "tags": {
+            "sensitivity": "internal"
+          }
+        },
+        "posted_date": {
+          "comment": "Posting timestamp reported by Indeed (UTC); NULL when the listing does not publish a date.",
+          "tags": {
+            "sensitivity": "none"
+          }
+        },
+        "posted_relative": {
+          "comment": "Relative posting age text shown by Indeed (for example 'hace 30 dias').",
+          "tags": {
+            "sensitivity": "none"
+          }
+        },
+        "company_rating": {
+          "comment": "Company rating value shown in the Indeed listing when present.",
+          "tags": {
+            "sensitivity": "none"
+          }
+        },
+        "company_review_count": {
+          "comment": "Number of company reviews shown in the Indeed listing when present.",
+          "tags": {
+            "sensitivity": "none"
+          },
+          "unit": "reviews"
+        },
+        "snippet": {
+          "comment": "Short job snippet or bullets shown in the Indeed search result.",
+          "tags": {
+            "sensitivity": "internal"
+          }
+        },
+        "description_text": {
+          "comment": "Plain-text job description from the Indeed listing (HTML tags stripped).",
+          "tags": {
+            "sensitivity": "internal"
+          }
+        },
+        "description_html": {
+          "comment": "Raw HTML of the full job description from the Indeed GraphQL response.",
+          "tags": {
+            "sensitivity": "internal"
+          }
+        },
+        "viewjob_url": {
+          "comment": "Canonical Indeed viewjob URL built from the job key.",
+          "tags": {
+            "sensitivity": "none"
+          }
+        },
+        "apply_url": {
+          "comment": "External application URL from the Indeed listing when present.",
+          "tags": {
+            "sensitivity": "none"
+          }
+        },
+        "company_overview_link": {
+          "comment": "Company overview link from the Indeed listing when present.",
+          "tags": {
+            "sensitivity": "none"
+          }
+        },
+        "company_id_encrypted": {
+          "comment": "Opaque encrypted company identifier from Indeed (fccid / companyIdEncrypted).",
+          "tags": {
+            "sensitivity": "none"
+          }
+        },
+        "is_sponsored": {
+          "comment": "True when the Indeed listing is marked as sponsored.",
+          "tags": {
+            "sensitivity": "none"
+          }
+        },
+        "search_term": {
+          "comment": "Search keyword used to find the offer.",
+          "tags": {
+            "sensitivity": "none"
+          }
+        },
+        "city_query": {
+          "comment": "City used in the Indeed search query.",
+          "tags": {
+            "sensitivity": "none"
+          }
+        },
+        "page": {
+          "comment": "Search-results page number where the listing appeared.",
+          "tags": {
+            "sensitivity": "none"
+          },
+          "unit": "page"
+        },
+        "scraped_at": {
+          "comment": "UTC timestamp when the scraper captured the listing.",
+          "tags": {
+            "sensitivity": "none"
+          }
+        },
+        "dia": {
+          "comment": "Landing partition date from the dia=YYYY-MM-DD folder of the uploaded source file.",
+          "tags": {
+            "sensitivity": "none"
+          },
+          "provenance": "Partition column inferred when Auto Loader reads the landing path (landing/<source>/dia=YYYY-MM-DD/)."
+        },
+        "_rescued_data": {
+          "comment": "Auto Loader rescued-data column: raw record text for columns that could not be parsed into the schema (JSON); NULL when the row parsed cleanly.",
+          "tags": {
+            "sensitivity": "internal"
+          },
+          "provenance": "Auto Loader cloudFiles rescued data column."
+        },
+        "_ingest_date": {
+          "comment": "Date when the row was ingested into bronze by the ingestion task (current date at read time); tie-breaker of the bronze MERGE and watermark for silver.",
+          "tags": {
+            "sensitivity": "none"
+          },
+          "provenance": "bronze_ingest.ipynb withColumn('_ingest_date', current_date())."
+        },
+        "_source_file": {
+          "comment": "Landing file path the row was read from under landing/<source>/; audit trail and deduplication identity of the batch.",
+          "tags": {
+            "sensitivity": "internal"
+          },
+          "provenance": "bronze_ingest.ipynb withColumn('_source_file', _metadata.file_path)."
+        }
+      },
+      "known_quality": "Operational raw layer: dedup by job_key and quarantine split are enforced at ingest; completeness, encoding and salary or date parsing quality depend on the scraper run and are normalized only in silver.",
+      "primary_key": [
+        "job_key"
+      ]
+    },
+    "infojobs": {
+      "comment": "Raw InfoJobs search results as ingested from landing Parquet files: original Spanish field names plus capture and ingest audit columns; one row per offer id, with invalid rows diverted to quarantine.",
+      "grain": "One row per InfoJobs offer identifier (id_oferta): the latest capture instant (fecha_scraped, tie-broken by _ingest_date) kept by the bronze MERGE.",
+      "use_when": [
+        "raw-source debugging and rebuilding silver offers_infojobs or companies_infojobs",
+        "inspecting original InfoJobs fields, salary text and query traceability"
+      ],
+      "avoid_when": [
+        "business or KPI analytics (use gold tables)",
+        "expecting normalized work mode, salary or company names (silver handles normalization)"
+      ],
+      "freshness": "Bronze_Ingestion (Auto Loader, availableNow) ingests pending landing files on the weekly job (Sundays 23:00 Europe/Madrid); the daily scraper cycle uploads them under dia=YYYY-MM-DD folders.",
+      "caveats": [
+        "Raw landing output: field names are kept in Spanish and values are not normalized.",
+        "Auto Loader with mergeSchema evolves the table when new source columns appear; _rescued_data holds raw values that could not be parsed, and rows without the offer key or a usable capture time go to bronze.infojobs_quarantine instead of this table.",
+        "One row per id_oferta is maintained by the bronze MERGE (latest fecha_scraped, _ingest_date tie-breaker); each run lands many small files, one per city and keyword search.",
+        "Not an analytical layer: use silver.offers_infojobs or gold.fact_offers for analysis."
+      ],
+      "tags": {
+        "layer": "bronze",
+        "domain": "job_offers",
+        "managed_by": "talent-market-lens",
+        "freshness": "weekly"
+      },
+      "columns": {
+        "id_oferta": {
+          "comment": "InfoJobs offer identifier; source key used by the bronze MERGE.",
+          "tags": {
+            "sensitivity": "none"
+          }
+        },
+        "titulo": {
+          "comment": "Job title as published on InfoJobs.",
+          "tags": {
+            "sensitivity": "none"
+          }
+        },
+        "empresa": {
+          "comment": "Company name as published on InfoJobs (raw; cleaned in silver).",
+          "tags": {
+            "sensitivity": "none"
+          }
+        },
+        "ciudad": {
+          "comment": "City text from the InfoJobs listing (raw).",
+          "tags": {
+            "sensitivity": "none"
+          }
+        },
+        "provincia": {
+          "comment": "Province or region text from the InfoJobs listing (raw).",
+          "tags": {
+            "sensitivity": "none"
+          }
+        },
+        "pais": {
+          "comment": "Country text from the InfoJobs listing (scraper default Spain).",
+          "tags": {
+            "sensitivity": "none"
+          }
+        },
+        "fecha_publicacion": {
+          "comment": "Publication date text from the InfoJobs listing when present; NULL otherwise.",
+          "tags": {
+            "sensitivity": "none"
+          }
+        },
+        "categoria": {
+          "comment": "Category slot from the InfoJobs listing; the current parser always writes NULL (not populated).",
+          "tags": {
+            "sensitivity": "none"
+          }
+        },
+        "salario_raw": {
+          "comment": "Raw salary text from the InfoJobs listing when present.",
+          "tags": {
+            "sensitivity": "none"
+          }
+        },
+        "salario_min": {
+          "comment": "Numeric lower salary bound parsed by the scraper when present; NULL otherwise.",
+          "tags": {
+            "sensitivity": "none"
+          },
+          "unit": "source currency units"
+        },
+        "salario_max": {
+          "comment": "Numeric upper salary bound parsed by the scraper when present; NULL otherwise.",
+          "tags": {
+            "sensitivity": "none"
+          },
+          "unit": "source currency units"
+        },
+        "moneda": {
+          "comment": "Currency text or code parsed from the InfoJobs salary text (for example EUR); NULL when not detected.",
+          "tags": {
+            "sensitivity": "none"
+          }
+        },
+        "periodo": {
+          "comment": "Salary period text parsed from the InfoJobs salary text (raw; normalized in silver).",
+          "tags": {
+            "sensitivity": "none"
+          }
+        },
+        "jornada": {
+          "comment": "Workday or employment type text from the InfoJobs listing (raw).",
+          "tags": {
+            "sensitivity": "none"
+          }
+        },
+        "tipo_contrato": {
+          "comment": "Contract type text from the InfoJobs listing when present.",
+          "tags": {
+            "sensitivity": "none"
+          }
+        },
+        "experiencia_min": {
+          "comment": "Minimum experience slot from the InfoJobs listing; the current parser always writes NULL (not populated).",
+          "tags": {
+            "sensitivity": "none"
+          }
+        },
+        "modalidad": {
+          "comment": "Work mode text from the InfoJobs listing (raw, in Spanish or English).",
+          "tags": {
+            "sensitivity": "none"
+          }
+        },
+        "descripcion_snippet": {
+          "comment": "Short description snippet shown in the InfoJobs result (raw text).",
+          "tags": {
+            "sensitivity": "internal"
+          }
+        },
+        "url_oferta": {
+          "comment": "URL of the offer on InfoJobs.",
+          "tags": {
+            "sensitivity": "none"
+          }
+        },
+        "fecha_scraped": {
+          "comment": "Scrape timestamp recorded by the scraper when the listing was captured.",
+          "tags": {
+            "sensitivity": "none"
+          }
+        },
+        "fuente": {
+          "comment": "Source label set by the scraper (default infojobs).",
+          "tags": {
+            "sensitivity": "none"
+          }
+        },
+        "ciudad_buscada": {
+          "comment": "City used in the InfoJobs search query.",
+          "tags": {
+            "sensitivity": "none"
+          }
+        },
+        "keyword_buscada": {
+          "comment": "Keyword used in the InfoJobs search query.",
+          "tags": {
+            "sensitivity": "none"
+          }
+        },
+        "pagina": {
+          "comment": "Search-results page number where the listing appeared.",
+          "tags": {
+            "sensitivity": "none"
+          },
+          "unit": "page"
+        },
+        "dia": {
+          "comment": "Landing partition date from the dia=YYYY-MM-DD folder of the uploaded source file.",
+          "tags": {
+            "sensitivity": "none"
+          },
+          "provenance": "Partition column inferred when Auto Loader reads the landing path (landing/<source>/dia=YYYY-MM-DD/)."
+        },
+        "_rescued_data": {
+          "comment": "Auto Loader rescued-data column: raw record text for columns that could not be parsed into the schema (JSON); NULL when the row parsed cleanly.",
+          "tags": {
+            "sensitivity": "internal"
+          },
+          "provenance": "Auto Loader cloudFiles rescued data column."
+        },
+        "_ingest_date": {
+          "comment": "Date when the row was ingested into bronze by the ingestion task (current date at read time); tie-breaker of the bronze MERGE and watermark for silver.",
+          "tags": {
+            "sensitivity": "none"
+          },
+          "provenance": "bronze_ingest.ipynb withColumn('_ingest_date', current_date())."
+        },
+        "_source_file": {
+          "comment": "Landing file path the row was read from under landing/<source>/; audit trail and deduplication identity of the batch.",
+          "tags": {
+            "sensitivity": "internal"
+          },
+          "provenance": "bronze_ingest.ipynb withColumn('_source_file', _metadata.file_path)."
+        }
+      },
+      "known_quality": "Operational raw layer: dedup by id_oferta and quarantine split are enforced at ingest; categoria and experiencia_min are always NULL in the current parser; salary, date and location text vary by listing and are normalized only in silver.",
+      "primary_key": [
+        "id_oferta"
+      ]
+    },
+    "linkedin": {
+      "comment": "Raw LinkedIn job postings as ingested from landing Parquet files: original fields plus capture and ingest audit columns; one row per job id, with invalid rows diverted to quarantine.",
+      "grain": "One row per LinkedIn job identifier (job_id): the latest capture instant (scraped_at, tie-broken by _ingest_date) kept by the bronze MERGE.",
+      "use_when": [
+        "raw-source debugging and rebuilding silver offers_linkedin or companies_linkedin",
+        "inspecting full LinkedIn descriptions, structured skills at origin and salary text"
+      ],
+      "avoid_when": [
+        "business or KPI analytics (use gold tables)",
+        "expecting normalized work mode, salary or company names (silver handles normalization)"
+      ],
+      "freshness": "Bronze_Ingestion (Auto Loader, availableNow) ingests pending landing files on the weekly job (Sundays 23:00 Europe/Madrid); the daily scraper cycle uploads them under dia=YYYY-MM-DD folders.",
+      "caveats": [
+        "Raw landing output: fields keep original scraper names and values; skills is structured as an array at origin.",
+        "Auto Loader with mergeSchema evolves the table when new source columns appear; _rescued_data holds raw values that could not be parsed, and rows without the job key, a usable capture time or with company_name exactly a decimal rating (company_name_rating) go to bronze.linkedin_quarantine instead of this table.",
+        "One row per job_id is maintained by the bronze MERGE (latest capture instant, _ingest_date tie-breaker); LinkedIn snapshots are cumulative files renamed with a timestamp before upload.",
+        "Not an analytical layer: use silver.offers_linkedin or gold.fact_offers for analysis."
+      ],
+      "tags": {
+        "layer": "bronze",
+        "domain": "job_offers",
+        "managed_by": "talent-market-lens",
+        "freshness": "weekly"
+      },
+      "columns": {
+        "job_id": {
+          "comment": "LinkedIn job identifier (numeric part of the posting urn); source key used by the bronze MERGE.",
+          "tags": {
+            "sensitivity": "none"
+          }
+        },
+        "job_url": {
+          "comment": "URL of the job posting on LinkedIn.",
+          "tags": {
+            "sensitivity": "none"
+          }
+        },
+        "title": {
+          "comment": "Job title as shown on LinkedIn.",
+          "tags": {
+            "sensitivity": "none"
+          }
+        },
+        "company_name": {
+          "comment": "Company name as shown on LinkedIn (raw; normalized in silver).",
+          "tags": {
+            "sensitivity": "none"
+          }
+        },
+        "location_raw": {
+          "comment": "Raw location text from LinkedIn.",
+          "tags": {
+            "sensitivity": "none"
+          }
+        },
+        "location_city": {
+          "comment": "City text parsed from the location reported by LinkedIn (raw).",
+          "tags": {
+            "sensitivity": "none"
+          }
+        },
+        "location_region": {
+          "comment": "Region or state text parsed from the location reported by LinkedIn (raw).",
+          "tags": {
+            "sensitivity": "none"
+          }
+        },
+        "location_country": {
+          "comment": "Country text parsed from the location reported by LinkedIn (raw).",
+          "tags": {
+            "sensitivity": "none"
+          }
+        },
+        "posted_datetime": {
+          "comment": "Posting datetime text from the LinkedIn search card when present (ISO text).",
+          "tags": {
+            "sensitivity": "none"
+          }
+        },
+        "posted_relative": {
+          "comment": "Relative posting age text shown by LinkedIn (for example 'hace 23 horas').",
+          "tags": {
+            "sensitivity": "none"
+          }
+        },
+        "is_new": {
+          "comment": "True when the LinkedIn card shows the new badge.",
+          "tags": {
+            "sensitivity": "none"
+          }
+        },
+        "company_url": {
+          "comment": "Company page URL from LinkedIn when present.",
+          "tags": {
+            "sensitivity": "none"
+          }
+        },
+        "company_industry": {
+          "comment": "Company industry text from the detail page of LinkedIn when present.",
+          "tags": {
+            "sensitivity": "none"
+          }
+        },
+        "company_size": {
+          "comment": "Company size text from the detail page of LinkedIn when present (raw; cleaned in silver).",
+          "tags": {
+            "sensitivity": "none"
+          }
+        },
+        "work_mode": {
+          "comment": "Work mode text from the LinkedIn detail page (raw, for example Remoto or Hibrido).",
+          "tags": {
+            "sensitivity": "none"
+          }
+        },
+        "employment_type": {
+          "comment": "Employment type text from the LinkedIn detail page (raw, for example Jornada completa).",
+          "tags": {
+            "sensitivity": "none"
+          }
+        },
+        "experience_level": {
+          "comment": "Experience or seniority text from the LinkedIn detail page (raw).",
+          "tags": {
+            "sensitivity": "none"
+          }
+        },
+        "salary_raw": {
+          "comment": "Raw salary text from the LinkedIn detail page when present.",
+          "tags": {
+            "sensitivity": "none"
+          }
+        },
+        "salary_min": {
+          "comment": "Numeric lower salary bound parsed from the LinkedIn salary text when present; NULL otherwise.",
+          "tags": {
+            "sensitivity": "none"
+          },
+          "unit": "source currency units"
+        },
+        "salary_max": {
+          "comment": "Numeric upper salary bound parsed from the LinkedIn salary text when present; NULL otherwise.",
+          "tags": {
+            "sensitivity": "none"
+          },
+          "unit": "source currency units"
+        },
+        "salary_currency": {
+          "comment": "Currency text or code parsed from the LinkedIn salary text when present.",
+          "tags": {
+            "sensitivity": "none"
+          }
+        },
+        "salary_period": {
+          "comment": "Salary period text parsed from the LinkedIn salary text (raw, for example year or month).",
+          "tags": {
+            "sensitivity": "none"
+          }
+        },
+        "num_applicants": {
+          "comment": "Number of applicants shown on LinkedIn when present.",
+          "tags": {
+            "sensitivity": "none"
+          },
+          "unit": "applicants"
+        },
+        "description_full": {
+          "comment": "Full job description text from the LinkedIn detail page.",
+          "tags": {
+            "sensitivity": "internal"
+          }
+        },
+        "role_summary": {
+          "comment": "Role summary text extracted from the LinkedIn description sections when present.",
+          "tags": {
+            "sensitivity": "internal"
+          }
+        },
+        "company_description": {
+          "comment": "Company description text from the LinkedIn detail page when present.",
+          "tags": {
+            "sensitivity": "internal"
+          }
+        },
+        "responsibilities": {
+          "comment": "Responsibilities text extracted from the LinkedIn description sections when present.",
+          "tags": {
+            "sensitivity": "internal"
+          }
+        },
+        "requirements": {
+          "comment": "Requirements text extracted from the LinkedIn description sections when present.",
+          "tags": {
+            "sensitivity": "internal"
+          }
+        },
+        "benefits": {
+          "comment": "Benefits text extracted from the LinkedIn description sections when present.",
+          "tags": {
+            "sensitivity": "internal"
+          }
+        },
+        "skills": {
+          "comment": "Skills structured list provided by the LinkedIn posting at origin (array); empty when none.",
+          "tags": {
+            "sensitivity": "none"
+          }
+        },
+        "search_role": {
+          "comment": "Search keyword used to find the offer.",
+          "tags": {
+            "sensitivity": "none"
+          }
+        },
+        "search_city": {
+          "comment": "Search city used to find the offer.",
+          "tags": {
+            "sensitivity": "none"
+          }
+        },
+        "source": {
+          "comment": "Extraction path that captured the offer: local scraper or apify fallback.",
+          "tags": {
+            "sensitivity": "none"
+          },
+          "allowed_values": [
+            "local",
+            "apify"
+          ]
+        },
+        "scraped_at": {
+          "comment": "UTC scrape timestamp string (ISO 8601) when the offer was captured.",
+          "tags": {
+            "sensitivity": "none"
+          }
+        },
+        "dia": {
+          "comment": "Landing partition date from the dia=YYYY-MM-DD folder of the uploaded source file.",
+          "tags": {
+            "sensitivity": "none"
+          },
+          "provenance": "Partition column inferred when Auto Loader reads the landing path (landing/<source>/dia=YYYY-MM-DD/)."
+        },
+        "_rescued_data": {
+          "comment": "Auto Loader rescued-data column: raw record text for columns that could not be parsed into the schema (JSON); NULL when the row parsed cleanly.",
+          "tags": {
+            "sensitivity": "internal"
+          },
+          "provenance": "Auto Loader cloudFiles rescued data column."
+        },
+        "_ingest_date": {
+          "comment": "Date when the row was ingested into bronze by the ingestion task (current date at read time); tie-breaker of the bronze MERGE and watermark for silver.",
+          "tags": {
+            "sensitivity": "none"
+          },
+          "provenance": "bronze_ingest.ipynb withColumn('_ingest_date', current_date())."
+        },
+        "_source_file": {
+          "comment": "Landing file path the row was read from under landing/<source>/; audit trail and deduplication identity of the batch.",
+          "tags": {
+            "sensitivity": "internal"
+          },
+          "provenance": "bronze_ingest.ipynb withColumn('_source_file', _metadata.file_path)."
+        }
+      },
+      "known_quality": "Operational raw layer: dedup by job_id and quarantine split are enforced at ingest; fields come from LinkedIn search and detail pages and are normalized only in silver.",
+      "primary_key": [
+        "job_id"
+      ]
+    },
+    "multi_site": {
+      "comment": "Raw Multi-site job postings from six portals (IrishJobs, StepStone NL, DevITJobs, NVB, jobs.ch and Glassdoor) as ingested from landing Parquet files: merged portal fields plus audit columns; one row per portal and job id.",
+      "grain": "One row per portal and job identifier pair (site, job_id): the latest capture instant (scraped_at, tie-broken by _ingest_date) kept by the bronze MERGE.",
+      "use_when": [
+        "raw-source debugging and rebuilding silver offers_multi_site or companies_multi_site",
+        "inspecting portal fields, portal site values and salary disclosure metadata"
+      ],
+      "avoid_when": [
+        "business or KPI analytics (use gold tables)",
+        "assuming job_id alone is unique without the site column (each portal has its own ids)"
+      ],
+      "freshness": "Bronze_Ingestion (Auto Loader, availableNow) ingests pending landing files on the weekly job (Sundays 23:00 Europe/Madrid); the daily scraper cycle uploads them under dia=YYYY-MM-DD folders.",
+      "caveats": [
+        "Merged output from six portals in one landing file: site identifies the portal and job_id is unique only together with site; merge.py cleans incoherent values (company_name, job_url, job_id, workload_pct) and by default translates non-English text to English and maps work_mode, employment_type and experience_level, so values are not the untouched portal text.",
+        "Auto Loader with mergeSchema evolves the table when new source columns appear; _rescued_data holds raw values that could not be parsed, and rows without the source key, a usable capture time or with company_name exactly a decimal rating (company_name_rating) go to bronze.multi_site_quarantine instead of this table.",
+        "One row per (site, job_id) is maintained by the bronze MERGE (latest capture instant, _ingest_date tie-breaker); the unified snapshot file is renamed with a timestamp before upload.",
+        "Not an analytical layer: use silver.offers_multi_site or gold.fact_offers for analysis."
+      ],
+      "tags": {
+        "layer": "bronze",
+        "domain": "job_offers",
+        "managed_by": "talent-market-lens",
+        "freshness": "weekly"
+      },
+      "columns": {
+        "job_id": {
+          "comment": "Portal job identifier; unique only together with site (source composite key).",
+          "tags": {
+            "sensitivity": "none"
+          }
+        },
+        "job_url": {
+          "comment": "URL of the job posting on the portal.",
+          "tags": {
+            "sensitivity": "none"
+          }
+        },
+        "title": {
+          "comment": "Job title as shown on the portal.",
+          "tags": {
+            "sensitivity": "none"
+          }
+        },
+        "company_name": {
+          "comment": "Company name as shown on the portal (raw; normalized in silver).",
+          "tags": {
+            "sensitivity": "none"
+          }
+        },
+        "location_raw": {
+          "comment": "Raw location text from the portal.",
+          "tags": {
+            "sensitivity": "none"
+          }
+        },
+        "location_city": {
+          "comment": "City text parsed from the location reported by the portal (raw).",
+          "tags": {
+            "sensitivity": "none"
+          }
+        },
+        "location_region": {
+          "comment": "Region or state text parsed from the location reported by the portal (raw).",
+          "tags": {
+            "sensitivity": "none"
+          }
+        },
+        "location_country": {
+          "comment": "Country text parsed from the location reported by the portal (raw).",
+          "tags": {
+            "sensitivity": "none"
+          }
+        },
+        "posted_datetime": {
+          "comment": "Posting datetime text from the portal when present.",
+          "tags": {
+            "sensitivity": "none"
+          }
+        },
+        "posted_relative": {
+          "comment": "Relative posting age text shown by the portal when present (silver derives posted_date from it).",
+          "tags": {
+            "sensitivity": "none"
+          }
+        },
+        "is_new": {
+          "comment": "True when the portal marks the posting as new.",
+          "tags": {
+            "sensitivity": "none"
+          }
+        },
+        "company_url": {
+          "comment": "Company page URL from the portal when present.",
+          "tags": {
+            "sensitivity": "none"
+          }
+        },
+        "company_industry": {
+          "comment": "Company industry text from the detail page of the portal when present.",
+          "tags": {
+            "sensitivity": "none"
+          }
+        },
+        "company_size": {
+          "comment": "Company size text from the detail page of the portal when present (raw; cleaned in silver).",
+          "tags": {
+            "sensitivity": "none"
+          }
+        },
+        "work_mode": {
+          "comment": "Work mode text from the portal (raw, may be canonical or in local language).",
+          "tags": {
+            "sensitivity": "none"
+          }
+        },
+        "employment_type": {
+          "comment": "Employment type text from the portal when present (raw).",
+          "tags": {
+            "sensitivity": "none"
+          }
+        },
+        "experience_level": {
+          "comment": "Experience or seniority text from the portal when present (raw).",
+          "tags": {
+            "sensitivity": "none"
+          }
+        },
+        "salary_raw": {
+          "comment": "Raw salary text from the portal when present.",
+          "tags": {
+            "sensitivity": "none"
+          }
+        },
+        "salary_min": {
+          "comment": "Numeric lower salary bound provided by the portal when present; NULL otherwise.",
+          "tags": {
+            "sensitivity": "none"
+          },
+          "unit": "source currency units"
+        },
+        "salary_max": {
+          "comment": "Numeric upper salary bound provided by the portal when present; NULL otherwise.",
+          "tags": {
+            "sensitivity": "none"
+          },
+          "unit": "source currency units"
+        },
+        "salary_currency": {
+          "comment": "Salary currency text or code from the portal when present.",
+          "tags": {
+            "sensitivity": "none"
+          }
+        },
+        "salary_period": {
+          "comment": "Salary period text from the portal when present (raw, for example year or month).",
+          "tags": {
+            "sensitivity": "none"
+          }
+        },
+        "num_applicants": {
+          "comment": "Number of applicants when the portal provides it; NULL otherwise.",
+          "tags": {
+            "sensitivity": "none"
+          },
+          "unit": "applicants"
+        },
+        "description_full": {
+          "comment": "Full job description text from the portal detail page when present.",
+          "tags": {
+            "sensitivity": "internal"
+          }
+        },
+        "description_snippet": {
+          "comment": "Description snippet text from the portal listing (some portals truncate it); silver_multisite maps this column to description_clean.",
+          "tags": {
+            "sensitivity": "internal"
+          }
+        },
+        "role_summary": {
+          "comment": "Role summary text extracted from the description published by the portal when present.",
+          "tags": {
+            "sensitivity": "internal"
+          }
+        },
+        "company_description": {
+          "comment": "Company description text from the portal when present.",
+          "tags": {
+            "sensitivity": "internal"
+          }
+        },
+        "responsibilities": {
+          "comment": "Responsibilities text extracted from the description published by the portal when present.",
+          "tags": {
+            "sensitivity": "internal"
+          }
+        },
+        "requirements": {
+          "comment": "Requirements text extracted from the description published by the portal when present.",
+          "tags": {
+            "sensitivity": "internal"
+          }
+        },
+        "benefits": {
+          "comment": "Benefits text extracted from the description published by the portal when present.",
+          "tags": {
+            "sensitivity": "internal"
+          }
+        },
+        "skills": {
+          "comment": "Skills from the portal as text (pipe-separated when several); empty when none.",
+          "tags": {
+            "sensitivity": "none"
+          }
+        },
+        "site": {
+          "comment": "Source portal name within the Multi-site merge; part of the source key.",
+          "tags": {
+            "sensitivity": "none"
+          },
+          "allowed_values": [
+            "irishjobs",
+            "stepstone_nl",
+            "devitjobs",
+            "nvb",
+            "jobs_ch",
+            "glassdoor"
+          ]
+        },
+        "country": {
+          "comment": "Country code configured for the portal scrape (traceability).",
+          "tags": {
+            "sensitivity": "none"
+          }
+        },
+        "workload_pct": {
+          "comment": "Workload percentage text (for example 80% or 50-80%); hours from some portals are converted to percent by the merge script.",
+          "tags": {
+            "sensitivity": "none"
+          }
+        },
+        "salary_disclosed": {
+          "comment": "True when the portal indicates the salary is disclosed; mapped to is_salary_available in silver.",
+          "tags": {
+            "sensitivity": "none"
+          }
+        },
+        "search_role": {
+          "comment": "Search keyword used to find the offer.",
+          "tags": {
+            "sensitivity": "none"
+          }
+        },
+        "search_city": {
+          "comment": "Search city used to find the offer.",
+          "tags": {
+            "sensitivity": "none"
+          }
+        },
+        "source": {
+          "comment": "Extraction source label recorded by the portal scraper (default local).",
+          "tags": {
+            "sensitivity": "none"
+          }
+        },
+        "scraped_at": {
+          "comment": "UTC scrape timestamp string (ISO 8601) when the offer was captured.",
+          "tags": {
+            "sensitivity": "none"
+          }
+        },
+        "salary_source": {
+          "comment": "Portal salary source label when available (for example employer-provided on DevITJobs/NVB or the Glassdoor salarySource value); empty otherwise.",
+          "tags": {
+            "sensitivity": "none"
+          }
+        },
+        "salary_is_estimated": {
+          "comment": "Estimated-salary flag from the portal (boolean-like text); empty or false when not provided.",
+          "tags": {
+            "sensitivity": "none"
+          }
+        },
+        "salary_raw_original": {
+          "comment": "Formatted salary text built from the Glassdoor adjusted pay bounds (p10 to p90) when present; kept even when salary_raw is cleared; empty otherwise.",
+          "tags": {
+            "sensitivity": "none"
+          }
+        },
+        "dia": {
+          "comment": "Landing partition date from the dia=YYYY-MM-DD folder of the uploaded source file.",
+          "tags": {
+            "sensitivity": "none"
+          },
+          "provenance": "Partition column inferred when Auto Loader reads the landing path (landing/<source>/dia=YYYY-MM-DD/)."
+        },
+        "_rescued_data": {
+          "comment": "Auto Loader rescued-data column: raw record text for columns that could not be parsed into the schema (JSON); NULL when the row parsed cleanly.",
+          "tags": {
+            "sensitivity": "internal"
+          },
+          "provenance": "Auto Loader cloudFiles rescued data column."
+        },
+        "_ingest_date": {
+          "comment": "Date when the row was ingested into bronze by the ingestion task (current date at read time); tie-breaker of the bronze MERGE and watermark for silver.",
+          "tags": {
+            "sensitivity": "none"
+          },
+          "provenance": "bronze_ingest.ipynb withColumn('_ingest_date', current_date())."
+        },
+        "_source_file": {
+          "comment": "Landing file path the row was read from under landing/<source>/; audit trail and deduplication identity of the batch.",
+          "tags": {
+            "sensitivity": "internal"
+          },
+          "provenance": "bronze_ingest.ipynb withColumn('_source_file', _metadata.file_path)."
+        }
+      },
+      "known_quality": "Operational raw layer: dedup by site and job_id and quarantine split are enforced at ingest; merge.py translates or maps some fields (NL to English, categorical work modes, types and levels) and silver normalizes the rest.",
+      "primary_key": [
+        "site",
+        "job_id"
+      ]
+    }
+  }
+}

@@ -568,3 +568,71 @@ operativa y económica: sustituye "portátil encendido toda la noche" por
 electricidad** en lugar de dejarla a plena potencia toda la noche. No toca el
 job de Databricks ni el informe; el primer run nocturno con el flag
 (`-SuspendWhenDone`) es el de la 013 del 2026-12-13.
+
+## Spec 015 — Catálogo de metadatos y job `catalog_metadata` (2026-12-17)
+
+- **Método:** duración total del run (setup del clúster + ejecución) × la
+  referencia de **~0,75 €/h** de jobs clásicos de este documento. El importe
+  real en DBU/Azure y el Account Console quedan **`[NO VERIFICADO]`**; no se
+  despertó ningún SQL warehouse (`STOPPED` antes y después; 0 sesiones SQL).
+- **Job:** `catalog_metadata` (dev id `422502207295059`), sin schedule,
+  clúster de job single-node `Standard_D4ds_v4` DBR `17.3.x-scala2.13`; 3 runs
+  de dev, 1 de ellos fallido a mitad por la sintaxis de columna de vista en
+  DBR 17.3 (corregida en la misma spec y registrada en
+  `specs/015-Catalog-Metadata/evidence/t06-dev-run.md`):
+
+| Run | Fecha (2026-12-17) | Estado | Duración total | Setup + ejecución | Resultado | Coste estimado (0,75 €/h) |
+|---|---|---|---|---|---|---|
+| `443701571308439` | 13:55:39–14:12:06 | FAILED (INTERNAL_ERROR) | 987,476 s (16 min 27 s) | 382 s + 604 s | 872/982 sentencias aplicadas; fallo en la 873 (`ALTER TABLE` sobre columna de vista `EXPECT_TABLE_NOT_VIEW`) | ~0,21 € |
+| `1077849249352528` | 14:15:06–14:25:12 | SUCCESS | 606,907 s (10 min 07 s) | 442 s + 164 s | 110/110 sentencias restantes (columnas de vista con `COMMENT ON COLUMN`/`SET TAG ON COLUMN` + `ops`); total aplicado 872+110 = 982 | ~0,13 € |
+| `240474748497327` | 14:26:03–14:29:26 | SUCCESS | 202,165 s (3 min 22 s) | 142 s + 59 s | **0 changes** (idempotencia; 0 sentencias ejecutadas) | ~0,04 € |
+
+- **Total T-06:** **~0,37 € estimados** (29,94 min de job clásico a 0,75 €/h) de
+  los **1 € de techo operativo de T-06+T-07**; quedan ~0,63 € para el run de
+  producción de T-07. La factura real de DBU/VM/disco sigue
+  `[NO VERIFICADO]` hasta revisar Account Console/Azure (método gratuito).
+- **Verificación asociada:** sin coste (CLI/API de solo lectura): inventario
+  vivo dev saneado y `validate`/`ddl --dry-run` offline con cobertura 28/28
+  tablas, 458/458 columnas, 100 % de comentarios y tags, 0 cambios;
+  `evidence/t06-dev-run.md` y `evidence/t06-dev-live-inventory.json`.
+- **T-07 — run manual de producción (2026-12-17, aprobación explícita de la
+  persona, job `catalog_metadata` prod id `264370933419799`, sin schedule):**
+  - `bundle validate -t prod` rc=0; `bundle deploy -t prod` rc=0 (job creado,
+    94 ficheros subidos, 4 recursos sin cambios; el job semanal `elt` no se
+    ejecutó).
+  - **Run `641644177354150`** (tarea `38232469078925`), 14:57:44–15:15:43
+    +01:00: **SUCCESS**, duración total **1.079,188 s (17 min 59 s)** = setup
+    382 s + ejecución 696 s; **1066/1066 sentencias aplicadas** en
+    `job_offers` (catálogo 1 comentario + 1 tags; 4 esquemas × comentario +
+    tags; 31 tablas × comentario + tags; 497 columnas × comentario + tags).
+    Coste estimado: 1.079,188 s × 0,75 €/h = **~0,225 € ≈ 0,22 €**.
+  - **Acumulado T-06 + T-07:** 0,374 + 0,225 = **~0,599 € ≈ 0,60 €** de los
+    **1 € de techo operativo**; remanente ~0,40 €. La factura real
+    DBU/VM/disco sigue **`[NO VERIFICADO]`** (Account Console/Azure).
+  - **Verificación asociada (0 €, CLI/API de solo lectura):** inventario vivo
+    prod saneado (`evidence/t07-prod-live-inventory.json`, 31 tablas / 497
+    columnas, 100 % con comentario y tags), `validate` offline rc=0 (31/497
+    vivas, 31/497 descritas, 3 excepciones `dev` no aplicadas, 0 exclusiones)
+    y `ddl --dry-run` offline **0 changes** (idempotencia en prod sin segundo
+    run); SQL warehouse `STOPPED` antes y después (0 sesiones);
+    `evidence/t07-prod-run.md`.
+- **T-08 — instrucciones para Genie Code (2026-12-17): 0 €.** Bloque
+  `AGENTS.md` aprobado y sincronizado en dev con `bundle deploy -t dev` (solo
+  subida de ficheros; sin ejecutar jobs ni SQL; `3 uploaded`, recursos sin
+  cambios); prueba acotada de Genie Code en la UI de dev sin SQL ni despertar
+  el warehouse; `warehouses list` `STOPPED` antes y después
+  (`num_clusters=0`, verificado en T-08); allowance/consumo de Genie Code y
+  política de privacidad `[NO VERIFICADO]` (Account Console sin dashboard de
+  billing visible). Detalle en
+  `specs/015-Catalog-Metadata/evidence/t08-genie-instructions.md`.
+- **T-09 — documentación y cierre (2026-12-17): 0 €.** Desarrollo offline,
+  edición de documentación (`docs/RUNBOOK.md`, `docs/DATA_SOURCES.md`,
+  `docs/costs.md`), tests locales y `cli.py convergence --check --require-green`;
+  sin jobs, SQL ni deploy. Verificación en vivo del orquestador con CLI de solo
+  lectura el 2026-12-17 a las 23:06:30 +01:00:
+  `databricks warehouses list --profile vs_code -o json` → 1 warehouse,
+  `STOPPED`, `num_clusters=0`; 0 sesiones SQL y coste 0 €. Detalle en
+  `specs/015-Catalog-Metadata/evidence/t09-close.md`.
+- **Acumulado de la spec 015:** T-06+T-07 **~0,60 € estimados de 1 €** de techo
+  operativo (remanente ~0,40 €); T-08+T-09 **0 €**; factura real DBU/Azure sigue
+  **`[NO VERIFICADO]`**. No se despertó ningún SQL warehouse en T-08/T-09.

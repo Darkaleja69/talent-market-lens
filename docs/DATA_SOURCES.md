@@ -39,6 +39,15 @@ multi_site_job_scraper   ─┘                         append + mergeSchema)
 - A single **Gold notebook** (`gold_build.ipynb`) that
   unions the four Silver tables with `unionByName(allowMissingColumns=True)`,
   de-duplicates and builds the Gold tables.
+- **AI extraction (spec 013):** the `AI_Description_Extraction` task writes the
+  silver AI cache/map and the ops AI tables; Gold adds 19 nullable `ai_*`
+  columns to `fact_offers`, four AI bridge tables and the view
+  `v_fact_offer_skills_all` (§5).
+- **Catalog metadata (spec 015):** Unity Catalog comments and tags are applied
+  idempotently from the versioned JSON in
+  `databricks_notebooks/catalog_metadata/metadata/` by the separate
+  `catalog_metadata` job (no schedule, manual; `docs/RUNBOOK.md` §9.10);
+  column-level detail lives in Unity Catalog and the JSON metadata (see §5.2).
 
 ---
 
@@ -181,8 +190,14 @@ It keeps `company_size`, `company_industry`, `company_description` in
 
 | Table | Content | Built by |
 |---|---|---|
-| `gold.fact_offers` | Unified offers with EUR salary, `WorkModeBucket`, `PostedYearMonth`, `IsValidPostingDate`, role, seniority and skills. | `Prepare_Gold.build_fact_offers()` |
-| `gold.fact_offer_skills` | One row per offer + skill (bridge). | `build_fact_offer_skills()` |
+| `gold.fact_offers` | Unified offers with EUR salary, `WorkModeBucket`, `PostedYearMonth`, `IsValidPostingDate`, role, seniority and skills, plus 19 nullable `ai_*` scalar columns from spec 013. | `Prepare_Gold.build_fact_offers()` + spec 013 AI join |
+| `gold.fact_offer_skills` | One row per offer + skill (bridge, deterministic non-AI branch). | `build_fact_offer_skills()` |
+| `gold.fact_offer_skills_ai` | One row per offer + AI-extracted skill (bridge with must-have, evidence, confidence and contract metadata). | Gold AI build (spec 013) |
+| `gold.fact_offer_languages` | One row per offer + AI-extracted language (bridge with level, evidence, confidence and contract metadata). | Gold AI build (spec 013) |
+| `gold.fact_offer_certifications` | One row per offer + AI-extracted certification (bridge with evidence, confidence and contract metadata). | Gold AI build (spec 013) |
+| `gold.fact_offer_benefits` | One row per offer + AI-extracted benefit (bridge with evidence, confidence and contract metadata). | Gold AI build (spec 013) |
+| `gold.v_fact_offer_skills_all` | View unifying `fact_offer_skills` (`source = regex`) and `fact_offer_skills_ai` (`source = llm`); filter or deduplicate by `source`. | View over gold (spec 013) |
+| `gold.v_ai_review_sample` | Deterministic human-review sample view over `ops.ai_review` (prod only; declared as dev metadata exception). | AI task / gold view (spec 013) |
 | `gold.dim_currency` | Currencies + `UnitsPerEUR` (snapshot `FX_SNAPSHOT_DATE = 2026-09-04`). | `dim_currency()` |
 | `gold.dim_skill_list` | Catalog `SkillName` + `SkillCategory`. | `dim_skill_list()` |
 | `gold.dim_calendar` | Daily calendar with localized labels. | `dim_calendar()` |
@@ -191,6 +206,45 @@ It keeps `company_size`, `company_industry`, `company_description` in
 > The **map** (`GeoCountry`, `GeoRegion`, `Dim_Geo`, `Dim_RegionMap`,
 > coordinates, TopoJSON) is maintained in Power BI and is **not** generated in
 > Gold.
+
+### 5.1 AI extraction tables and exports (spec 013)
+
+- **Silver/ops tables:** `silver.ai_description_extraction` (content-addressed
+  extraction cache per description hash and contract version),
+  `silver.ai_offer_extraction` (offer-to-description map),
+  `ops.ai_extraction_versions` (active contract names `prompt_v6`,
+  `schema_v1`, `llama-3.3-70b`; stored column literals are `v6`, `v1` and the
+  endpoint `databricks-meta-llama-3-3-70b-instruct`), `ops.ai_extraction_runs`
+  (one row per run: state, queue, token and cost estimates, latency) and
+  `ops.ai_review` (human-review sample, prod catalog; absent from the dev
+  metadata snapshot).
+- **Gold:** 19 nullable `ai_*` scalar columns in `gold.fact_offers`, the four
+  AI bridge tables (`fact_offer_skills_ai`, `fact_offer_languages`,
+  `fact_offer_certifications`, `fact_offer_benefits`) and the view
+  `gold.v_fact_offer_skills_all`. `NULL` in `ai_*` means no accepted extraction
+  or model abstention (not zero); `ai_confidence` is `NULL` without extraction
+  or on full abstention. Details and contract governance:
+  [`docs/ai/governance.md`](ai/governance.md).
+- **Exports:** `gold/pbi_export` (dev `gold/pbi_export_dev`) has 6 Parquet
+  files + `meta.json` and projects `fact_offers` with 50 columns (31 current
+  columns, including `description_clean`, plus 19 `ai_*`); the AI bridge tables
+  are not exported. The public web export (`gold/web_export`, dev
+  `gold/web_export_dev`) keeps 20 columns and excludes `description_clean`
+  (internal).
+
+### 5.2 Catalog metadata source of truth (spec 015)
+
+The comments and tags of Unity Catalog objects (catalog, `bronze`/`silver`/`gold`/`ops`
+schemas, tables, views and columns in `job_offers` and `job_offers_dev`) are
+versioned in `databricks_notebooks/catalog_metadata/metadata/` (`catalog.json`,
+`bronze.json`, `silver.json`, `gold.json`, `ops.json`). That directory is the
+single source of truth; changes are reviewed by PR and applied idempotently by
+the separate `catalog_metadata` bundle job (no schedule, manual deploy and run;
+see `docs/RUNBOOK.md` §9.10). Unity Catalog holds the applied comments and tags
+per layer; column-level detail lives in Unity Catalog and the JSON metadata and
+is not duplicated in this document. `AGENTS.md` is synchronized with the bundle
+for Genie Code and only routes questions and usage rules; it does not replace
+Unity Catalog metadata.
 
 ---
 

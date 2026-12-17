@@ -1,0 +1,107 @@
+# Verificación independiente — T-07 (spec 015, aplicación en prod y verificación)
+
+- **Fecha:** 2026-12-17
+- **Revisor:** subagente `verifier` en contexto fresco
+- **Worktree / rama:** `talent-market-lens-015` · `spec/015-catalog-metadata` (HEAD `0ee059f`, cambios T-07 sin commitear)
+- **Alcance revisado (solo T-07):**
+  - Nuevos: `specs/015-Catalog-Metadata/evidence/t07-prod-run.md`, `specs/015-Catalog-Metadata/evidence/t07-prod-live-inventory.json`.
+  - Modificados: `docs/costs.md` (+21 líneas, sección T-07 dentro de «Spec 015»), `specs/015-Catalog-Metadata/evidence.md` (+1 fila T-07).
+  - Comprobado sin cambios: `spec.md`, `plan.md`, `tasks.md`, `convergence.md`, `databricks.yml`, `resources/elt.job.yml`, `resources/oneoff.job.yml`, `resources/catalog_metadata.job.yml`, JSON de `databricks_notebooks/catalog_metadata/metadata/`, código y tests.
+  - Contraste: `specs/015-Catalog-Metadata/{spec.md,plan.md,tasks.md}` (T-07; RF-5, RF-7, RF-9, RF-11, RF-12), `docs/constitution.md`, `docs/costs.md`, `evidence/t06-dev-run.md` y `verifier-T-06.md`.
+- **Restricciones respetadas:** sin modificar código ni ficheros de la tarea; solo tests locales sin red, lecturas/escaneos locales y lecturas con CLI `databricks` (perfil `vs_code`, sin `bundle validate/deploy/run` ni escrituras en UC). No se ejecutó el job semanal `elt`, ni `oneoff`, ni scrapers/pipeline de datos. SQL warehouse verificado `STOPPED` (`num_clusters: 0`) antes y después de mis lecturas. **Coste adicional: 0 €.** Solo se crea este informe.
+
+## Veredicto
+
+**APTA.**
+
+No hay hallazgos `BLOQUEANTE`, `MAYOR` ni `MENOR` abiertos. Los cambios de T-07 se limitan a documentación/evidencia: el job de producción `catalog_metadata` (id `264370933419799`, sin schedule) existía ya desplegado por el implementador y su único run manual `641644177354150` está verificado en vivo como `TERMINATED`/`SUCCESS`, con 1.079,188 s de duración, salida `changes=1066`/`statements_executed=1066` y resumen 1/1 catálogo, 4/4 esquemas, 31/31 tablas y 497/497 columnas. El inventario vivo prod saneado tiene la forma esperada (31 tablas / 497 columnas; bronze 4/149, silver 11/164, gold 12/122, ops 4/62), todas las tablas y columnas tienen comentario y tags, y la validación/diff offline contra él sale rc=0 (`tables_live=31`, `columns_live=497`, `tables_excluded=0`, `environment_exceptions=3`, `environment_exceptions_applied=0`) y **0 changes** (`statements=[]`). Los 84 tests locales del componente pasan. `docs/costs.md` y la evidencia son coherentes en cifras, coste estimado (~0,22 € T-07; ~0,60 € acumulado de 1 €) y `[NO VERIFICADO]`; no hay secretos, PII, rutas locales, correos ni IDs de cuenta en el diff. El staging está vacío y solo existen los 2 ficheros nuevos + 2 modificados esperados.
+
+## Comandos ejecutados
+
+### 1. Alcance, staging, artefactos y tests locales
+
+- `git status --porcelain=v1`, `git diff --stat`, `git diff --cached --stat`, `git diff --name-only`, `git ls-files --others --exclude-standard`, `git diff --check`:
+  - `M docs/costs.md` (+21/-0), `M specs/015-Catalog-Metadata/evidence.md` (+1/-0); `?? specs/015-Catalog-Metadata/evidence/t07-prod-run.md`; `?? specs/015-Catalog-Metadata/evidence/t07-prod-live-inventory.json`. Nada en staging. `git diff --check` rc=0 (solo aviso LF→CRLF de autocrlf en `evidence.md`).
+  - Ignorados por `.gitignore`: `.databricks/` (estado local del bundle, no versionado), `.pytest_cache/` y `__pycache__/`; ningún artefacto/caché versionable ni fichero inesperado.
+  - Verificado que no se tocaron `spec.md`, `plan.md`, `tasks.md`, `convergence.md`, `databricks.yml`, `resources/elt.job.yml`, `resources/oneoff.job.yml`, `resources/catalog_metadata.job.yml`, JSON de metadata, código ni tests.
+- `python -m pytest databricks_notebooks/tests/test_catalog_metadata_state.py databricks_notebooks/tests/test_catalog_metadata_validate.py databricks_notebooks/tests/test_catalog_metadata_ddl.py -q` → **`84 passed in 3.34s`**.
+
+### 2. Validación y diff offline contra el inventario vivo de prod
+
+- `python databricks_notebooks/catalog_metadata/cli.py validate --metadata-dir databricks_notebooks/catalog_metadata/metadata --inventory specs/015-Catalog-Metadata/evidence/t07-prod-live-inventory.json --catalog job_offers` → **rc=0**, `ok=true`, `tables_live=31`, `columns_live=497`, `tables_described=31`, `columns_described=497`, `tables_excluded=0`, `environment_exceptions=3`, `environment_exceptions_applied=0`.
+- `python databricks_notebooks/catalog_metadata/cli.py ddl --dry-run --metadata-dir databricks_notebooks/catalog_metadata/metadata --inventory specs/015-Catalog-Metadata/evidence/t07-prod-live-inventory.json --catalog job_offers --json` → **rc=0**, `ok=true`, **`changes=0`**, `statements=[]`, `summary` con todos los contadores a 0.
+
+### 3. Comprobación del inventario vivo prod saneado (Python local, sin red)
+
+- JSON válido, sin BOM, `reference={environment: prod, catalog: job_offers}`, `catalogs.job_offers.environment=prod`; claves de catálogo `environment/comment/tags/schemas`, de tabla `table_type/comment/tags/columns`, de columna `name/type/nullable/comment/tags`.
+- Catálogo `job_offers`: comentario de 65 caracteres y tags `domain=job_offers`, `managed_by=talent-market-lens`; 4 esquemas con comentario (160/143/106/120 caracteres) y 3 tags cada uno (`layer`, `domain`, `managed_by`).
+- 31 tablas / 497 columnas: bronze 4/149, silver 11/164, gold 12/122, ops 4/62; 29 `MANAGED` + 2 `VIEW` (`gold.v_fact_offer_skills_all`, `gold.v_ai_review_sample`).
+- 0 tablas/columnas sin `comment` no vacío; 0 tablas/columnas sin tags; 31/31 tablas con tags exactos `{layer, domain, managed_by, freshness}`; 497/497 columnas con tag exacto `{sensitivity}` y valor en `{none, internal}`; sin columnas duplicadas; 0 diferencias de comentarios/tags entre inventario y JSON de metadata; 0 columnas/tablas de metadata ausentes o extra frente al inventario.
+- `description_clean` con `sensitivity=internal` en todas sus apariciones (bronze/silver/gold); columnas IA internas de `gold.fact_offers` (`ai_confidence`, `ai_salary_min`, `ai_salary_currency`, `ai_extracted_at`, etc.) con `sensitivity=internal`; `job_id` con `sensitivity=none`; `ops` 62/62 `internal`; vistas `gold.v_fact_offer_skills_all` (6 col.) y `gold.v_ai_review_sample` (17 col.) con `sensitivity=internal` en las columnas de IA/revisión correspondientes.
+- Escaneo de claves/valores: 0 claves `owner`/`created_by`/`updated_by`/`storage_location`/`account`/`email`/`token`/etc.; 0 correos, URLs, UUID, hashes largos, rutas Windows o rutas de workspace, tokens/SAS. Los únicos valores con dígitos son rangos de tamaño de empresa en comentarios (p. ej. `1001-5000`), no PII.
+- Escaneo de `t07-prod-run.md`, `docs/costs.md` y `evidence.md`: 0 correos, URLs, tokens/SAS, UUID, rutas locales ni claves de cuenta. Los únicos IDs largos son job/run/task ids y fechas, admisibles y coherentes con la evidencia.
+
+### 4. Lecturas de solo lectura con CLI Databricks (perfil `vs_code`, CLI v1.21.0)
+
+- `databricks warehouses list --profile vs_code -o json` al inicio y al final de mis lecturas → **`STOPPED`, `num_clusters=0`**. No se despertó ni consultó el warehouse.
+- `databricks jobs get 264370933419799 --profile vs_code -o json` → job `Catalog Metadata`, **`schedule: None`**, `max_concurrent_runs=1`, timeout 1200 s, tarea `apply_catalog_metadata` con `catalog=job_offers` y `metadata_dir` bajo `.../prod/files/databricks_notebooks/catalog_metadata/metadata`, clúster de job `tm-lens-catalog-metadata` (`Standard_D4ds_v4`, `17.3.x-scala2.13`, `is_single_node: true`, `num_workers: 0`, `CLASSIC_PREVIEW`, `DATA_SECURITY_MODE_DEDICATED`, `runtime_engine: STANDARD`, tag `project=talent-market-lens`). Sin SQL warehouse.
+- `databricks jobs get-run 641644177354150 --profile vs_code -o json` → `job_id=264370933419799`, `TERMINATED`/`SUCCESS`, `run_duration=1079188 ms` (17 min 59 s), `setup_duration=382000 ms` + `execution_duration=696000 ms`; tarea `apply_catalog_metadata` (`run_id=38232469078925`) `TERMINATED`/`SUCCESS`; `start_time`/`end_time` equivalentes a 14:57:44–15:15:43 +01:00 (coherentes con la evidencia).
+- `databricks jobs get-run-output 38232469078925 --profile vs_code -o json` → salida del notebook exactamente: `{"catalog": "job_offers", "changes": 1066, "environment": "prod", "statements": 1066, "statements_executed": 1066, "status": "ok", "summary": {"catalog_comment": 1, "catalog_tags": 1, "column_comment": 497, "column_tags": 497, "schema_comment": 4, "schema_tags": 4, "table_comment": 31, "table_tags": 31}}`. Suma 1066 sentencias = 1+1+4+4+31+31+497+497.
+- `databricks jobs list-runs --job-id 264370933419799 --limit 5 --profile vs_code -o json` → único run del job en prod: `641644177354150`, `SUCCESS`, `ONE_TIME`, tipo `JOB_RUN`. No hay segundo run de prod.
+- `databricks jobs get 916863262593632 --profile vs_code -o json` y `jobs list-runs --job-id 916863262593632 --limit 5`: job semanal `elt` intacto, `schedule.pause_status=UNPAUSED`, `quartz_cron_expression="50 0 23 ? * SUN"`, `timezone_id=Europe/Madrid`, 10 tareas; últimos runs son `488862236403509` (`ONE_TIME`, 2026-12-16) y anteriores `PERIODIC`, ninguno de 2026-12-17. **No se ejecutó el job semanal `elt` en T-07.**
+- `databricks jobs get 401597169956615 --profile vs_code -o json`: `dedupe_oneoff` sin schedule, sin cambios. `databricks jobs list-runs` muestra solo su run antiguo `164560238285705`.
+- `databricks catalogs get job_offers`, `schemas get job_offers.<bronze|silver|gold|ops>`, `tables get` de 8 muestras (`bronze.indeed`, `silver.linkedin_companies`, `silver.offers_indeed`, `gold.fact_offers`, `gold.v_fact_offer_skills_all`, `gold.v_ai_review_sample`, `ops.ai_review`, `ops.ai_extraction_runs`) y API de tags de catálogo/esquemas/tablas + columnas `job_id`, `description_clean`, `ai_confidence`, `ai_salary_min` de `gold.fact_offers`:
+  - Catálogo y 4 esquemas con comentario y tags coincidentes con el inventario (longitudes 65; 160/143/106/120; tags `layer`, `domain`, `managed_by`).
+  - Cada tabla muestreada con `table_comment_len` igual al inventario, número de columnas igual y 0 columnas sin comentario; tags de tabla (`domain`, `freshness`, `layer`, `managed_by`) coincidentes; vistas `gold.v_fact_offer_skills_all` y `v_ai_review_sample` son `VIEW` con 6 y 17 columnas.
+  - `gold.fact_offers`: 48/48 columnas con comentario; comentarios de sus 48 columnas idénticos al inventario; `job_id` → `sensitivity=none`; `description_clean`, `ai_confidence`, `ai_salary_min` → `sensitivity=internal`.
+  - La salida cruda de la CLI incluye el usuario del workspace (`run_as`/`updated_by`) y metadatos de owner; no se transcribe a este informe ni a la evidencia versionada.
+- **No ejecutados:** `bundle validate/deploy/run`, `spark`, SQL, escrituras en UC, `jobs get-run-output` del run padre multitarea (la CLI lo rechaza; se leyó la salida de la tarea `38232469078925`).
+
+### 5. Comprobaciones aritméticas y de coste
+
+- `1.079,188 s = 17,986 min`; `1.079,188 s × 0,75 €/h = 0,224831 € ≈ 0,22 €` (T-07).
+- T-06: `987,476 + 606,907 + 202,165 = 1.796,548 s` (29,94 min) → `0,374281 € ≈ 0,37 €`.
+- Acumulado: `2.875,736 s` (47,93 min) → `0,599112 € ≈ 0,60 €` de 1 € de techo; remanente ~0,40 €.
+- `docs/costs.md:598-618`, `t07-prod-run.md:81-94` y la fila T-07 de `evidence.md:15` registran las mismas cifras; el importe real de DBU/VM/disco queda **`[NO VERIFICADO]`** en los tres sitios.
+
+## Criterios de aceptación (T-07 y RF)
+
+| # | Criterio | Estado | Evidencia |
+|---|---|---|---|
+| 1 | Alcance del diff limitado a T-07, staging vacío, sin tocar spec/plan/tasks/convergence/código/tests/metadata JSON/recursos/`databricks.yml`, sin artefactos versionables | **CUMPLE** | `git status --porcelain=v1`: solo 2 modificados (`docs/costs.md`, `evidence.md`) y 2 nuevos de evidencia; `git diff --cached` vacío; `git diff --check` rc=0; `git check-ignore` confirma `.databricks/`, `.pytest_cache/`, `__pycache__/` ignorados; ningún otro fichero. |
+| 2 | Tests locales sin red exigidos (84 esperados) | **CUMPLE** | `python -m pytest ...state.py ...validate.py ...ddl.py -q` → `84 passed in 3.34s`. |
+| 3 | `docs/costs.md` y evidencia coherentes con el run prod `641644177354150`, coste ~0,22 €, acumulado ~0,60 € de 1 € (remanente ~0,40 €), `[NO VERIFICADO]` de factura real y `UNSET TAG ON COLUMN` en vivo, sin datos sensibles | **CUMPLE** | `get-run`/`get-run-output` confirman estado, duración 1.079,188 s, 1066 sentencias y resumen; aritmética coincide (`docs/costs.md:598-618`, `t07-prod-run.md:7,33-41,81-94`, `evidence.md:15`); escaneos sin correos/tokens/URLs/rutas/IDs de cuenta; `[NO VERIFICADO]` explícitos en `t07-prod-run.md:91-94` y `docs/costs.md:610-611`. |
+| 4 | Inventario prod saneado `evidence/t07-prod-live-inventory.json`: forma esperada, 31 tablas/497 columnas (bronze 4/149, silver 11/164, gold 12/122, ops 4/62), comentario no vacío y tags esperados en todo, `sensitivity=internal` en `description_clean`/columnas IA internas, sin PII/IDs | **CUMPLE** | Inspección Python completa: claves exactas por nivel, 0 faltantes de comentario/tags, 0 anomalías de tags/forma, equidad exacta con metadata (0 diffs), recuentos por capa correctos, `sensitivity=internal` en `description_clean` y columnas IA; 0 claves/valores sensibles; muestras vivas de UC coinciden. |
+| 5 | `cli.py validate` con inventario vivo prod y catálogo `job_offers` → rc=0 con `tables_live=31`, `columns_live=497`, `tables_excluded=0`, `environment_exceptions=3`, `applied=0`; `cli.py ddl --dry-run` → rc=0, **0 changes**, `statements=[]` | **CUMPLE** | Ejecutados ambos comandos; salidas exactas en «Comandos ejecutados» §2. |
+| 6 | Verificación en vivo de prod por CLI de solo lectura: catálogo/4 esquemas/muestras de tablas y columnas, job prod sin schedule, `elt`/`oneoff` sin cambios, warehouse `STOPPED` antes y después; sin `bundle run/deploy` | **CUMPLE** | `warehouses list` `STOPPED`/`num_clusters=0` al inicio y al final; `jobs get` prod sin schedule; `get-run`/`get-run-output`/`list-runs` confirman run único SUCCESS; `elt` con schedule semanal intacto y sin run de hoy; `oneoff` sin schedule; muestras `catalogs/schemas/tables get` + API tags coinciden. `[NO VERIFICADO]` solo el estado histórico exacto de las listas del implementador y la relectura exhaustiva de las 533 consultas de tags (se muestrearon). |
+| 7 | Constitución (stack simple, relación spec/código, lógica/interfaz, tests, persistencia, idioma) y coherencia con `spec.md`/`plan.md`/`tasks.md` y RF-5/7/9/11/12; sin secretos/PII/artefactos huecos | **CUMPLE** | Solo biblioteca estándar; T-07 no toca lógica/código/tests/metadata; la evidencia y `docs/costs.md` están en español y la metadata en inglés; RF-5 tags verificados en vivo; RF-7 job sin schedule e idempotencia offline 0 changes + dev run 3 0 changes; RF-9 dev antes que prod y `catalog=job_offers`; RF-11 CLI lectura y warehouse `STOPPED`; RF-12 coste registrado y `[NO VERIFICADO]`; sin `TODO`/`FIXME`/`assert True`/stubs. |
+
+## Hallazgos del diff
+
+- **BLOQUEANTE:** ninguno.
+- **MAYOR:** ninguno.
+- **MENOR:** ninguno abierto.
+- **INFO — `specs/015-Catalog-Metadata/evidence/t07-prod-run.md:36` y `docs/costs.md:603-604`** — El desglose «duración total 1.079,188 s = setup 382 s + ejecución 696 s» suma 1.078 s; el API devuelve `run_duration=1.079.188 ms`, `setup_duration=382.000 ms` y `execution_duration=696.000 ms`, por lo que los ~1,188 s restantes corresponden a sobrecarga/redondeo del run (no al setup/ejecución). No altera el estado, ni el coste (~0,225 €), ni las conclusiones; es solo precisión documental. Mismo criterio que se aceptó en T-06.
+- **INFO — idempotencia en prod sin segundo run pagado** — `ddl --dry-run` offline contra el inventario vivo da **0 changes** (`statements=[]`) y el run 3 de dev dio `0 changes`; el único run del job en prod es `641644177354150` (verificado con `jobs list-runs`). El informe lo declara en `t07-prod-run.md:94`; no se ejecutó un segundo run real en prod para no gastar presupuesto. Aceptable y transparente.
+- **INFO — `[NO VERIFICADO]` en vivo de `UNSET TAG ON COLUMN`** — Prod partió de columnas de vista sin tags previos, así que la rama de reemplazo (`UNSET TAG ON COLUMN` + `SET TAG ON COLUMN`) queda cubierta solo por test unitario; está explícitamente marcada en `t07-prod-run.md:93`, `evidence.md:15` y `plan.md:152-154`. `COMMENT ON COLUMN`/`SET TAG ON COLUMN` sí quedaron verificados en vivo en las columnas de la vista (p. ej. `Confidence` con `sensitivity=internal`). No bloquea T-07.
+- **INFO — Estado local ignorado** — `.databricks/bundle/prod/` (estado del bundle desplegado, ignorado por `.gitignore`) contiene metadatos del workspace/usuario; no está versionado ni afecta al diff. Los únicos ficheros nuevos no ignorados son los dos de evidencia esperados. No hay artefactos/cachés versionables.
+
+## Cambios de los que debe enterarse el orquestador
+
+- **Job de producción creado por el deploy de T-07:** `catalog_metadata` (id `264370933419799`, nombre `Catalog Metadata`), sin `schedule`, `max_concurrent_runs=1`, timeout 1200 s, tarea `apply_catalog_metadata` con `catalog=job_offers` y `metadata_dir` bajo `.../prod/files/databricks_notebooks/catalog_metadata/metadata`, clúster de job single-node `Standard_D4ds_v4` / DBR `17.3.x-scala2.13` (sin SQL warehouse). `elt` y `dedupe_oneoff` siguen sin cambios; `elt` mantiene schedule semanal `50 0 23 ? * SUN` `Europe/Madrid` `UNPAUSED` y su último run es anterior a T-07 (no se ejecutó en T-07).
+- **Único run manual de prod:** `641644177354150` (tarea `38232469078925`), 2026-12-17 14:57:44–15:15:43 +01:00, `TERMINATED`/`SUCCESS`, `run_duration=1.079,188 s` (17 min 59 s), 1066/1066 sentencias aplicadas (catálogo 1/1, 4 esquemas 4/4, 31 tablas 31/31, 497 columnas 497/497) sobre `job_offers`. Es el único run del job en prod.
+- **Inventario vivo prod versionado como evidencia:** `specs/015-Catalog-Metadata/evidence/t07-prod-live-inventory.json` (211.596 bytes; 31 tablas / 497 columnas; saneado: solo nombres, tipos, nulabilidad, comentarios, tags y `table_type`; sin owner/IDs/ubicaciones/correos/URLs/tokens). Sirve para `validate` y `ddl --dry-run` offline; validado rc=0 y 0 changes. Muestra viva contrastada: catálogo, 4 esquemas, 8 tablas y 4 columnas de `gold.fact_offers` coinciden.
+- **Coste:** T-07 estimado **~0,225 € ≈ 0,22 €** (1.079,188 s × 0,75 €/h); acumulado T-06+T-07 **~0,599 € ≈ 0,60 €** de 1 € de techo; remanente ~0,40 €. Factura real DBU/VM/disco **`[NO VERIFICADO]`**. Sin sesiones SQL warehouse; warehouse `STOPPED` antes/después (verificado en vivo al inicio y fin de mis lecturas).
+- **`convergence.md` no se modificó** (corresponde al orquestador actualizarlo tras este informe); `evidence.md` ya tiene la fila T-07; `spec.md`/`plan.md`/`tasks.md` no cambiaron y siguen describiendo RF-5/7/9/11/12 coherentemente. Pendientes explícitos para T-09/cierre: factura real, suite completa del repositorio, RUNBOOK y prueba de Genie Code (T-08), y `UNSET TAG ON COLUMN` en vivo cuando exista un caso real.
+
+## Fallos y riesgos
+
+- **Hechos verificados:** diff exacto de T-07 sin cambios fuera de alcance; staging vacío; 84 tests en verde; `cli.py validate` rc=0 (31/497, 0 exclusiones, 3 excepciones `dev` no aplicadas) y `ddl --dry-run` rc=0 con 0 changes; inventario prod con forma, recuentos, comentarios/tags y sensibilidades esperados y sin datos sensibles; job prod sin schedule; run `641644177354150` SUCCESS con 1.079,188 s y 1066 sentencias confirmado por `jobs get-run`/`get-run-output`; único run prod del job; `elt`/`oneoff` intactos y `elt` sin ejecución en T-07; muestras vivas de UC coincidentes; warehouse `STOPPED` antes y después de mis lecturas; estimación de coste aritméticamente correcta y dentro del techo.
+- **Defectos verificados:** ninguno `BLOQUEANTE`/`MAYOR`/`MENOR`; solo 4 observaciones `INFO` (desglose de duración con ~1,188 s de sobrecarga; idempotencia prod verificada offline sin segundo run pagado; `UNSET TAG ON COLUMN` no ejercitada en vivo; estado local ignorado `.databricks/`). Ninguna condiciona la aceptación de T-07.
+- **Riesgos / `[NO VERIFICADO]`:**
+  - `[NO VERIFICADO]` Importe real facturado en DBU/VM/disco (Account Console/Azure); ~0,22 € T-07 / ~0,60 € acumulado es estimación por duración con la tarifa de referencia de `docs/costs.md`.
+  - `[NO VERIFICADO]` Sintaxis en vivo de `UNSET TAG ON COLUMN` (solo test unitario; no hubo tags previos en columnas de vista en prod).
+  - `[NO VERIFICADO]` Suite completa de `databricks_notebooks/tests` (solo se ejecutaron los 84 tests del componente y los de la spec 015) y tests de otros componentes.
+  - `[NO VERIFICADO]` Estado histórico exacto del warehouse en los instantes concretos que registró el implementador (14:56/14:57/15:15/15:18): se verificó `STOPPED`/`num_clusters=0` antes y después de mis propias lecturas y que el job de prod usa clúster de job, no SQL warehouse.
+  - `[NO VERIFICADO]` Relectura exhaustiva de las 533 consultas de tags del inventario guardado: se validó la forma y contenido del fichero completo contra la metadata (0 diferencias), se ejecutaron `validate`/`ddl --dry-run` offline y se muestrearon en vivo catálogo, 4 esquemas, 8 tablas y 4 columnas de `gold.fact_offers`.
+  - La aprobación explícita de la persona para el deploy/run de prod consta en el encargo y en la evidencia; no es comprobable por un artefacto técnico independiente.

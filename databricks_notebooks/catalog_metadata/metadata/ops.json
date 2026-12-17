@@ -1,0 +1,649 @@
+{
+  "schema": "ops",
+  "comment": "Operational metadata for Talent Market Lens: weekly run metrics, AI extraction runs, contract versions and human review.",
+  "tags": {
+    "layer": "ops",
+    "domain": "job_offers",
+    "managed_by": "talent-market-lens"
+  },
+  "exclusions": [],
+  "environment_exceptions": [
+    {
+      "object": "ai_review",
+      "environments": [
+        "dev"
+      ],
+      "reason": "Table is absent from the dev catalog snapshot in the inventory reference; the review sample sync creates it in prod (job_offers). The gold review view is also declared for dev."
+    }
+  ],
+  "tables": {
+    "ai_extraction_runs": {
+      "comment": "Operational metrics of each AI extraction run: state, offer and description counts, queue, token estimates, estimated cost, latency, contract version and review sample size.",
+      "grain": "One row per AI extraction run identified by run_id (one AI_Description_Extraction task execution).",
+      "use_when": [
+        "checking the outcome, cost and queue of an AI extraction run",
+        "monitoring the monthly AI budget and the ai_extraction_status check of ops.run_metrics"
+      ],
+      "avoid_when": [
+        "offer-level analytics (use gold.fact_offers)",
+        "assuming costs or token counts are exact billed values (they are estimates)",
+        "counting job runs of the whole pipeline (use ops.run_metrics)"
+      ],
+      "freshness": "One row MERGEd per run of the AI_Description_Extraction task on the weekly job (Sundays 23:00 Europe/Madrid); manual runs also write a row.",
+      "caveats": [
+        "input_tokens, output_tokens and cost estimates are estimated from text length and model prices because ai_query does not expose usage; they are not invoice values.",
+        "status is ok without row errors and degraded when at least one row or endpoint error was isolated (fail-soft); error denotes a configuration failure.",
+        "Reconciliation identities hold on each row: descriptions_pending = ok + error + skipped + queued and offers_pending = mapped + queued; budget cap is 0.25 EUR per run and 1 EUR per month.",
+        "descriptions_skipped counts blank descriptions that never call the model; descriptions_queued and offers_queued carry pending work to a later run.",
+        "The row is upserted by run_id so re-running the same run id updates its row; degraded runs do not block gold or the exports."
+      ],
+      "tags": {
+        "layer": "ops",
+        "domain": "job_offers",
+        "managed_by": "talent-market-lens",
+        "freshness": "weekly"
+      },
+      "columns": {
+        "run_id": {
+          "comment": "Identifier of the run (Databricks run id passed by the job or manual); primary key and MERGE key.",
+          "tags": {
+            "sensitivity": "internal"
+          },
+          "provenance": "AI_Description_Extraction notebook run_id widget; storage.build_run_row."
+        },
+        "job_id": {
+          "comment": "Databricks job id of the run when launched by the job; NULL for manual runs without a job id.",
+          "tags": {
+            "sensitivity": "internal"
+          },
+          "provenance": "AI_Description_Extraction notebook job_id widget."
+        },
+        "task_key": {
+          "comment": "Databricks task key that produced the run (AI_Description_Extraction in the weekly job).",
+          "tags": {
+            "sensitivity": "internal"
+          },
+          "provenance": "AI_Description_Extraction notebook task_key widget."
+        },
+        "started_at": {
+          "comment": "UTC start timestamp of the extraction run.",
+          "tags": {
+            "sensitivity": "internal"
+          },
+          "provenance": "runner.run_extraction summary.started_at."
+        },
+        "finished_at": {
+          "comment": "UTC finish timestamp of the extraction run.",
+          "tags": {
+            "sensitivity": "internal"
+          },
+          "provenance": "runner.run_extraction summary.finished_at."
+        },
+        "status": {
+          "comment": "Run outcome emitted by the runner: ok with no row errors, degraded with isolated row or endpoint errors (fail-soft); the closing check treats any other state (such as a configuration error) as failed.",
+          "tags": {
+            "sensitivity": "internal"
+          },
+          "allowed_values": [
+            "ok",
+            "degraded"
+          ],
+          "provenance": "runner.run_extraction summary.status; closing check in ai_extraction.metrics.build_run_check."
+        },
+        "version_id": {
+          "comment": "AI contract version used by the run; foreign key to ops.ai_extraction_versions.version_id.",
+          "tags": {
+            "sensitivity": "internal"
+          },
+          "provenance": "runner.build_contract_version version_id."
+        },
+        "endpoint": {
+          "comment": "Model serving endpoint used for extraction (currently databricks-meta-llama-3-3-70b-instruct).",
+          "tags": {
+            "sensitivity": "internal"
+          },
+          "provenance": "storage.sync_extraction endpoint from the contract version model."
+        },
+        "offers_pending": {
+          "comment": "Number of distinct source_scraper and job_id offers considered in the run.",
+          "tags": {
+            "sensitivity": "internal"
+          },
+          "provenance": "runner.run_extraction summary.offers_pending."
+        },
+        "offers_mapped": {
+          "comment": "Number of offers mapped to a processed description record (ok, error or skipped); offers_pending = mapped + queued.",
+          "tags": {
+            "sensitivity": "internal"
+          },
+          "provenance": "runner.run_extraction summary.offers_mapped."
+        },
+        "offers_queued": {
+          "comment": "Number of offers left queued for a later run because their description stayed queued.",
+          "tags": {
+            "sensitivity": "internal"
+          },
+          "provenance": "runner.run_extraction summary.offers_queued."
+        },
+        "descriptions_pending": {
+          "comment": "Number of distinct description hashes considered in the run; equals ok + error + skipped + queued.",
+          "tags": {
+            "sensitivity": "internal"
+          },
+          "provenance": "runner.run_extraction summary.descriptions_pending."
+        },
+        "descriptions_ok": {
+          "comment": "Number of descriptions with an accepted ok extraction, including cache hits.",
+          "tags": {
+            "sensitivity": "internal"
+          },
+          "provenance": "runner.run_extraction summary.descriptions_ok."
+        },
+        "descriptions_error": {
+          "comment": "Number of descriptions that ended in error after retries or validation failures.",
+          "tags": {
+            "sensitivity": "internal"
+          },
+          "provenance": "runner.run_extraction summary.descriptions_error."
+        },
+        "descriptions_skipped": {
+          "comment": "Number of blank descriptions skipped without calling the model.",
+          "tags": {
+            "sensitivity": "internal"
+          },
+          "provenance": "runner.run_extraction summary.descriptions_skipped."
+        },
+        "descriptions_queued": {
+          "comment": "Number of pending descriptions left queued by the run or monthly budget cap.",
+          "tags": {
+            "sensitivity": "internal"
+          },
+          "provenance": "runner.run_extraction summary.descriptions_queued."
+        },
+        "input_tokens": {
+          "comment": "Estimated input tokens summed over model calls in the run, estimated from text length because ai_query does not expose usage.",
+          "tags": {
+            "sensitivity": "internal"
+          },
+          "unit": "tokens",
+          "provenance": "runner.run_extraction summary.input_tokens."
+        },
+        "output_tokens": {
+          "comment": "Estimated output tokens summed over model calls in the run, estimated from response length.",
+          "tags": {
+            "sensitivity": "internal"
+          },
+          "unit": "tokens",
+          "provenance": "runner.run_extraction summary.output_tokens."
+        },
+        "cost_estimate_usd": {
+          "comment": "Estimated run cost in USD from token estimates and model prices; derived from the EUR estimate.",
+          "tags": {
+            "sensitivity": "internal"
+          },
+          "unit": "USD",
+          "provenance": "runner.run_extraction summary.cost_estimate_usd."
+        },
+        "cost_estimate_eur": {
+          "comment": "Estimated run cost in EUR from token estimates and model prices; not the billed amount; includes retries and respects the run cap.",
+          "tags": {
+            "sensitivity": "internal"
+          },
+          "unit": "EUR",
+          "provenance": "runner.run_extraction summary.cost_estimate_eur and RunBudget."
+        },
+        "latency_p50_ms": {
+          "comment": "Median latency in milliseconds of non-cached ok model calls; NULL when no call latency was measured.",
+          "tags": {
+            "sensitivity": "internal"
+          },
+          "unit": "milliseconds",
+          "provenance": "runner.run_extraction percentile over ok non-cached calls."
+        },
+        "latency_p95_ms": {
+          "comment": "95th percentile latency in milliseconds of non-cached ok model calls; NULL when no call latency was measured.",
+          "tags": {
+            "sensitivity": "internal"
+          },
+          "unit": "milliseconds",
+          "provenance": "runner.run_extraction percentile over ok non-cached calls."
+        },
+        "cache_hits": {
+          "comment": "Number of descriptions served from the content cache without calling the model.",
+          "tags": {
+            "sensitivity": "internal"
+          },
+          "provenance": "runner.run_extraction summary.cache_hits."
+        },
+        "error_summary": {
+          "comment": "Truncated joined error messages from failed descriptions (up to 240 characters); NULL when there were no errors.",
+          "tags": {
+            "sensitivity": "internal"
+          },
+          "provenance": "runner.run_extraction summary.error_summary."
+        },
+        "sample_review_count": {
+          "comment": "Number of distinct offers included in the deterministic ops.ai_review sample for this run (12 by default).",
+          "tags": {
+            "sensitivity": "internal"
+          },
+          "provenance": "ai_extraction.metrics.build_review_sample sample_review_count."
+        }
+      },
+      "known_quality": "Counts are reconciled by the closing check; costs and tokens are estimates; ai_extraction_status warns on degraded runs or error rate above 20 percent and fails on missing row, error, cap overflow or broken reconciliation.",
+      "primary_key": [
+        "run_id"
+      ],
+      "relationships": [
+        {
+          "columns": [
+            "version_id"
+          ],
+          "references": "ops.ai_extraction_versions.version_id"
+        }
+      ]
+    },
+    "ai_extraction_versions": {
+      "comment": "Registry of AI extraction contract versions: deterministic version id, prompt and schema versions and hashes, model endpoint and first creation time.",
+      "grain": "One row per contract tuple (prompt_version, schema_version, model, prompt_hash, schema_hash).",
+      "use_when": [
+        "resolving prompt version, schema version and model through version_id",
+        "auditing which AI contract produced an extraction"
+      ],
+      "avoid_when": [
+        "counting extraction runs (use ops.ai_extraction_runs)",
+        "expecting a row per run (only one row per contract version tuple)"
+      ],
+      "freshness": "Rows are MERGEd only when a contract version is first used by the AI task (weekly job or manual run); existing versions keep created_at.",
+      "caveats": [
+        "version_id is deterministic: first 16 hex characters of SHA-256 over prompt_version|schema_version|model|prompt_hash|schema_hash.",
+        "MERGE compares the full contract tuple; the same tuple reuses the row and created_at, while a changed prompt, schema or model inserts a new version.",
+        "Active contract is prompt_v6 with schema_v1 and llama-3.3-70b; historical prompt candidates v1 to v5 remain in the repository.",
+        "A new contract version requires explicit re-extraction; old extractions are never overwritten."
+      ],
+      "tags": {
+        "layer": "ops",
+        "domain": "job_offers",
+        "managed_by": "talent-market-lens",
+        "freshness": "manual"
+      },
+      "columns": {
+        "version_id": {
+          "comment": "Deterministic version identifier: first 16 hex characters of SHA-256 of prompt_version|schema_version|model|prompt_hash|schema_hash; primary key.",
+          "tags": {
+            "sensitivity": "internal"
+          },
+          "provenance": "ai_extraction.runner.compute_version_id."
+        },
+        "prompt_version": {
+          "comment": "Prompt artifact version of the contract (active contract stores v6, the prompt_v6 file; historical candidates v1 to v5 exist in the repository).",
+          "tags": {
+            "sensitivity": "internal"
+          },
+          "provenance": "ai_extraction.contract.PROMPT_VERSION."
+        },
+        "schema_version": {
+          "comment": "Output JSON Schema version of the contract (active contract v1, backed by schema_v1.json).",
+          "tags": {
+            "sensitivity": "internal"
+          },
+          "provenance": "ai_extraction.contract.SCHEMA_VERSION."
+        },
+        "model": {
+          "comment": "Model endpoint of the contract (currently databricks-meta-llama-3-3-70b-instruct, logical model llama-3.3-70b).",
+          "tags": {
+            "sensitivity": "internal"
+          },
+          "provenance": "ai_extraction.contract.ENDPOINT."
+        },
+        "prompt_hash": {
+          "comment": "SHA-256 hex digest of the prompt artifact bytes (prompt_v6.md for the active contract).",
+          "tags": {
+            "sensitivity": "internal"
+          },
+          "provenance": "ai_extraction.runner.sha256_bytes over the prompt file."
+        },
+        "schema_hash": {
+          "comment": "SHA-256 hex digest of the JSON Schema artifact bytes (schema_v1.json for schema v1).",
+          "tags": {
+            "sensitivity": "internal"
+          },
+          "provenance": "ai_extraction.runner.sha256_bytes over the schema file."
+        },
+        "created_at": {
+          "comment": "UTC timestamp when this contract version row was first inserted; preserved by later MERGEs.",
+          "tags": {
+            "sensitivity": "internal"
+          },
+          "provenance": "ai_extraction.runner.build_contract_version created_at."
+        }
+      },
+      "known_quality": "One row per unique contract tuple enforced by MERGE; deterministic version_id; prompt and schema hashes are SHA-256 digests of the artifact bytes.",
+      "primary_key": [
+        "version_id"
+      ]
+    },
+    "ai_review": {
+      "comment": "Persistent human-review sample of AI extraction values: one row per sampled field or item with value, evidence, confidence, review status and notes; absent from the dev catalog snapshot in the inventory reference.",
+      "grain": "One row per review item (field and item) of a sampled offer description in the deterministic human-review sample.",
+      "use_when": [
+        "human review and annotation of AI extraction results",
+        "auditing evidence and confidence for sampled offers"
+      ],
+      "avoid_when": [
+        "production KPI analytics (use gold.fact_offers)",
+        "assuming every offer is sampled (12 distinct offers per run by default)"
+      ],
+      "freshness": "MERGEd by the AI_Description_Extraction task on the weekly job (Sundays 23:00 Europe/Madrid); human review columns are maintained in place.",
+      "caveats": [
+        "The table is absent from the dev catalog snapshot and is declared as a dev environment exception; the review sample sync creates it in prod and in any catalog where the AI task runs.",
+        "Default sample is 12 distinct offers per run selected by deterministic hash order (recommended operational range 10 to 20); blank descriptions are skipped.",
+        "Values and evidence are scrubbed of email and phone patterns before storage; proper names and other PII are not reliably detected.",
+        "review_status, review_notes and reviewed_at are preserved across re-runs for the same review_id because MERGE updates only extraction fields.",
+        "Rows for the same offer share sample_key; duplicated descriptions are reviewed once per description hash."
+      ],
+      "tags": {
+        "layer": "ops",
+        "domain": "job_offers",
+        "managed_by": "talent-market-lens",
+        "freshness": "weekly"
+      },
+      "columns": {
+        "review_id": {
+          "comment": "Deterministic review row identifier: first 24 hex characters of SHA-256 of the review tuple (seed, source, job id, description hash, field, item and value); primary key and MERGE key.",
+          "tags": {
+            "sensitivity": "internal"
+          },
+          "provenance": "ai_extraction.metrics.build_review_sample."
+        },
+        "sample_key": {
+          "comment": "Deterministic SHA-256 key of the sampled offer (seed, source, job id and description hash); shared by all review rows of the same offer.",
+          "tags": {
+            "sensitivity": "internal"
+          },
+          "provenance": "ai_extraction.metrics.sample_key."
+        },
+        "run_id": {
+          "comment": "Identifier of the job run that generated or refreshed the row; NULL when generated without a run; references ops.ai_extraction_runs.run_id.",
+          "tags": {
+            "sensitivity": "internal"
+          },
+          "provenance": "AI_Description_Extraction run id widget."
+        },
+        "source_scraper": {
+          "comment": "Source scraper of the sampled offer.",
+          "tags": {
+            "sensitivity": "internal"
+          },
+          "provenance": "offer source_scraper passed to the review sample."
+        },
+        "job_id": {
+          "comment": "Job identifier of the sampled offer within its source.",
+          "tags": {
+            "sensitivity": "internal"
+          },
+          "provenance": "offer job_id passed to the review sample."
+        },
+        "description_hash": {
+          "comment": "SHA-256 hash of the normalized description used as content-cache key.",
+          "tags": {
+            "sensitivity": "internal"
+          },
+          "provenance": "silver.ai_offer_extraction description_hash."
+        },
+        "version_id": {
+          "comment": "AI contract version id used for the extraction; references ops.ai_extraction_versions.version_id.",
+          "tags": {
+            "sensitivity": "internal"
+          },
+          "provenance": "silver.ai_offer_extraction version_id."
+        },
+        "field": {
+          "comment": "Flattened contract field path of the reviewed block.",
+          "tags": {
+            "sensitivity": "internal"
+          },
+          "allowed_values": [
+            "seniority",
+            "years",
+            "education.level",
+            "education.field",
+            "certifications",
+            "languages",
+            "skills",
+            "benefits",
+            "contract.type",
+            "contract.schedule",
+            "ai_usage.uses",
+            "ai_usage.type",
+            "salary_mentioned"
+          ],
+          "provenance": "ai_extraction.metrics.flatten_normalized."
+        },
+        "item": {
+          "comment": "Item name for array-valued fields (skill, benefit, language or certification); empty string for scalar fields.",
+          "tags": {
+            "sensitivity": "internal"
+          },
+          "provenance": "ai_extraction.metrics.flatten_normalized."
+        },
+        "value": {
+          "comment": "Human-readable extracted value shown to the reviewer; scrubbed of email and phone patterns before storage.",
+          "tags": {
+            "sensitivity": "internal"
+          },
+          "provenance": "ai_extraction.metrics.build_review_sample with PII redaction."
+        },
+        "evidence": {
+          "comment": "Verbatim excerpt from description_clean supporting the value (up to 120 characters), scrubbed of email and phone patterns; NULL when the model gave no evidence.",
+          "tags": {
+            "sensitivity": "internal"
+          },
+          "provenance": "extraction item evidence field with PII redaction."
+        },
+        "confidence": {
+          "comment": "Per-value confidence from the extraction contract: high, medium or low.",
+          "tags": {
+            "sensitivity": "internal"
+          },
+          "allowed_values": [
+            "high",
+            "medium",
+            "low"
+          ],
+          "provenance": "extraction item confidence field."
+        },
+        "must_have": {
+          "comment": "Skill must-have flag for skills rows (true required, false nice-to-have); NULL for other fields or unspecified skills.",
+          "tags": {
+            "sensitivity": "internal"
+          },
+          "provenance": "extraction skills item must field."
+        },
+        "review_status": {
+          "comment": "Human review status: pending when generated, ok or fix after review, reject for invalid extractions; human-maintained.",
+          "tags": {
+            "sensitivity": "internal"
+          },
+          "allowed_values": [
+            "pending",
+            "ok",
+            "fix",
+            "reject"
+          ],
+          "provenance": "ops.ai_review default pending; updated by human reviewers."
+        },
+        "review_notes": {
+          "comment": "Free-text note written by the human reviewer; NULL until reviewed; preserved across MERGEs by review_id.",
+          "tags": {
+            "sensitivity": "internal"
+          },
+          "provenance": "Human review."
+        },
+        "reviewed_at": {
+          "comment": "UTC timestamp when the row was reviewed; NULL until reviewed; preserved across MERGEs by review_id.",
+          "tags": {
+            "sensitivity": "internal"
+          },
+          "provenance": "Human review."
+        },
+        "selected_at": {
+          "comment": "UTC timestamp when the review sample row was generated.",
+          "tags": {
+            "sensitivity": "internal"
+          },
+          "provenance": "ai_extraction.metrics.build_review_sample."
+        }
+      },
+      "known_quality": "Deterministic hash sample rather than a statistical sample; PII scrubbing covers email and phone patterns only; absolute extraction quality remains unverified.",
+      "primary_key": [
+        "review_id"
+      ],
+      "relationships": [
+        {
+          "columns": [
+            "run_id"
+          ],
+          "references": "ops.ai_extraction_runs.run_id"
+        },
+        {
+          "columns": [
+            "version_id"
+          ],
+          "references": "ops.ai_extraction_versions.version_id"
+        }
+      ]
+    },
+    "run_metrics": {
+      "comment": "Closing metrics of each weekly job run: duration, bronze and quarantine rows, data date and age, closing checks JSON, bronze metrics JSON and record time.",
+      "grain": "One row per job run identified by run_id (written by Publish_Run_Summary at the end of the run).",
+      "use_when": [
+        "checking run status, freshness, pending files and AI check from the closing task",
+        "auditing job duration and bronze or quarantine volumes without the SQL warehouse"
+      ],
+      "avoid_when": [
+        "business offer analytics (use gold tables)",
+        "per-task state or durations (use the job run timeline in system.lakeflow)"
+      ],
+      "freshness": "MERGEd once per weekly job run by Publish_Run_Summary (Sundays 23:00 Europe/Madrid); re-recording the same run updates its row.",
+      "caveats": [
+        "status is the state of the closing checks (success or failed), not the aggregate state of the individual job tasks.",
+        "checks and metrics are deterministic JSON strings with sorted keys and no whitespace; non-finite floats become null; metrics is the bronze summary as received.",
+        "freshness check fails when data_date is missing, in the future or older than 8 days (MAX_DATA_AGE_DAYS), matching the public dashboard workflow threshold.",
+        "The write is best effort: a failure is logged and never blocks the business tasks, and the row is written before the closing task raises on failed checks.",
+        "All columns are nullable in the Delta schema, but the writer requires non-empty run_id and job_id; a missing bronze summary leaves bronze_rows and quarantine_rows NULL."
+      ],
+      "tags": {
+        "layer": "ops",
+        "domain": "job_offers",
+        "managed_by": "talent-market-lens",
+        "freshness": "weekly"
+      },
+      "columns": {
+        "run_id": {
+          "comment": "Job run identifier from the job run id; primary key and MERGE key (the writer requires it non-empty).",
+          "tags": {
+            "sensitivity": "internal"
+          },
+          "provenance": "run_summary notebook passes job.run_id; Run_Metrics.build_run_row."
+        },
+        "job_id": {
+          "comment": "Databricks job id of the run; the writer requires it non-empty.",
+          "tags": {
+            "sensitivity": "internal"
+          },
+          "provenance": "run_summary notebook passes job.id."
+        },
+        "started_at": {
+          "comment": "UTC start timestamp of the job run from the job run start time.",
+          "tags": {
+            "sensitivity": "internal"
+          },
+          "provenance": "Publish_Run_Summary started_at widget; Run_Metrics._as_utc."
+        },
+        "finished_at": {
+          "comment": "UTC timestamp when the closing metrics row was completed; defaults to the record time.",
+          "tags": {
+            "sensitivity": "internal"
+          },
+          "provenance": "Run_Metrics.build_run_row finished_at default reference time."
+        },
+        "duration_s": {
+          "comment": "Run duration in seconds between started_at and finished_at; negative clock skew is clamped to zero.",
+          "tags": {
+            "sensitivity": "internal"
+          },
+          "unit": "seconds",
+          "provenance": "Run_Metrics.build_run_row duration_s."
+        },
+        "bronze_rows": {
+          "comment": "Total rows read by the four bronze streams in this run, summed from the bronze summary input counters; NULL when no bronze summary was available.",
+          "tags": {
+            "sensitivity": "internal"
+          },
+          "unit": "rows",
+          "provenance": "Run_Metrics.build_run_row from bronze_summary streams."
+        },
+        "quarantine_rows": {
+          "comment": "Total quarantined rows across the four bronze streams in this run; NULL when no bronze summary was available.",
+          "tags": {
+            "sensitivity": "internal"
+          },
+          "unit": "rows",
+          "provenance": "Run_Metrics.build_run_row from bronze_summary streams."
+        },
+        "data_date": {
+          "comment": "Data date read from the web export meta.json (the latest posted_date of the offers); NULL when meta.json is missing or corrupt.",
+          "tags": {
+            "sensitivity": "internal"
+          },
+          "provenance": "run_summary notebook reads meta.json data_date; parse_data_date."
+        },
+        "data_age_days": {
+          "comment": "Age in days of data_date against the UTC date of the record; negative for a future date and NULL when data_date is NULL.",
+          "tags": {
+            "sensitivity": "internal"
+          },
+          "unit": "days",
+          "provenance": "Run_Metrics.build_run_row data_age_days."
+        },
+        "status": {
+          "comment": "State of the closing checks: success when all checks pass, failed when any check fails; not the aggregate of task states.",
+          "tags": {
+            "sensitivity": "internal"
+          },
+          "allowed_values": [
+            "success",
+            "failed"
+          ],
+          "provenance": "run_summary notebook sets success or failed from failed_checks."
+        },
+        "checks": {
+          "comment": "Byte-stable JSON object with the closing checks: bronze_summary, bronze_sources, freshness, pending_files and the ai_extraction_status check built from the run's ops.ai_extraction_runs row; sorted keys and no whitespace.",
+          "tags": {
+            "sensitivity": "internal"
+          },
+          "provenance": "Run_Metrics.checks_json / build_checks."
+        },
+        "metrics": {
+          "comment": "Byte-stable JSON string with the bronze summary as received (empty object when absent); non-finite floats replaced by null.",
+          "tags": {
+            "sensitivity": "internal"
+          },
+          "provenance": "Run_Metrics.metrics_json."
+        },
+        "recorded_at": {
+          "comment": "UTC timestamp when the metrics row was built and recorded.",
+          "tags": {
+            "sensitivity": "internal"
+          },
+          "provenance": "Run_Metrics.build_run_row recorded_at."
+        }
+      },
+      "known_quality": "Row reflects the closing checks of the run; freshness threshold 8 days; write is best effort; the closing task adds the ai_extraction_status check (missing AI run row fails the check).",
+      "primary_key": [
+        "run_id"
+      ]
+    }
+  }
+}

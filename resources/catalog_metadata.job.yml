@@ -1,0 +1,32 @@
+resources:
+  jobs:
+    catalog_metadata:
+      name: Catalog Metadata
+      max_concurrent_runs: 1
+      timeout_seconds: 1200
+      job_clusters:
+        - job_cluster_key: tm-lens-catalog-metadata
+          new_cluster:
+            cluster_name: ""
+            custom_tags:
+              "project": "talent-market-lens"
+            data_security_mode: DATA_SECURITY_MODE_DEDICATED
+            is_single_node: true
+            kind: CLASSIC_PREVIEW
+            node_type_id: Standard_D4ds_v4
+            runtime_engine: STANDARD
+            spark_version: 17.3.x-scala2.13
+      tasks:
+        - task_key: apply_catalog_metadata
+          job_cluster_key: tm-lens-catalog-metadata
+          disabled: false
+          email_notifications: {}
+          notebook_task:
+            base_parameters:
+              catalog: ${var.catalog}
+              metadata_dir: ${workspace.file_path}/databricks_notebooks/catalog_metadata/metadata
+            notebook_path: ${workspace.file_path}/databricks_notebooks/catalog_metadata_apply.ipynb
+            source: WORKSPACE
+          run_if: ALL_SUCCESS
+          timeout_seconds: 1200
+          webhook_notifications: {}
