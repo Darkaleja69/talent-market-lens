@@ -230,7 +230,7 @@
 
 ## 4. Instrucciones y cierre
 
-- [ ] **T-08 — Instrucciones para Genie Code**
+- [x] **T-08 — Instrucciones para Genie Code**
   - **Objetivo:** proponer a la persona el diff de `AGENTS.md` (bloque breve
     orientado a datos: prod vs dev, enrutado, frescura, reglas y enlaces a la
     fuente de verdad) y aplicarlo tras aprobación; añadir `AGENTS.md` (y lo que
@@ -243,6 +243,24 @@
     (T-08 crea/actualiza este test si toca docs) y evidencia de la prueba acotada;
     `evidence/t08-genie-instructions.md`.
   - **Coste:** 0 € (Genie Code usa allowance; registrar lo observado).
+  - **Cierre 2026-12-17:** bloque `## Datos (Genie Code)` propuesto,
+    aprobado por la persona y aplicado en `AGENTS.md` (sin
+    `.assistant_workspace_instructions.md`: decisión de solo `AGENTS.md`);
+    `AGENTS.md` añadido a `sync.paths` y frase de `docs/RUNBOOK.md` §9.1
+    corregida; `test_catalog_metadata_docs.py` con 6 tests offline nuevos
+    (84 de regresión en verde) y filtros `-k "costs or runbook"` (2 passed).
+    `bundle validate -t dev` OK, deploy dev rc=0 (3 ficheros, 0 recursos
+    cambiados) y `workspace get-status` del `AGENTS.md` sincronizado = `FILE`;
+    warehouse `STOPPED` antes y después (0 €, sin jobs ni SQL). Prueba acotada
+    de Genie Code ejecutada por la persona en dev: respuestas conformes al
+    bloque (enrutado a `gold.fact_offers`, `ai_confidence NULL`, fuente de
+    verdad JSON y job `catalog_metadata`, cadencia) y cita explícita de
+    `AGENTS.md` → descubrimiento observado. Genie Code habilitado; allowance/
+    consumo, privacidad y uso real de Genie Code `[NO VERIFICADO]`; carpeta
+    `.assistant` sin `.assistant_workspace_instructions.md`. Verificación
+    `verifier-T-08.md` **APTA** (0 BLOQUEANTE/MAYOR/MENOR abiertos; 3 MENOR
+    corregidos y 1 MENOR —sección RUNBOOK de `catalog_metadata`— diferido a
+    T-09).
   - **Estimación:** 2–3 h.
 
 - [ ] **T-09 — Documentación, RUNBOOK, coste y cierre**

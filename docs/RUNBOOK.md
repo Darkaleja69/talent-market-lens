@@ -211,8 +211,9 @@ Same job definition for both environments; only the variables change:
 | `job_name` | `Git Based ELT Dev` (the bundle prefixes `[dev <user>]` on deploy) | `Git Based ELT` |
 | Schedule | none (manual runs only) | `50 0 23 ? * SUN`, `Europe/Madrid`, `UNPAUSED` (Sundays 23:00) |
 
-`sync` is limited to `databricks_notebooks`, so a deploy uploads only what the
-job runs.
+`sync` includes `databricks_notebooks` and `AGENTS.md`, so a deploy uploads the
+job notebooks and the workspace instructions file, not the rest of the
+repository.
 
 ### 9.2 Deploy
 
