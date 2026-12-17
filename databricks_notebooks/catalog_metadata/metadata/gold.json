@@ -765,7 +765,7 @@
       ]
     },
     "fact_offers": {
-      "comment": "Analytical fact table of deduplicated job offers with EUR salary conversion, work-mode bucket, posting-date flags, role and skills fields, 19 nullable AI extraction scalars, and the internal full-text description_clean excluded from the public web export.",
+      "comment": "Analytical fact table of deduplicated job offers with EUR salary conversion, work-mode bucket, posting-date flags, role and skills fields, 19 nullable AI extraction scalars, and the internal description_clean (full posting text or portal snippet by source) excluded from the public web export.",
       "grain": "One row per deduplicated job offer (unique job_id after cross-source deduplication).",
       "use_when": [
         "market questions on demand, salaries in EUR, roles, seniority, skills, work mode and posting dates",
@@ -779,7 +779,7 @@
       ],
       "freshness": "Overwritten by Gold_Complete_Catalog on the weekly job (Sundays 23:00 Europe/Madrid) after the four silver tasks; it runs even if AI extraction fails (run_if ALL_DONE).",
       "caveats": [
-        "description_clean holds the full plain-text job description and is internal: included in the internal Power BI export (50 columns) but deliberately excluded from the public web export (20 columns); never expose it publicly.",
+        "description_clean holds internal plain-text job description content: full posting text for Indeed and LinkedIn and a shorter portal snippet for InfoJobs and Multi-site (some portals truncate it to 300 or 500 characters); it is included in the internal Power BI export (50 columns) but deliberately excluded from the public web export (20 columns); never expose it publicly.",
         "salary_quality classifies each salary as ok, missing, unknown_period, outlier_review or invalid; Salary*Annual_EUR is NULL unless the period is known, the amount is plausible and the currency has a rate, and no EUR value is invented.",
         "posted_date is filled from the scrape or ingest date when the posting has none; posted_date_raw keeps the original posting date and posted_date_source records posted or scraped.",
         "The 19 ai_* columns are NULL when no accepted AI extraction is attached; a fail-soft AI task still lets gold run with NULL AI fields and empty AI bridges.",
@@ -1021,11 +1021,11 @@
           "provenance": "Enrich_Job_Offers_Dataframes role_category cascade on title."
         },
         "description_clean": {
-          "comment": "Full plain-text job description from silver; internal text used for analysis and AI extraction, deliberately excluded from the public web export but included in the internal Power BI export.",
+          "comment": "Internal plain-text job description from silver: full posting text for Indeed and LinkedIn, portal snippet for InfoJobs and Multi-site (some portals truncate it); used for analysis and AI extraction, deliberately excluded from the public web export but included in the internal Power BI export.",
           "tags": {
             "sensitivity": "internal"
           },
-          "provenance": "Silver offers description_clean; untouched by gold and AI extraction. Public web export excludes it by contract."
+          "provenance": "Silver offers description_clean (Indeed description_text, LinkedIn description_full, InfoJobs descripcion_snippet, Multi-site description_snippet); untouched by gold and AI extraction. Public web export excludes it by contract."
         },
         "skills": {
           "comment": "Array of deterministic non-AI skill names for the offer: source-provided skills reused when present (skills_source=existing), otherwise canonical skill names detected by regex in description_clean (skills_source=derived); can be empty or NULL.",

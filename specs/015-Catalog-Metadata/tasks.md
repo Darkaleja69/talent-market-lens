@@ -144,12 +144,24 @@
     aplicación en UC (T-06/T-07).
   - **Estimación:** 2–3 h.
 
-- [ ] **T-05 — Contenido de metadata: `silver` + `bronze`**
+- [x] **T-05 — Contenido de metadata: `silver` + `bronze`**
   - **Objetivo:** redactar en inglés las tablas/columnas de `silver` y `bronze`
     (ofertas, empresas y crudo), sin PII.
   - **Comprobación:** `cli.py validate --inventory ...` con cobertura completa
     de los 4 esquemas (0 errores; excepciones solo si están justificadas).
   - **Evidencia:** `evidence/t05-content-silver-bronze.md`. **Coste: 0 €.**
+  - **Cierre 2026-12-17:** `bronze.json` (4 tablas/149 columnas prod y dev) y
+    `silver.json` (11/164 prod; 10/159 dev) redactados en inglés con tags,
+    `sensitivity`, PK/FK informativas, tablas AI de silver y
+    `environment_exceptions` para `linkedin_companies` (ausente en el snapshot
+    dev de T-01). Validación completa de los 4 esquemas rc=0 en prod (31/497,
+    0 exclusiones, 3 excepciones aplicadas 0) y dev (28/458, descritas 31/497,
+    3 excepciones aplicadas); DDL en seco rc=0 (prod 1066; dev 982); 70 tests
+    en verde. Verificación `verifier-T-05.md` **APTA** tras corregir 2 MAYOR
+    (skills/seniority de `offers_multi_site` y `description_clean` de
+    `fact_offers` en `gold.json`, T-04), 7 MENOR y 3 INFO. Pendientes
+    `[NO VERIFICADO]` la aplicación en UC (T-06/T-07), datos vivos y la suite
+    completa del repositorio.
   - **Estimación:** 2–3 h. **Punto de parada: revisar `git log -p` del grupo
     T-04..T-05.**
 

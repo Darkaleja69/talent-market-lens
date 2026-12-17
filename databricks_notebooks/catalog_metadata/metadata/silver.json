@@ -1,0 +1,1827 @@
+{
+  "schema": "silver",
+  "comment": "Silver layer: per-source cleaned and enriched job offers and company tables plus the governed AI extraction cache and offer-to-description map.",
+  "tags": {
+    "layer": "silver",
+    "domain": "job_offers",
+    "managed_by": "talent-market-lens"
+  },
+  "exclusions": [],
+  "environment_exceptions": [
+    {
+      "object": "linkedin_companies",
+      "environments": [
+        "dev"
+      ],
+      "reason": "Table is absent from the dev catalog snapshot in the inventory reference; it is a legacy LinkedIn company table present in the prod catalog snapshot."
+    }
+  ],
+  "tables": {
+    "ai_description_extraction": {
+      "comment": "Content-addressed AI extraction cache: one row per normalized description hash and contract version with status, validation outcome, raw extraction JSON, normalized JSON, error, attempts, estimated tokens and cost, latency and cache flag.",
+      "grain": "One row per normalized description hash and contract version pair (description_hash, version_id).",
+      "use_when": [
+        "inspecting extraction status, validation outcome and raw or normalized AI output for a description",
+        "auditing estimated tokens, cost and latency per description",
+        "joining from silver.ai_offer_extraction on description_hash and version_id"
+      ],
+      "avoid_when": [
+        "per-offer analytics without the offer map (use gold.fact_offers or silver.ai_offer_extraction)",
+        "billing-grade token or cost figures (values are estimates)",
+        "reading queued work (queued rows are not persisted)"
+      ],
+      "freshness": "MERGEd by AI_Description_Extraction on the weekly job (Sundays 23:00 Europe/Madrid) and manual runs; ok rows are immutable and reused as cache; error and skipped rows can be updated.",
+      "caveats": [
+        "description_hash is the SHA-256 hex digest of the normalized description (NFKC, line endings normalized, whitespace collapsed); identical normalized descriptions share one row across offers.",
+        "Persisted status values are ok, error and skipped (queued rows are never persisted); validation_status is ok when at least one value is accepted, abstained when the schema is valid with no accepted values, invalid on schema, evidence or PII failures or on a model-call failure, and NULL for skipped rows.",
+        "ok rows are immutable per (description_hash, version_id) and the MERGE never overwrites them; error and skipped rows can be overwritten by a later attempt. Cache hits are served from these ok rows in memory (zero attempts, tokens, cost and latency) and counted in ops.ai_extraction_runs.cache_hits; the stored ok row keeps its original metrics and cache_hit=false.",
+        "input_tokens, output_tokens and cost_estimate_eur are estimates because ai_query does not expose usage (token counts derive from text length and prices from the contract cost model); they accumulate retries and are not invoice values.",
+        "extraction_json keeps the validated raw model JSON and normalized_json the normalized contract JSON with per-item evidence and confidence; error holds a sanitized message up to 240 characters.",
+        "Manual and weekly runs share this cache table; version_id selects the contract version and old extractions are never overwritten."
+      ],
+      "tags": {
+        "layer": "silver",
+        "domain": "job_offers",
+        "managed_by": "talent-market-lens",
+        "freshness": "weekly"
+      },
+      "columns": {
+        "description_hash": {
+          "comment": "SHA-256 hex digest of the normalized description (NFKC, newlines unified, whitespace collapsed); part of the cache key.",
+          "tags": {
+            "sensitivity": "internal"
+          },
+          "provenance": "ai_extraction.runner.description_hash over the normalized description."
+        },
+        "version_id": {
+          "comment": "AI contract version identifier used for this extraction; part of the cache key and a foreign key to ops.ai_extraction_versions.version_id.",
+          "tags": {
+            "sensitivity": "internal"
+          },
+          "provenance": "ai_extraction.runner.compute_version_id: first 16 hex chars of SHA-256 over the contract tuple."
+        },
+        "status": {
+          "comment": "Outcome of the extraction: ok when an extraction was accepted, error after retries, validation or model-call failure, skipped when the description was blank; queued rows are not persisted.",
+          "tags": {
+            "sensitivity": "internal"
+          },
+          "allowed_values": [
+            "ok",
+            "error",
+            "skipped"
+          ],
+          "provenance": "ai_extraction.runner._process_one and run_extraction; persisted by storage.merge_descriptions."
+        },
+        "validation_status": {
+          "comment": "Validation outcome: ok when at least one value is accepted, abstained when the output is schema-valid with no accepted values, invalid when schema, evidence or PII checks fail or when the model call fails (status error); NULL for skipped rows.",
+          "tags": {
+            "sensitivity": "internal"
+          },
+          "allowed_values": [
+            "ok",
+            "abstained",
+            "invalid"
+          ],
+          "provenance": "ai_extraction.validate.validate_extraction status recorded by runner._process_one (invalid also set on error records)."
+        },
+        "extraction_json": {
+          "comment": "Validated raw extraction returned by the model as JSON text before normalization; NULL for error and skipped rows.",
+          "tags": {
+            "sensitivity": "internal"
+          },
+          "provenance": "ai_extraction.runner._process_one extraction_json.",
+          "contract": "AI extraction contract prompt_v6, schema_v1, model llama-3.3-70b (endpoint databricks-meta-llama-3-3-70b-instruct)."
+        },
+        "normalized_json": {
+          "comment": "Normalized contract output as JSON text with canonical values, evidence and confidence per item; NULL for error and skipped rows.",
+          "tags": {
+            "sensitivity": "internal"
+          },
+          "provenance": "ai_extraction.normalize.normalize_extraction serialized by runner._process_one.",
+          "contract": "AI extraction contract prompt_v6, schema_v1, model llama-3.3-70b (endpoint databricks-meta-llama-3-3-70b-instruct).",
+          "confidence": "Per-item confidence is high, medium or low; abstained blocks keep canonical abstention values (for example Unknown or null) plus the reason field r, and list items without a name are dropped."
+        },
+        "error": {
+          "comment": "Sanitized error message for a failed or skipped description (for example invalid_extraction with the failing path or empty_description); NULL for ok rows and cache hits.",
+          "tags": {
+            "sensitivity": "internal"
+          },
+          "provenance": "ai_extraction.runner._process_one last error text, truncated to 240 characters."
+        },
+        "attempts": {
+          "comment": "Number of model call attempts made for this description; zero for skipped rows (cache hits reuse the stored ok row unchanged).",
+          "tags": {
+            "sensitivity": "internal"
+          },
+          "unit": "attempts",
+          "provenance": "ai_extraction.runner._process_one attempts counter."
+        },
+        "input_tokens": {
+          "comment": "Estimated input tokens accumulated over model calls and retries for this description; zero for skipped rows (cache hits reuse the stored ok row unchanged).",
+          "tags": {
+            "sensitivity": "internal"
+          },
+          "unit": "tokens",
+          "provenance": "ai_extraction.runner._process_one estimated from prompt text length."
+        },
+        "output_tokens": {
+          "comment": "Estimated output tokens accumulated over model calls and retries for this description; zero for skipped rows (cache hits reuse the stored ok row unchanged).",
+          "tags": {
+            "sensitivity": "internal"
+          },
+          "unit": "tokens",
+          "provenance": "ai_extraction.runner._process_one estimated from response text length."
+        },
+        "cost_estimate_eur": {
+          "comment": "Estimated extraction cost in EUR for this description including retries; zero for skipped rows (cache hits reuse the stored ok row unchanged); not an invoice value.",
+          "tags": {
+            "sensitivity": "internal"
+          },
+          "unit": "EUR",
+          "provenance": "ai_extraction.cost.unit_cost_eur from estimated tokens and model prices (USD converted to EUR at 1.08)."
+        },
+        "latency_ms": {
+          "comment": "Latency in milliseconds of the last model call of this description; zero for skipped rows (cache hits reuse the stored ok row unchanged).",
+          "tags": {
+            "sensitivity": "internal"
+          },
+          "unit": "milliseconds",
+          "provenance": "ai_extraction.runner._process_one last measured call latency."
+        },
+        "cache_hit": {
+          "comment": "Cache-hit flag produced by the runner; stored rows keep false from their original extraction because cache hits reuse the immutable ok row without updating it, and hits are counted in ops.ai_extraction_runs.cache_hits.",
+          "tags": {
+            "sensitivity": "internal"
+          },
+          "provenance": "ai_extraction.runner._process_one sets cache_hit=false; _record_for_cached marks in-memory hits that do not overwrite ok rows; ops.ai_extraction_runs.cache_hits counts them per run."
+        },
+        "extracted_at": {
+          "comment": "UTC timestamp when the extraction attempt was produced; cache hits do not update the stored ok row, which keeps its original extraction timestamp.",
+          "tags": {
+            "sensitivity": "internal"
+          },
+          "provenance": "ai_extraction.runner._process_one extracted_at timestamp."
+        }
+      },
+      "known_quality": "Cache keyed by description hash and contract version; ok rows immutable; token and cost figures are estimates; status and validation outcomes record model abstention and failures without blocking gold.",
+      "primary_key": [
+        "description_hash",
+        "version_id"
+      ],
+      "relationships": [
+        {
+          "columns": [
+            "version_id"
+          ],
+          "references": "ops.ai_extraction_versions.version_id"
+        }
+      ]
+    },
+    "ai_offer_extraction": {
+      "comment": "Offer-to-description map for AI extraction: one row per mapped offer with the description hash and contract version used to resolve its extraction.",
+      "grain": "One row per mapped offer key (source_scraper, job_id) in the AI extraction map.",
+      "use_when": [
+        "resolving which description hash and contract version an offer was extracted with",
+        "joining offers to silver.ai_description_extraction on description_hash and version_id",
+        "identifying offers mapped by the AI_Description_Extraction task"
+      ],
+      "avoid_when": [
+        "counting unique descriptions (deduplicate by description_hash)",
+        "per-offer analytics without gold (use gold.fact_offers)",
+        "offers left queued before mapping (they are not stored here)"
+      ],
+      "freshness": "MERGEd by AI_Description_Extraction on the weekly job (Sundays 23:00 Europe/Madrid) and manual runs; last_seen_at is refreshed and first_seen_at is preserved.",
+      "caveats": [
+        "Keyed by (source_scraper, job_id); a MERGE updates description_hash, version_id and last_seen_at while first_seen_at stays from the first time the offer was mapped.",
+        "Only offers mapped to a description record during a run are persisted; offers left queued by the run budget cap stay out until a later run maps them.",
+        "source_scraper is the offer source (Indeed, Linkedin, infojobs or the Multi-site portal) and job_id its source identifier; the pair matches the offer identity used by the AI task.",
+        "Rows are never deleted by the MERGE: an offer absent from a later run keeps its last entry and timestamps.",
+        "description_hash and version_id join to silver.ai_description_extraction on both columns; queued descriptions are not persisted in that cache."
+      ],
+      "tags": {
+        "layer": "silver",
+        "domain": "job_offers",
+        "managed_by": "talent-market-lens",
+        "freshness": "weekly"
+      },
+      "columns": {
+        "source_scraper": {
+          "comment": "Source scraper or portal of the mapped offer (Indeed, Linkedin, infojobs or the Multi-site portal name); part of the map key.",
+          "tags": {
+            "sensitivity": "internal"
+          },
+          "provenance": "Silver offers source_scraper passed to the AI task by ai_extraction_build.ipynb."
+        },
+        "job_id": {
+          "comment": "Source job identifier of the mapped offer; part of the map key together with source_scraper.",
+          "tags": {
+            "sensitivity": "internal"
+          },
+          "provenance": "Silver offers job_id passed to the AI task by ai_extraction_build.ipynb."
+        },
+        "description_hash": {
+          "comment": "SHA-256 hex digest of the normalized description used as the content-cache key; join with version_id to silver.ai_description_extraction.",
+          "tags": {
+            "sensitivity": "internal"
+          },
+          "provenance": "ai_extraction.runner.description_hash of the offer description."
+        },
+        "version_id": {
+          "comment": "AI contract version used to resolve the extraction; foreign key to ops.ai_extraction_versions.version_id.",
+          "tags": {
+            "sensitivity": "internal"
+          },
+          "provenance": "ai_extraction.runner.compute_version_id for the active contract."
+        },
+        "first_seen_at": {
+          "comment": "UTC timestamp when the offer was first mapped to an extraction; preserved across later runs.",
+          "tags": {
+            "sensitivity": "internal"
+          },
+          "provenance": "ai_extraction.storage.offer_map_rows and apply_offer_merge."
+        },
+        "last_seen_at": {
+          "comment": "UTC timestamp when the offer was last seen and mapped by an AI extraction run.",
+          "tags": {
+            "sensitivity": "internal"
+          },
+          "provenance": "ai_extraction.storage.offer_map_rows and apply_offer_merge."
+        }
+      },
+      "known_quality": "Map refreshed by MERGE without deletes; first_seen_at preserved; only mapped offers are present and description hashes resolve to persisted cache rows when not queued.",
+      "primary_key": [
+        "source_scraper",
+        "job_id"
+      ],
+      "relationships": [
+        {
+          "columns": [
+            "version_id"
+          ],
+          "references": "ops.ai_extraction_versions.version_id"
+        }
+      ]
+    },
+    "companies_indeed": {
+      "comment": "Indeed company reference built from Indeed captures: normalized company name with the rating and review count from the capture with the most reviews.",
+      "grain": "One row per normalized company name (case-insensitive, whitespace-collapsed key with canonical alias mapping).",
+      "use_when": [
+        "enriching Indeed offers with company rating and review count",
+        "feeding gold.companies_complete_catalog on company name"
+      ],
+      "avoid_when": [
+        "expecting a rating for every company (ratings are NULL without a positive review count)",
+        "employee counts, industry or verified company master data (not present for this source)"
+      ],
+      "freshness": "Rebuilt with overwrite by silver_indeed on the weekly job (Sundays 23:00 Europe/Madrid); not incrementally merged.",
+      "caveats": [
+        "company_name is normalized to title case with collapsed whitespace and mapped to canonical aliases for major companies before deduplication.",
+        "Rows are deduplicated by the case-insensitive company-name key keeping the row with the highest company_review_count; company_rating is set NULL when that count is not greater than zero.",
+        "The whole table is overwritten on each run from the current Indeed bronze rows, so companies with no current offer disappear."
+      ],
+      "tags": {
+        "layer": "silver",
+        "domain": "job_offers",
+        "managed_by": "talent-market-lens",
+        "freshness": "weekly"
+      },
+      "columns": {
+        "company_name": {
+          "comment": "Company name normalized to title case with collapsed whitespace and canonical alias mapping; primary key.",
+          "tags": {
+            "sensitivity": "none"
+          },
+          "provenance": "silver_indeed.ipynb apply_company_normalization and apply_company_canonical over bronze.indeed.company."
+        },
+        "company_review_count": {
+          "comment": "Number of company reviews from the Indeed capture kept for the company; used to rank duplicates.",
+          "tags": {
+            "sensitivity": "none"
+          },
+          "unit": "reviews",
+          "provenance": "bronze.indeed.company_review_count."
+        },
+        "company_rating": {
+          "comment": "Company rating from the Indeed capture when the review count is greater than zero; NULL otherwise.",
+          "tags": {
+            "sensitivity": "none"
+          },
+          "provenance": "bronze.indeed.company_rating, NULL unless company_review_count > 0."
+        }
+      },
+      "known_quality": "Deduplicated by normalized company name keeping the highest review count; rating is NULL unless the review count is positive; coverage is sparse by source.",
+      "primary_key": [
+        "company_name"
+      ]
+    },
+    "companies_infojobs": {
+      "comment": "Distinct company names found in the current silver InfoJobs offer table.",
+      "grain": "One row per distinct company_name present in silver.offers_infojobs.",
+      "use_when": [
+        "listing companies that currently have InfoJobs offers",
+        "feeding gold.companies_complete_catalog with InfoJobs company names"
+      ],
+      "avoid_when": [
+        "company profile attributes (only the name exists for this source)",
+        "companies without a current InfoJobs offer"
+      ],
+      "freshness": "Rebuilt with overwrite by silver_infojobs after the offers MERGE on the weekly job (Sundays 23:00 Europe/Madrid).",
+      "caveats": [
+        "Derived from silver.offers_infojobs.company_name with dropDuplicates; companies with no offer in the current table are absent.",
+        "Only the normalized and canonical company name is stored; no industry, size or rating exists for this source."
+      ],
+      "tags": {
+        "layer": "silver",
+        "domain": "job_offers",
+        "managed_by": "talent-market-lens",
+        "freshness": "weekly"
+      },
+      "columns": {
+        "company_name": {
+          "comment": "Company name normalized by silver_infojobs (title case, collapsed whitespace, canonical aliases); distinct values from offers_infojobs.",
+          "tags": {
+            "sensitivity": "none"
+          },
+          "provenance": "silver_infojobs.ipynb: distinct company_name from silver.offers_infojobs."
+        }
+      },
+      "known_quality": "Distinct company names from the current silver offers table; no attributes beyond company_name; refreshed by full overwrite.",
+      "primary_key": [
+        "company_name"
+      ]
+    },
+    "companies_linkedin": {
+      "comment": "LinkedIn company reference built from LinkedIn captures: normalized company name with industry, description and a cleaned employee-size band.",
+      "grain": "One row per company_name after normalization and dropDuplicates on the name.",
+      "use_when": [
+        "company industry, description and employee-size band for LinkedIn offers",
+        "feeding gold.companies_complete_catalog on company name"
+      ],
+      "avoid_when": [
+        "treating company_size as an exact employee count (it is a band)",
+        "expecting deterministic attribute selection when a company has multiple captures (dropDuplicates keeps an arbitrary row)"
+      ],
+      "freshness": "Rebuilt with overwrite by silver_linkedin on the weekly job (Sundays 23:00 Europe/Madrid).",
+      "caveats": [
+        "company_name is normalized to title case, trimmed and mapped to canonical aliases; duplicates by company_name are removed with dropDuplicates, which keeps an arbitrary capture per company.",
+        "company_size is a cleaned band derived from the bronze company_size text or numeric value: buckets 2-10, 11-50, 51-200, 201-500, 501-1000, 1001-5000 and 5001-10000, one top bucket above 10000, or unknown.",
+        "Attributes (industry, description, size) come from whichever LinkedIn capture was kept, so they can vary between runs; company_description is free text and can be empty.",
+        "The table is overwritten on each run from current LinkedIn bronze rows; companies without a current capture disappear."
+      ],
+      "tags": {
+        "layer": "silver",
+        "domain": "job_offers",
+        "managed_by": "talent-market-lens",
+        "freshness": "weekly"
+      },
+      "columns": {
+        "company_name": {
+          "comment": "LinkedIn company name normalized to title case with collapsed whitespace and canonical alias mapping; primary key.",
+          "tags": {
+            "sensitivity": "none"
+          },
+          "provenance": "silver_linkedin.ipynb apply_company_normalization and apply_company_canonical over bronze.linkedin.company_name."
+        },
+        "company_industry": {
+          "comment": "Company industry text from the LinkedIn capture when present; NULL otherwise.",
+          "tags": {
+            "sensitivity": "none"
+          },
+          "provenance": "bronze.linkedin.company_industry."
+        },
+        "company_description": {
+          "comment": "Free-text company description from the LinkedIn capture when present; internal prose.",
+          "tags": {
+            "sensitivity": "internal"
+          },
+          "provenance": "bronze.linkedin.company_description."
+        },
+        "company_size": {
+          "comment": "Cleaned company size band derived from the bronze company_size value: buckets 2-10, 11-50, 51-200, 201-500, 501-1000, 1001-5000 and 5001-10000, one top bucket above 10000, or unknown.",
+          "tags": {
+            "sensitivity": "none"
+          },
+          "provenance": "silver_linkedin.ipynb company_size_clean rule renamed to company_size."
+        }
+      },
+      "known_quality": "One row per normalized company_name; size band unknown when not parseable; attribute selection among duplicate captures is not deterministic (dropDuplicates without ordering).",
+      "primary_key": [
+        "company_name"
+      ]
+    },
+    "companies_multi_site": {
+      "comment": "Distinct company names found in the current silver Multi-site offer table.",
+      "grain": "One row per distinct company_name present in silver.offers_multi_site.",
+      "use_when": [
+        "listing companies that currently have Multi-site offers",
+        "feeding gold.companies_complete_catalog with Multi-site company names"
+      ],
+      "avoid_when": [
+        "company profile attributes (only the name exists for this source)",
+        "companies without a current Multi-site offer"
+      ],
+      "freshness": "Rebuilt with overwrite by silver_multisite after the offers MERGE on the weekly job (Sundays 23:00 Europe/Madrid).",
+      "caveats": [
+        "Derived from silver.offers_multi_site.company_name with dropDuplicates; companies with no offer in the current table are absent.",
+        "Only the normalized and canonical company name is stored; no industry, size or rating exists for this source."
+      ],
+      "tags": {
+        "layer": "silver",
+        "domain": "job_offers",
+        "managed_by": "talent-market-lens",
+        "freshness": "weekly"
+      },
+      "columns": {
+        "company_name": {
+          "comment": "Company name normalized by silver_multisite (title case, collapsed whitespace, canonical aliases); distinct values from offers_multi_site.",
+          "tags": {
+            "sensitivity": "none"
+          },
+          "provenance": "silver_multisite.ipynb: distinct company_name from silver.offers_multi_site."
+        }
+      },
+      "known_quality": "Distinct company names from the current silver offers table; no attributes beyond company_name; refreshed by full overwrite.",
+      "primary_key": [
+        "company_name"
+      ]
+    },
+    "linkedin_companies": {
+      "comment": "Legacy LinkedIn company table kept in the prod catalog snapshot: company name with size, industry, description and a cleaned size band; not written by the current silver notebooks.",
+      "grain": "One row per company_name stored in the legacy LinkedIn company table (not maintained by the current notebooks).",
+      "use_when": [
+        "auditing legacy LinkedIn company data while it remains in prod",
+        "checking why a legacy table exists outside the current pipeline"
+      ],
+      "avoid_when": [
+        "current analytics (use gold.companies_complete_catalog or silver.companies_linkedin)",
+        "assuming the table is refreshed by the weekly job"
+      ],
+      "freshness": "Not refreshed by the current notebooks; legacy table present in the prod catalog snapshot and absent from the dev snapshot; current LinkedIn output is silver.companies_linkedin.",
+      "caveats": [
+        "Legacy table: no current silver notebook writes it; the active LinkedIn company output is silver.companies_linkedin (size folded into a single cleaned company_size).",
+        "Both company_size and company_size_clean exist, suggesting an earlier load stored the raw size and the cleaned band side by side; row counts and refresh history were not verified in this phase.",
+        "Absent from the dev catalog snapshot in the inventory reference; declared as a dev environment exception rather than excluded.",
+        "It is not part of the current pipeline inputs or outputs."
+      ],
+      "tags": {
+        "layer": "silver",
+        "domain": "job_offers",
+        "managed_by": "talent-market-lens",
+        "freshness": "static"
+      },
+      "columns": {
+        "company_name": {
+          "comment": "Company name stored in the legacy LinkedIn company table.",
+          "tags": {
+            "sensitivity": "none"
+          },
+          "provenance": "Legacy LinkedIn company load; not produced by current notebooks (current equivalent: silver.companies_linkedin.company_name)."
+        },
+        "company_size": {
+          "comment": "Company size value stored in the legacy table; kept alongside the separate cleaned band in company_size_clean.",
+          "tags": {
+            "sensitivity": "none"
+          },
+          "provenance": "Legacy LinkedIn company load; current notebooks fold the cleaned band into silver.companies_linkedin.company_size."
+        },
+        "company_industry": {
+          "comment": "Company industry text stored in the legacy table when present.",
+          "tags": {
+            "sensitivity": "none"
+          },
+          "provenance": "Legacy LinkedIn company load; current equivalent: silver.companies_linkedin.company_industry."
+        },
+        "company_description": {
+          "comment": "Free-text company description stored in the legacy table when present; internal prose.",
+          "tags": {
+            "sensitivity": "internal"
+          },
+          "provenance": "Legacy LinkedIn company load; current equivalent: silver.companies_linkedin.company_description."
+        },
+        "company_size_clean": {
+          "comment": "Cleaned company size band stored in the legacy table alongside the raw company_size; the current rule buckets values from 2-10 up to 5001-10000, one top bucket above 10000, or unknown.",
+          "tags": {
+            "sensitivity": "none"
+          },
+          "provenance": "Legacy LinkedIn company load; current equivalent is computed into silver.companies_linkedin.company_size."
+        }
+      },
+      "known_quality": "Legacy table not produced or tested by the current code; uniqueness, freshness and column semantics beyond names are unverified; prefer silver.companies_linkedin for current data."
+    },
+    "offers_indeed": {
+      "comment": "Cleaned and enriched Indeed job offers from bronze.indeed: one row per deduplicated semantic group (title, company, city) with normalized salary annual values, work mode, seniority, role and skills; feeds gold.fact_offers.",
+      "grain": "One row per deduplicated Indeed offer group keyed by normalized title, company_name and location_city.",
+      "use_when": [
+        "source-level analysis or debugging below gold (including raw salary text and salary quality flags)",
+        "rebuilding or auditing gold.fact_offers inputs for Indeed",
+        "checking deterministic skill extraction and seniority classification before gold"
+      ],
+      "avoid_when": [
+        "cross-source market KPIs (use gold.fact_offers after cross-source deduplication)",
+        "expecting salary_min and salary_max columns (Indeed drops them and keeps annualized salary fields only)",
+        "exposing description_clean publicly (internal text; the public web export excludes it)"
+      ],
+      "freshness": "Weekly job (Sundays 23:00 Europe/Madrid) MERGEs groups whose bronze _ingest_date is in the lookback window (default 7 days); missing _ingest_date or force_full rebuilds the table.",
+      "caveats": [
+        "Unlike the other sources, offers_indeed does not keep salary_min or salary_max: numeric bounds and parsed salary_raw are annualized and only salary_min_annual and salary_max_annual remain.",
+        "salary_min_annual, salary_max_annual and salary_quality are computed by Enrich_Job_Offers_Dataframes in the original currency and period; they are not converted to EUR here (gold converts with dim_currency).",
+        "Rows are grouped by lower(trim(collapse(title|company_name|location_city))); within a group the latest posted_date and _ingest_date win, so offers sharing the normalized group keep one row per source.",
+        "description_clean is internal full-text content; skills are derived by regex from description_clean (skills_source=derived) and company and city are normalized by title case and canonical maps.",
+        "Incremental runs only recompute affected groups from _ingest_date (max minus lookback_days); companies_indeed is rebuilt separately by overwrite."
+      ],
+      "tags": {
+        "layer": "silver",
+        "domain": "job_offers",
+        "managed_by": "talent-market-lens",
+        "freshness": "weekly"
+      },
+      "columns": {
+        "job_id": {
+          "comment": "Indeed job identifier kept from bronze job_key for the surviving row; primary key within this source table.",
+          "tags": {
+            "sensitivity": "none"
+          },
+          "provenance": "silver_indeed offer selection from bronze.indeed source key."
+        },
+        "job_url": {
+          "comment": "URL of the original job posting on Indeed.",
+          "tags": {
+            "sensitivity": "none"
+          },
+          "provenance": "bronze.indeed URL field mapped to job_url in silver_indeed."
+        },
+        "title": {
+          "comment": "Job title as published in the offer.",
+          "tags": {
+            "sensitivity": "none"
+          }
+        },
+        "company_name": {
+          "comment": "Company name normalized to title case with collapsed whitespace and canonical alias mapping (major-company aliases grouped).",
+          "tags": {
+            "sensitivity": "none"
+          },
+          "provenance": "silver_indeed.ipynb apply_company_normalization and apply_company_canonical over bronze.indeed.company."
+        },
+        "location_city": {
+          "comment": "City normalized to the canonical English name where recognized (trimmed); original trimmed value when unknown; empty string when missing.",
+          "tags": {
+            "sensitivity": "none"
+          },
+          "provenance": "Enrich_Job_Offers_Dataframes add_location_fill with normalize_location_city (de.location_city_normalized_column)."
+        },
+        "location_region": {
+          "comment": "Region, state or autonomous community translated to canonical English names where recognized and inferred from the city when missing; empty string when unknown.",
+          "tags": {
+            "sensitivity": "none"
+          },
+          "provenance": "Enrich_Job_Offers_Dataframes add_location_fill region normalization and fill."
+        },
+        "location_country": {
+          "comment": "Country translated to the canonical English name where recognized and inferred from the city when missing; empty string when unknown.",
+          "tags": {
+            "sensitivity": "none"
+          },
+          "provenance": "Enrich_Job_Offers_Dataframes add_location_fill country normalization and fill."
+        },
+        "posted_date": {
+          "comment": "Posting date used for analysis: the original posting date when available, otherwise filled from scraped_date (see posted_date_source).",
+          "tags": {
+            "sensitivity": "none"
+          },
+          "provenance": "Enrich_Job_Offers_Dataframes add_posted_date_fill over bronze.indeed.posted_date."
+        },
+        "is_salary_available": {
+          "comment": "True when salary_raw is non-empty at source, false otherwise; it does not guarantee a valid converted EUR salary.",
+          "tags": {
+            "sensitivity": "none"
+          },
+          "provenance": "silver_indeed.prepare_bronze when(salary_raw != '', true).otherwise(false)."
+        },
+        "salary_currency": {
+          "comment": "Salary currency fixed to EUR by silver_indeed (the source targets Spain only).",
+          "tags": {
+            "sensitivity": "none"
+          },
+          "provenance": "silver_indeed.prepare_bronze literal EUR."
+        },
+        "salary_raw": {
+          "comment": "Raw salary text as published by Indeed.",
+          "tags": {
+            "sensitivity": "none"
+          },
+          "provenance": "bronze.indeed.salary_text renamed to salary_raw."
+        },
+        "experience_level": {
+          "comment": "Seniority category normalized to a closed set: Unknown, Intern, Junior, Mid-Senior, Senior, Executive; derived from title first and description second, normalizing existing values.",
+          "tags": {
+            "sensitivity": "none"
+          },
+          "allowed_values": [
+            "Unknown",
+            "Intern",
+            "Junior",
+            "Mid-Senior",
+            "Senior",
+            "Executive"
+          ],
+          "provenance": "Enrich_Job_Offers_Dataframes experience_level normalization and cascade."
+        },
+        "description_clean": {
+          "comment": "Plain-text job description from bronze description_text (HTML stripped at scrape); internal content used for analysis and AI extraction.",
+          "tags": {
+            "sensitivity": "internal"
+          },
+          "provenance": "silver_indeed.prepare_bronze renames description_text to description_clean."
+        },
+        "skills": {
+          "comment": "Array of deterministic non-AI skill names: source-provided skills reused when present (skills_source=existing), otherwise canonical skills extracted by regex from description_clean (skills_source=derived); empty array when none.",
+          "tags": {
+            "sensitivity": "none"
+          },
+          "provenance": "Enrich_Job_Offers_Dataframes enrich skills: source-provided value reused when present (skills_source=existing), otherwise regex canonicalization over description_clean (skills_source=derived)."
+        },
+        "source_scraper": {
+          "comment": "Source scraper label fixed to Indeed.",
+          "tags": {
+            "sensitivity": "none"
+          },
+          "allowed_values": [
+            "Indeed"
+          ],
+          "provenance": "silver_indeed.prepare_bronze literal Indeed."
+        },
+        "search_role": {
+          "comment": "Search keyword or role used by the scraper to find the offer.",
+          "tags": {
+            "sensitivity": "none"
+          },
+          "provenance": "bronze.indeed.search_term renamed to search_role."
+        },
+        "_ingest_date": {
+          "comment": "Bronze ingest date carried from the source row; watermark for the incremental MERGE window (default lookback 7 days).",
+          "tags": {
+            "sensitivity": "none"
+          },
+          "provenance": "bronze.indeed._ingest_date; Silver_Incremental window watermark."
+        },
+        "skills_source": {
+          "comment": "Origin of skills: existing when source-provided skills were kept, derived when extracted from description_clean, empty when none.",
+          "tags": {
+            "sensitivity": "none"
+          },
+          "allowed_values": [
+            "existing",
+            "derived"
+          ],
+          "provenance": "Enrich_Job_Offers_Dataframes add_traceability skills_source."
+        },
+        "experience_level_source": {
+          "comment": "Origin of experience_level: existing when normalized from an existing value, title when derived from the title, description when derived from the description, empty when none.",
+          "tags": {
+            "sensitivity": "none"
+          },
+          "allowed_values": [
+            "existing",
+            "title",
+            "description"
+          ],
+          "provenance": "Enrich_Job_Offers_Dataframes add_traceability experience_level_source."
+        },
+        "employment_type": {
+          "comment": "Employment type inferred from title first and description second: Internship, Part Time, Contract or Full Time; empty when not recognized.",
+          "tags": {
+            "sensitivity": "none"
+          },
+          "allowed_values": [
+            "Internship",
+            "Part Time",
+            "Contract",
+            "Full Time"
+          ],
+          "provenance": "Enrich_Job_Offers_Dataframes employment_type cascade."
+        },
+        "role_category": {
+          "comment": "Role category derived from the job title: Machine Learning & AI, Data Scientist, Analytics Engineer, Data Engineer, Data Analyst & BI, Data (Other) or Other.",
+          "tags": {
+            "sensitivity": "none"
+          },
+          "allowed_values": [
+            "Machine Learning & AI",
+            "Data Scientist",
+            "Analytics Engineer",
+            "Data Engineer",
+            "Data Analyst & BI",
+            "Data (Other)",
+            "Other"
+          ],
+          "provenance": "Enrich_Job_Offers_Dataframes role_category cascade on title."
+        },
+        "salary_source": {
+          "comment": "Origin of salary_min/salary_max and annual values: existing when the source provided a numeric min or max, parsed_raw when parsed from salary_raw, empty when no salary.",
+          "tags": {
+            "sensitivity": "none"
+          },
+          "allowed_values": [
+            "existing",
+            "parsed_raw"
+          ],
+          "provenance": "Enrich_Job_Offers_Dataframes add_traceability salary_source."
+        },
+        "salary_min_annual": {
+          "comment": "Annualized lower salary bound in the source currency (period factor applied); NULL when no valid salary, invalid amount or range, unknown period or outlier.",
+          "tags": {
+            "sensitivity": "none"
+          },
+          "unit": "source currency per year",
+          "provenance": "Enrich_Job_Offers_Dataframes add_salary_annual salary_min_annual."
+        },
+        "salary_max_annual": {
+          "comment": "Annualized upper salary bound in the source currency (period factor applied); NULL when no valid salary, invalid amount or range, unknown period or outlier.",
+          "tags": {
+            "sensitivity": "none"
+          },
+          "unit": "source currency per year",
+          "provenance": "Enrich_Job_Offers_Dataframes add_salary_annual salary_max_annual."
+        },
+        "salary_quality": {
+          "comment": "Quality flag of the salary: ok when a valid annual salary exists, missing without salary, invalid when <=0 or min>max, unknown_period when the period is unrecognized, outlier_review above plausibility bounds.",
+          "tags": {
+            "sensitivity": "none"
+          },
+          "allowed_values": [
+            "missing",
+            "invalid",
+            "unknown_period",
+            "outlier_review",
+            "ok"
+          ],
+          "provenance": "Enrich_Job_Offers_Dataframes salary_quality rules."
+        },
+        "salary_period": {
+          "comment": "Normalized salary period: YEAR, MONTH or WEEK; empty when unknown or sub-monthly (hour or day).",
+          "tags": {
+            "sensitivity": "none"
+          },
+          "allowed_values": [
+            "YEAR",
+            "MONTH",
+            "WEEK"
+          ],
+          "provenance": "Enrich_Job_Offers_Dataframes salary_period_norm renamed to salary_period in silver."
+        },
+        "work_mode": {
+          "comment": "Normalized work mode: Remote, Hybrid or On-site; empty when no mode is recognized (explicit source value normalized first, otherwise derived from title and description).",
+          "tags": {
+            "sensitivity": "none"
+          },
+          "allowed_values": [
+            "Remote",
+            "Hybrid",
+            "On-site"
+          ],
+          "provenance": "Enrich_Job_Offers_Dataframes work_mode_norm renamed to work_mode in silver."
+        },
+        "work_mode_source": {
+          "comment": "Origin of work_mode: explicit when the source value was recognized, derived when inferred from title and description, empty when none.",
+          "tags": {
+            "sensitivity": "none"
+          },
+          "allowed_values": [
+            "explicit",
+            "derived"
+          ],
+          "provenance": "Enrich_Job_Offers_Dataframes add_traceability work_mode_source."
+        },
+        "posted_date_raw": {
+          "comment": "Original posting date before fallback fill (from bronze posted_date); NULL when the source did not publish a date.",
+          "tags": {
+            "sensitivity": "none"
+          },
+          "provenance": "Enrich_Job_Offers_Dataframes add_posted_date_fill snapshot before fill."
+        },
+        "scraped_date": {
+          "comment": "Date of the scrape timestamp, falling back to the bronze _ingest_date when the scrape timestamp is missing.",
+          "tags": {
+            "sensitivity": "none"
+          },
+          "provenance": "Enrich_Job_Offers_Dataframes add_posted_date_fill scraped_date (to_date(scraped_at), else to_date(_ingest_date))."
+        },
+        "posted_date_source": {
+          "comment": "Origin of posted_date: posted when an original posting date exists, scraped when filled from scraped_date, empty when neither exists.",
+          "tags": {
+            "sensitivity": "none"
+          },
+          "allowed_values": [
+            "posted",
+            "scraped"
+          ],
+          "provenance": "Enrich_Job_Offers_Dataframes add_posted_date_fill."
+        }
+      },
+      "known_quality": "Semantic dedup inside Indeed; salary quality flag explicit; annual amounts in source currency; skills deterministic (regex-based) with source traceability; not cross-source deduplicated.",
+      "primary_key": [
+        "job_id"
+      ]
+    },
+    "offers_infojobs": {
+      "comment": "Cleaned and enriched InfoJobs job offers from bronze.infojobs: one row per deduplicated semantic group (title, company, city) with normalized salary annual values, work mode, seniority, role and skills; feeds gold.fact_offers.",
+      "grain": "One row per deduplicated InfoJobs offer group keyed by normalized title, company_name and location_city.",
+      "use_when": [
+        "source-level analysis or debugging below gold (including raw salary text and salary quality flags)",
+        "rebuilding or auditing gold.fact_offers inputs for InfoJobs",
+        "checking deterministic skill extraction and seniority classification before gold"
+      ],
+      "avoid_when": [
+        "cross-source market KPIs (use gold.fact_offers after cross-source deduplication)",
+        "expecting full long descriptions (description_clean comes from the InfoJobs listing snippet)",
+        "exposing description_clean publicly (internal text; the public web export excludes it)"
+      ],
+      "freshness": "Weekly job (Sundays 23:00 Europe/Madrid) MERGEs groups whose bronze _ingest_date is in the lookback window (default 7 days); missing _ingest_date or force_full rebuilds the table.",
+      "caveats": [
+        "InfoJobs keeps salary_min and salary_max from salario_min and salario_max; salary_min_annual and salary_max_annual are annualized in the source currency and salary_quality flags quality issues.",
+        "description_clean comes from the InfoJobs description snippet (descripcion_snippet), so it is shorter than a full posting; source_scraper comes from the fuente field (default infojobs).",
+        "Rows are grouped by lower(trim(collapse(title|company_name|location_city))); within a group the latest posted_date and _ingest_date win, so offers sharing the normalized group keep one row per source.",
+        "skills and experience_level start empty in silver and are derived by enrichment (regex skills from description_clean; seniority from title then description); company and city normalization is applied.",
+        "Incremental runs only recompute affected groups from _ingest_date (max minus lookback_days); companies_infojobs is rebuilt separately from the current offers."
+      ],
+      "tags": {
+        "layer": "silver",
+        "domain": "job_offers",
+        "managed_by": "talent-market-lens",
+        "freshness": "weekly"
+      },
+      "columns": {
+        "job_id": {
+          "comment": "InfoJobs offer identifier kept from bronze id_oferta for the surviving row; primary key within this source table.",
+          "tags": {
+            "sensitivity": "none"
+          },
+          "provenance": "silver_infojobs offer selection from bronze.infojobs source key."
+        },
+        "job_url": {
+          "comment": "URL of the original job posting on InfoJobs.",
+          "tags": {
+            "sensitivity": "none"
+          },
+          "provenance": "bronze.infojobs URL field mapped to job_url in silver_infojobs."
+        },
+        "title": {
+          "comment": "Job title as published in the offer.",
+          "tags": {
+            "sensitivity": "none"
+          }
+        },
+        "company_name": {
+          "comment": "Company name normalized to title case with collapsed whitespace and canonical alias mapping (major-company aliases grouped).",
+          "tags": {
+            "sensitivity": "none"
+          },
+          "provenance": "silver_infojobs.ipynb apply_company_normalization and apply_company_canonical over bronze.infojobs.empresa."
+        },
+        "location_city": {
+          "comment": "City normalized to the canonical English name where recognized (trimmed); original trimmed value when unknown; empty string when missing.",
+          "tags": {
+            "sensitivity": "none"
+          },
+          "provenance": "Enrich_Job_Offers_Dataframes add_location_fill with normalize_location_city (de.location_city_normalized_column)."
+        },
+        "location_region": {
+          "comment": "Region, state or autonomous community translated to canonical English names where recognized and inferred from the city when missing; empty string when unknown.",
+          "tags": {
+            "sensitivity": "none"
+          },
+          "provenance": "Enrich_Job_Offers_Dataframes add_location_fill region normalization and fill."
+        },
+        "location_country": {
+          "comment": "Country translated to the canonical English name where recognized and inferred from the city when missing; empty string when unknown.",
+          "tags": {
+            "sensitivity": "none"
+          },
+          "provenance": "Enrich_Job_Offers_Dataframes add_location_fill country normalization and fill."
+        },
+        "posted_date": {
+          "comment": "Posting date used for analysis: the original posting date when available, otherwise filled from scraped_date (see posted_date_source).",
+          "tags": {
+            "sensitivity": "none"
+          },
+          "provenance": "Enrich_Job_Offers_Dataframes add_posted_date_fill over bronze.infojobs.fecha_publicacion."
+        },
+        "is_salary_available": {
+          "comment": "True when salary_raw is non-empty at source, false otherwise; it does not guarantee a valid converted EUR salary.",
+          "tags": {
+            "sensitivity": "none"
+          },
+          "provenance": "silver_infojobs.prepare_bronze when(salary_raw != '', true).otherwise(false)."
+        },
+        "salary_currency": {
+          "comment": "Salary currency code as provided by InfoJobs or detected from salary_raw; empty string when unknown.",
+          "tags": {
+            "sensitivity": "none"
+          },
+          "provenance": "bronze.infojobs.moneda; Enrich fills from salary_raw when blank."
+        },
+        "salary_min": {
+          "comment": "Lower bound of the source salary range in the source currency and period; existing value kept, otherwise parsed from salary_raw; NULL when not available.",
+          "tags": {
+            "sensitivity": "none"
+          },
+          "unit": "source currency units",
+          "provenance": "bronze.infojobs.salario_min/salario_max; Enrich parses salary_raw when NULL."
+        },
+        "salary_max": {
+          "comment": "Upper bound of the source salary range in the source currency and period; existing value kept, otherwise parsed from salary_raw; NULL when not available.",
+          "tags": {
+            "sensitivity": "none"
+          },
+          "unit": "source currency units",
+          "provenance": "bronze.infojobs.salario_min/salario_max; Enrich parses salary_raw when NULL."
+        },
+        "salary_raw": {
+          "comment": "Raw salary text as published by InfoJobs.",
+          "tags": {
+            "sensitivity": "none"
+          },
+          "provenance": "bronze.infojobs.salario_raw renamed to salary_raw."
+        },
+        "experience_level": {
+          "comment": "Seniority category normalized to a closed set: Unknown, Intern, Junior, Mid-Senior, Senior, Executive; derived from title first and description second, normalizing existing values.",
+          "tags": {
+            "sensitivity": "none"
+          },
+          "allowed_values": [
+            "Unknown",
+            "Intern",
+            "Junior",
+            "Mid-Senior",
+            "Senior",
+            "Executive"
+          ],
+          "provenance": "Enrich_Job_Offers_Dataframes experience_level normalization and cascade."
+        },
+        "description_clean": {
+          "comment": "Description text from bronze descripcion_snippet (a short listing snippet, not the full posting); internal content used for analysis and AI extraction.",
+          "tags": {
+            "sensitivity": "internal"
+          },
+          "provenance": "silver_infojobs.prepare_bronze renames descripcion_snippet to description_clean."
+        },
+        "skills": {
+          "comment": "Array of deterministic non-AI skill names: source-provided skills reused when present (skills_source=existing), otherwise canonical skills extracted by regex from description_clean (skills_source=derived); empty array when none.",
+          "tags": {
+            "sensitivity": "none"
+          },
+          "provenance": "Enrich_Job_Offers_Dataframes enrich skills: source-provided value reused when present (skills_source=existing), otherwise regex canonicalization over description_clean (skills_source=derived)."
+        },
+        "source_scraper": {
+          "comment": "Source scraper label from bronze fuente (default infojobs).",
+          "tags": {
+            "sensitivity": "none"
+          },
+          "provenance": "silver_infojobs.prepare_bronze renames fuente to source_scraper."
+        },
+        "search_role": {
+          "comment": "Search keyword or role used by the scraper to find the offer.",
+          "tags": {
+            "sensitivity": "none"
+          },
+          "provenance": "bronze.infojobs.keyword_buscada renamed to search_role."
+        },
+        "_ingest_date": {
+          "comment": "Bronze ingest date carried from the source row; watermark for the incremental MERGE window (default lookback 7 days).",
+          "tags": {
+            "sensitivity": "none"
+          },
+          "provenance": "bronze.infojobs._ingest_date; Silver_Incremental window watermark."
+        },
+        "skills_source": {
+          "comment": "Origin of skills: existing when source-provided skills were kept, derived when extracted from description_clean, empty when none.",
+          "tags": {
+            "sensitivity": "none"
+          },
+          "allowed_values": [
+            "existing",
+            "derived"
+          ],
+          "provenance": "Enrich_Job_Offers_Dataframes add_traceability skills_source."
+        },
+        "experience_level_source": {
+          "comment": "Origin of experience_level: existing when normalized from an existing value, title when derived from the title, description when derived from the description, empty when none.",
+          "tags": {
+            "sensitivity": "none"
+          },
+          "allowed_values": [
+            "existing",
+            "title",
+            "description"
+          ],
+          "provenance": "Enrich_Job_Offers_Dataframes add_traceability experience_level_source."
+        },
+        "employment_type": {
+          "comment": "Employment type inferred from title first and description second: Internship, Part Time, Contract or Full Time; empty when not recognized.",
+          "tags": {
+            "sensitivity": "none"
+          },
+          "allowed_values": [
+            "Internship",
+            "Part Time",
+            "Contract",
+            "Full Time"
+          ],
+          "provenance": "Enrich_Job_Offers_Dataframes employment_type cascade."
+        },
+        "role_category": {
+          "comment": "Role category derived from the job title: Machine Learning & AI, Data Scientist, Analytics Engineer, Data Engineer, Data Analyst & BI, Data (Other) or Other.",
+          "tags": {
+            "sensitivity": "none"
+          },
+          "allowed_values": [
+            "Machine Learning & AI",
+            "Data Scientist",
+            "Analytics Engineer",
+            "Data Engineer",
+            "Data Analyst & BI",
+            "Data (Other)",
+            "Other"
+          ],
+          "provenance": "Enrich_Job_Offers_Dataframes role_category cascade on title."
+        },
+        "salary_source": {
+          "comment": "Origin of salary_min/salary_max and annual values: existing when the source provided a numeric min or max, parsed_raw when parsed from salary_raw, empty when no salary.",
+          "tags": {
+            "sensitivity": "none"
+          },
+          "allowed_values": [
+            "existing",
+            "parsed_raw"
+          ],
+          "provenance": "Enrich_Job_Offers_Dataframes add_traceability salary_source."
+        },
+        "salary_min_annual": {
+          "comment": "Annualized lower salary bound in the source currency (period factor applied); NULL when no valid salary, invalid amount or range, unknown period or outlier.",
+          "tags": {
+            "sensitivity": "none"
+          },
+          "unit": "source currency per year",
+          "provenance": "Enrich_Job_Offers_Dataframes add_salary_annual salary_min_annual."
+        },
+        "salary_max_annual": {
+          "comment": "Annualized upper salary bound in the source currency (period factor applied); NULL when no valid salary, invalid amount or range, unknown period or outlier.",
+          "tags": {
+            "sensitivity": "none"
+          },
+          "unit": "source currency per year",
+          "provenance": "Enrich_Job_Offers_Dataframes add_salary_annual salary_max_annual."
+        },
+        "salary_quality": {
+          "comment": "Quality flag of the salary: ok when a valid annual salary exists, missing without salary, invalid when <=0 or min>max, unknown_period when the period is unrecognized, outlier_review above plausibility bounds.",
+          "tags": {
+            "sensitivity": "none"
+          },
+          "allowed_values": [
+            "missing",
+            "invalid",
+            "unknown_period",
+            "outlier_review",
+            "ok"
+          ],
+          "provenance": "Enrich_Job_Offers_Dataframes salary_quality rules."
+        },
+        "salary_period": {
+          "comment": "Normalized salary period: YEAR, MONTH or WEEK; empty when unknown or sub-monthly (hour or day).",
+          "tags": {
+            "sensitivity": "none"
+          },
+          "allowed_values": [
+            "YEAR",
+            "MONTH",
+            "WEEK"
+          ],
+          "provenance": "Enrich_Job_Offers_Dataframes salary_period_norm renamed to salary_period in silver."
+        },
+        "work_mode": {
+          "comment": "Normalized work mode: Remote, Hybrid or On-site; empty when no mode is recognized (explicit source value normalized first, otherwise derived from title and description).",
+          "tags": {
+            "sensitivity": "none"
+          },
+          "allowed_values": [
+            "Remote",
+            "Hybrid",
+            "On-site"
+          ],
+          "provenance": "Enrich_Job_Offers_Dataframes work_mode_norm renamed to work_mode in silver."
+        },
+        "work_mode_source": {
+          "comment": "Origin of work_mode: explicit when the source value was recognized, derived when inferred from title and description, empty when none.",
+          "tags": {
+            "sensitivity": "none"
+          },
+          "allowed_values": [
+            "explicit",
+            "derived"
+          ],
+          "provenance": "Enrich_Job_Offers_Dataframes add_traceability work_mode_source."
+        },
+        "posted_date_raw": {
+          "comment": "Original posting date before fallback fill (from bronze fecha_publicacion); NULL when the source did not publish a date.",
+          "tags": {
+            "sensitivity": "none"
+          },
+          "provenance": "Enrich_Job_Offers_Dataframes add_posted_date_fill snapshot before fill."
+        },
+        "scraped_date": {
+          "comment": "Date of the scrape timestamp, falling back to the bronze _ingest_date when the scrape timestamp is missing.",
+          "tags": {
+            "sensitivity": "none"
+          },
+          "provenance": "Enrich_Job_Offers_Dataframes add_posted_date_fill scraped_date (to_date(scraped_at), else to_date(_ingest_date))."
+        },
+        "posted_date_source": {
+          "comment": "Origin of posted_date: posted when an original posting date exists, scraped when filled from scraped_date, empty when neither exists.",
+          "tags": {
+            "sensitivity": "none"
+          },
+          "allowed_values": [
+            "posted",
+            "scraped"
+          ],
+          "provenance": "Enrich_Job_Offers_Dataframes add_posted_date_fill."
+        }
+      },
+      "known_quality": "Semantic dedup inside InfoJobs; salary quality flag explicit; annual amounts in source currency; skills deterministic (regex-based) with source traceability; not cross-source deduplicated.",
+      "primary_key": [
+        "job_id"
+      ]
+    },
+    "offers_linkedin": {
+      "comment": "Cleaned and enriched LinkedIn job offers from bronze.linkedin: one row per deduplicated semantic group (title, company, city) with normalized salary annual values, work mode, seniority, role and skills; feeds gold.fact_offers.",
+      "grain": "One row per deduplicated LinkedIn offer group keyed by normalized title, company_name and location_city.",
+      "use_when": [
+        "source-level analysis or debugging below gold (including raw salary text and salary quality flags)",
+        "rebuilding or auditing gold.fact_offers inputs for LinkedIn",
+        "checking structured origin skills and seniority classification before gold"
+      ],
+      "avoid_when": [
+        "cross-source market KPIs (use gold.fact_offers after cross-source deduplication)",
+        "assuming skills_source=existing for every row (some offers fall back to regex derivation)",
+        "exposing description_clean publicly (internal text; the public web export excludes it)"
+      ],
+      "freshness": "Weekly job (Sundays 23:00 Europe/Madrid) MERGEs groups whose bronze _ingest_date is in the lookback window (default 7 days); missing _ingest_date or force_full rebuilds the table.",
+      "caveats": [
+        "LinkedIn provides structured skills (array) at origin; existing skills are reused when present (skills_source=existing) and otherwise canonical skills are extracted by regex from description_clean (skills_source=derived).",
+        "salary_min and salary_max are kept when present (or parsed from salary_raw); salary_min_annual and salary_max_annual are annualized in the source currency and salary_quality flags quality issues; conversion to EUR happens in gold.",
+        "posted_date is taken from posted_datetime when present, otherwise derived from posted_relative against scraped_at, and finally filled from scraped_date; posted_date_raw and posted_date_source record the original value and origin.",
+        "Rows are grouped by lower(trim(collapse(title|company_name|location_city))); within a group the latest posted_date and _ingest_date win, so offers sharing the normalized group keep one row per source.",
+        "description_clean is internal full text from description_full; work mode, seniority and employment type are normalized from LinkedIn text by enrichment; incremental runs recompute affected groups only."
+      ],
+      "tags": {
+        "layer": "silver",
+        "domain": "job_offers",
+        "managed_by": "talent-market-lens",
+        "freshness": "weekly"
+      },
+      "columns": {
+        "job_id": {
+          "comment": "LinkedIn job identifier kept from bronze job_id for the surviving row; primary key within this source table.",
+          "tags": {
+            "sensitivity": "none"
+          },
+          "provenance": "silver_linkedin offer selection from bronze.linkedin source key."
+        },
+        "job_url": {
+          "comment": "URL of the original job posting on LinkedIn.",
+          "tags": {
+            "sensitivity": "none"
+          },
+          "provenance": "bronze.linkedin URL field mapped to job_url in silver_linkedin."
+        },
+        "title": {
+          "comment": "Job title as published in the offer.",
+          "tags": {
+            "sensitivity": "none"
+          }
+        },
+        "company_name": {
+          "comment": "Company name normalized to title case with collapsed whitespace and canonical alias mapping (major-company aliases grouped).",
+          "tags": {
+            "sensitivity": "none"
+          },
+          "provenance": "silver_linkedin.ipynb apply_company_normalization and apply_company_canonical over bronze.linkedin.company_name."
+        },
+        "location_city": {
+          "comment": "City normalized to the canonical English name where recognized (trimmed); original trimmed value when unknown; empty string when missing.",
+          "tags": {
+            "sensitivity": "none"
+          },
+          "provenance": "Enrich_Job_Offers_Dataframes add_location_fill with normalize_location_city (de.location_city_normalized_column)."
+        },
+        "location_region": {
+          "comment": "Region, state or autonomous community translated to canonical English names where recognized and inferred from the city when missing; empty string when unknown.",
+          "tags": {
+            "sensitivity": "none"
+          },
+          "provenance": "Enrich_Job_Offers_Dataframes add_location_fill region normalization and fill."
+        },
+        "location_country": {
+          "comment": "Country translated to the canonical English name where recognized and inferred from the city when missing; empty string when unknown.",
+          "tags": {
+            "sensitivity": "none"
+          },
+          "provenance": "Enrich_Job_Offers_Dataframes add_location_fill country normalization and fill."
+        },
+        "posted_date": {
+          "comment": "Posting date used for analysis: the original posting date when available, otherwise filled from scraped_date (see posted_date_source).",
+          "tags": {
+            "sensitivity": "none"
+          },
+          "provenance": "Enrich_Job_Offers_Dataframes add_posted_date_fill over the LinkedIn date (posted_datetime or posted_relative against scraped_at)."
+        },
+        "is_salary_available": {
+          "comment": "True when salary_raw is non-empty at source, false otherwise; it does not guarantee a valid converted EUR salary.",
+          "tags": {
+            "sensitivity": "none"
+          },
+          "provenance": "silver_linkedin.prepare_bronze when(salary_raw != '', true).otherwise(false)."
+        },
+        "salary_currency": {
+          "comment": "Salary currency as provided by LinkedIn or detected from salary_raw; empty string when unknown.",
+          "tags": {
+            "sensitivity": "none"
+          },
+          "provenance": "bronze.linkedin.salary_currency; Enrich fills from salary_raw when blank."
+        },
+        "salary_min": {
+          "comment": "Lower bound of the source salary range in the source currency and period; existing value kept, otherwise parsed from salary_raw; NULL when not available.",
+          "tags": {
+            "sensitivity": "none"
+          },
+          "unit": "source currency units",
+          "provenance": "bronze.linkedin.salary_min/salary_max; Enrich parses salary_raw when NULL."
+        },
+        "salary_max": {
+          "comment": "Upper bound of the source salary range in the source currency and period; existing value kept, otherwise parsed from salary_raw; NULL when not available.",
+          "tags": {
+            "sensitivity": "none"
+          },
+          "unit": "source currency units",
+          "provenance": "bronze.linkedin.salary_min/salary_max; Enrich parses salary_raw when NULL."
+        },
+        "salary_raw": {
+          "comment": "Raw salary text as published by LinkedIn.",
+          "tags": {
+            "sensitivity": "none"
+          },
+          "provenance": "bronze.linkedin.salary_raw."
+        },
+        "experience_level": {
+          "comment": "Seniority category normalized to a closed set: Unknown, Intern, Junior, Mid-Senior, Senior, Executive; derived from title first and description second, normalizing existing values.",
+          "tags": {
+            "sensitivity": "none"
+          },
+          "allowed_values": [
+            "Unknown",
+            "Intern",
+            "Junior",
+            "Mid-Senior",
+            "Senior",
+            "Executive"
+          ],
+          "provenance": "Enrich_Job_Offers_Dataframes experience_level normalization and cascade."
+        },
+        "description_clean": {
+          "comment": "Full plain-text job description from bronze description_full; internal content used for analysis and AI extraction.",
+          "tags": {
+            "sensitivity": "internal"
+          },
+          "provenance": "silver_linkedin.prepare_bronze renames description_full to description_clean."
+        },
+        "skills": {
+          "comment": "Array of deterministic non-AI skill names: source-provided skills reused when present (skills_source=existing), otherwise canonical skills extracted by regex from description_clean (skills_source=derived); empty array when none.",
+          "tags": {
+            "sensitivity": "none"
+          },
+          "provenance": "Enrich_Job_Offers_Dataframes enrich skills: source-provided value reused when present (skills_source=existing), otherwise regex canonicalization over description_clean (skills_source=derived)."
+        },
+        "source_scraper": {
+          "comment": "Source scraper label fixed to Linkedin.",
+          "tags": {
+            "sensitivity": "none"
+          },
+          "allowed_values": [
+            "Linkedin"
+          ],
+          "provenance": "silver_linkedin.prepare_bronze literal Linkedin."
+        },
+        "search_role": {
+          "comment": "Search keyword or role used by the scraper to find the offer.",
+          "tags": {
+            "sensitivity": "none"
+          },
+          "provenance": "bronze.linkedin.search_role."
+        },
+        "_ingest_date": {
+          "comment": "Bronze ingest date carried from the source row; watermark for the incremental MERGE window (default lookback 7 days).",
+          "tags": {
+            "sensitivity": "none"
+          },
+          "provenance": "bronze.linkedin._ingest_date; Silver_Incremental window watermark."
+        },
+        "skills_source": {
+          "comment": "Origin of skills: existing when source-provided skills were kept, derived when extracted from description_clean, empty when none.",
+          "tags": {
+            "sensitivity": "none"
+          },
+          "allowed_values": [
+            "existing",
+            "derived"
+          ],
+          "provenance": "Enrich_Job_Offers_Dataframes add_traceability skills_source."
+        },
+        "experience_level_source": {
+          "comment": "Origin of experience_level: existing when normalized from an existing value, title when derived from the title, description when derived from the description, empty when none.",
+          "tags": {
+            "sensitivity": "none"
+          },
+          "allowed_values": [
+            "existing",
+            "title",
+            "description"
+          ],
+          "provenance": "Enrich_Job_Offers_Dataframes add_traceability experience_level_source."
+        },
+        "employment_type": {
+          "comment": "Employment type inferred from title first and description second: Internship, Part Time, Contract or Full Time; empty when not recognized.",
+          "tags": {
+            "sensitivity": "none"
+          },
+          "allowed_values": [
+            "Internship",
+            "Part Time",
+            "Contract",
+            "Full Time"
+          ],
+          "provenance": "Enrich_Job_Offers_Dataframes employment_type cascade."
+        },
+        "role_category": {
+          "comment": "Role category derived from the job title: Machine Learning & AI, Data Scientist, Analytics Engineer, Data Engineer, Data Analyst & BI, Data (Other) or Other.",
+          "tags": {
+            "sensitivity": "none"
+          },
+          "allowed_values": [
+            "Machine Learning & AI",
+            "Data Scientist",
+            "Analytics Engineer",
+            "Data Engineer",
+            "Data Analyst & BI",
+            "Data (Other)",
+            "Other"
+          ],
+          "provenance": "Enrich_Job_Offers_Dataframes role_category cascade on title."
+        },
+        "salary_source": {
+          "comment": "Origin of salary_min/salary_max and annual values: existing when the source provided a numeric min or max, parsed_raw when parsed from salary_raw, empty when no salary.",
+          "tags": {
+            "sensitivity": "none"
+          },
+          "allowed_values": [
+            "existing",
+            "parsed_raw"
+          ],
+          "provenance": "Enrich_Job_Offers_Dataframes add_traceability salary_source."
+        },
+        "salary_min_annual": {
+          "comment": "Annualized lower salary bound in the source currency (period factor applied); NULL when no valid salary, invalid amount or range, unknown period or outlier.",
+          "tags": {
+            "sensitivity": "none"
+          },
+          "unit": "source currency per year",
+          "provenance": "Enrich_Job_Offers_Dataframes add_salary_annual salary_min_annual."
+        },
+        "salary_max_annual": {
+          "comment": "Annualized upper salary bound in the source currency (period factor applied); NULL when no valid salary, invalid amount or range, unknown period or outlier.",
+          "tags": {
+            "sensitivity": "none"
+          },
+          "unit": "source currency per year",
+          "provenance": "Enrich_Job_Offers_Dataframes add_salary_annual salary_max_annual."
+        },
+        "salary_quality": {
+          "comment": "Quality flag of the salary: ok when a valid annual salary exists, missing without salary, invalid when <=0 or min>max, unknown_period when the period is unrecognized, outlier_review above plausibility bounds.",
+          "tags": {
+            "sensitivity": "none"
+          },
+          "allowed_values": [
+            "missing",
+            "invalid",
+            "unknown_period",
+            "outlier_review",
+            "ok"
+          ],
+          "provenance": "Enrich_Job_Offers_Dataframes salary_quality rules."
+        },
+        "salary_period": {
+          "comment": "Normalized salary period: YEAR, MONTH or WEEK; empty when unknown or sub-monthly (hour or day).",
+          "tags": {
+            "sensitivity": "none"
+          },
+          "allowed_values": [
+            "YEAR",
+            "MONTH",
+            "WEEK"
+          ],
+          "provenance": "Enrich_Job_Offers_Dataframes salary_period_norm renamed to salary_period in silver."
+        },
+        "work_mode": {
+          "comment": "Normalized work mode: Remote, Hybrid or On-site; empty when no mode is recognized (explicit source value normalized first, otherwise derived from title and description).",
+          "tags": {
+            "sensitivity": "none"
+          },
+          "allowed_values": [
+            "Remote",
+            "Hybrid",
+            "On-site"
+          ],
+          "provenance": "Enrich_Job_Offers_Dataframes work_mode_norm renamed to work_mode in silver."
+        },
+        "work_mode_source": {
+          "comment": "Origin of work_mode: explicit when the source value was recognized, derived when inferred from title and description, empty when none.",
+          "tags": {
+            "sensitivity": "none"
+          },
+          "allowed_values": [
+            "explicit",
+            "derived"
+          ],
+          "provenance": "Enrich_Job_Offers_Dataframes add_traceability work_mode_source."
+        },
+        "posted_date_raw": {
+          "comment": "Original posting date before fallback fill (from posted_datetime when present, otherwise from posted_relative against scraped_at); NULL when neither yields a date.",
+          "tags": {
+            "sensitivity": "none"
+          },
+          "provenance": "Enrich_Job_Offers_Dataframes add_posted_date_fill snapshot before fill."
+        },
+        "scraped_date": {
+          "comment": "Date of the scrape timestamp, falling back to the bronze _ingest_date when the scrape timestamp is missing.",
+          "tags": {
+            "sensitivity": "none"
+          },
+          "provenance": "Enrich_Job_Offers_Dataframes add_posted_date_fill scraped_date (to_date(scraped_at), else to_date(_ingest_date))."
+        },
+        "posted_date_source": {
+          "comment": "Origin of posted_date: posted when an original posting date exists, scraped when filled from scraped_date, empty when neither exists.",
+          "tags": {
+            "sensitivity": "none"
+          },
+          "allowed_values": [
+            "posted",
+            "scraped"
+          ],
+          "provenance": "Enrich_Job_Offers_Dataframes add_posted_date_fill."
+        }
+      },
+      "known_quality": "Semantic dedup inside LinkedIn; salary quality flag explicit; annual amounts in source currency; source-provided skills reused with regex fallback; not cross-source deduplicated.",
+      "primary_key": [
+        "job_id"
+      ]
+    },
+    "offers_multi_site": {
+      "comment": "Cleaned and enriched Multi-site job offers from bronze.multi_site (six portals): one row per deduplicated semantic group (title, company, city) with normalized salary annual values, work mode, seniority, role and skills; feeds gold.fact_offers.",
+      "grain": "One row per deduplicated Multi-site offer group keyed by normalized title, company_name and location_city across portals.",
+      "use_when": [
+        "source-level analysis or debugging below gold for the Multi-site portals",
+        "inspecting salary disclosure and portal source_scraper values",
+        "rebuilding or auditing gold.fact_offers inputs for Multi-site"
+      ],
+      "avoid_when": [
+        "cross-source market KPIs (use gold.fact_offers after cross-source deduplication)",
+        "assuming job_id alone identifies an offer in bronze (source_scraper is the portal site)",
+        "exposing description_clean publicly (internal text; the public web export excludes it)"
+      ],
+      "freshness": "Weekly job (Sundays 23:00 Europe/Madrid) MERGEs groups whose bronze _ingest_date is in the lookback window (default 7 days); missing _ingest_date or force_full rebuilds the table.",
+      "caveats": [
+        "source_scraper is the portal site from bronze multi_site; is_salary_available is mapped from bronze salary_disclosed; description_clean comes from the multi_site description_snippet field (some portals truncate it).",
+        "salary_min and salary_max are kept; annual values are annualized in the source currency (portals use different currencies) and salary_quality flags quality issues; gold converts to EUR using dim_currency.",
+        "posted_date is derived from posted_relative against scraped_at, then filled from scraped_date; posted_date_raw and posted_date_source record the original value and origin.",
+        "Rows are grouped by lower(trim(collapse(title|company_name|location_city))) across portals; within a group the latest posted_date and _ingest_date win, so an offer group keeps one row per source.",
+        "skills and experience_level reuse existing source values when present (skills_source=existing / experience_level_source=existing; Multi-site portals write skill text to bronze) and are otherwise derived by enrichment (regex skills from description_clean; seniority from title then description); existing experience_level values are normalized to canonical categories; incremental runs recompute affected groups only."
+      ],
+      "tags": {
+        "layer": "silver",
+        "domain": "job_offers",
+        "managed_by": "talent-market-lens",
+        "freshness": "weekly"
+      },
+      "columns": {
+        "job_id": {
+          "comment": "Portal job identifier kept from bronze job_id for the surviving row; primary key together with source_scraper.",
+          "tags": {
+            "sensitivity": "none"
+          },
+          "provenance": "silver_multi_site offer selection from bronze.multi_site source key."
+        },
+        "job_url": {
+          "comment": "URL of the original job posting on Multi-site.",
+          "tags": {
+            "sensitivity": "none"
+          },
+          "provenance": "bronze.multi_site URL field mapped to job_url in silver_multi_site."
+        },
+        "title": {
+          "comment": "Job title as published in the offer.",
+          "tags": {
+            "sensitivity": "none"
+          }
+        },
+        "company_name": {
+          "comment": "Company name normalized to title case with collapsed whitespace and canonical alias mapping (major-company aliases grouped).",
+          "tags": {
+            "sensitivity": "none"
+          },
+          "provenance": "silver_multi_site.ipynb apply_company_normalization and apply_company_canonical over bronze.multi_site.company_name."
+        },
+        "location_city": {
+          "comment": "City normalized to the canonical English name where recognized (trimmed); original trimmed value when unknown; empty string when missing.",
+          "tags": {
+            "sensitivity": "none"
+          },
+          "provenance": "Enrich_Job_Offers_Dataframes add_location_fill with normalize_location_city (de.location_city_normalized_column)."
+        },
+        "location_region": {
+          "comment": "Region, state or autonomous community translated to canonical English names where recognized and inferred from the city when missing; empty string when unknown.",
+          "tags": {
+            "sensitivity": "none"
+          },
+          "provenance": "Enrich_Job_Offers_Dataframes add_location_fill region normalization and fill."
+        },
+        "location_country": {
+          "comment": "Country translated to the canonical English name where recognized and inferred from the city when missing; empty string when unknown.",
+          "tags": {
+            "sensitivity": "none"
+          },
+          "provenance": "Enrich_Job_Offers_Dataframes add_location_fill country normalization and fill."
+        },
+        "posted_date": {
+          "comment": "Posting date used for analysis: the original posting date when available, otherwise filled from scraped_date (see posted_date_source).",
+          "tags": {
+            "sensitivity": "none"
+          },
+          "provenance": "Enrich_Job_Offers_Dataframes add_posted_date_fill over the Multi-site date derived from posted_relative against scraped_at."
+        },
+        "is_salary_available": {
+          "comment": "Salary disclosure flag copied from bronze multi_site.salary_disclosed (whether the portal discloses salary); it does not guarantee a valid converted EUR salary.",
+          "tags": {
+            "sensitivity": "none"
+          },
+          "provenance": "silver_multisite.prepare_bronze renames salary_disclosed to is_salary_available."
+        },
+        "salary_currency": {
+          "comment": "Salary currency as provided by the portal or detected from salary_raw; empty string when unknown.",
+          "tags": {
+            "sensitivity": "none"
+          },
+          "provenance": "bronze.multi_site.salary_currency; Enrich fills from salary_raw when blank."
+        },
+        "salary_min": {
+          "comment": "Lower bound of the source salary range in the source currency and period; existing value kept, otherwise parsed from salary_raw; NULL when not available.",
+          "tags": {
+            "sensitivity": "none"
+          },
+          "unit": "source currency units",
+          "provenance": "bronze.multi_site.salary_min/salary_max; Enrich parses salary_raw when NULL."
+        },
+        "salary_max": {
+          "comment": "Upper bound of the source salary range in the source currency and period; existing value kept, otherwise parsed from salary_raw; NULL when not available.",
+          "tags": {
+            "sensitivity": "none"
+          },
+          "unit": "source currency units",
+          "provenance": "bronze.multi_site.salary_min/salary_max; Enrich parses salary_raw when NULL."
+        },
+        "salary_raw": {
+          "comment": "Raw salary text as published by Multi-site.",
+          "tags": {
+            "sensitivity": "none"
+          },
+          "provenance": "bronze.multi_site.salary_raw."
+        },
+        "experience_level": {
+          "comment": "Seniority category normalized to a closed set: Unknown, Intern, Junior, Mid-Senior, Senior, Executive; derived from title first and description second, normalizing existing values.",
+          "tags": {
+            "sensitivity": "none"
+          },
+          "allowed_values": [
+            "Unknown",
+            "Intern",
+            "Junior",
+            "Mid-Senior",
+            "Senior",
+            "Executive"
+          ],
+          "provenance": "Enrich_Job_Offers_Dataframes experience_level normalization and cascade."
+        },
+        "description_clean": {
+          "comment": "Description text from bronze description_snippet (portal snippets can be truncated); internal content used for analysis and AI extraction.",
+          "tags": {
+            "sensitivity": "internal"
+          },
+          "provenance": "silver_multisite.prepare_bronze renames description_snippet to description_clean."
+        },
+        "skills": {
+          "comment": "Array of deterministic non-AI skill names: source-provided skills reused when present (skills_source=existing), otherwise canonical skills extracted by regex from description_clean (skills_source=derived); empty array when none.",
+          "tags": {
+            "sensitivity": "none"
+          },
+          "provenance": "Enrich_Job_Offers_Dataframes enrich skills: source-provided value reused when present (skills_source=existing), otherwise regex canonicalization over description_clean (skills_source=derived)."
+        },
+        "source_scraper": {
+          "comment": "Source portal label from bronze site (for example irishjobs, stepstone_nl, devitjobs, nvb, jobs_ch or glassdoor).",
+          "tags": {
+            "sensitivity": "none"
+          },
+          "allowed_values": [
+            "irishjobs",
+            "stepstone_nl",
+            "devitjobs",
+            "nvb",
+            "jobs_ch",
+            "glassdoor"
+          ],
+          "provenance": "silver_multisite.prepare_bronze renames site to source_scraper."
+        },
+        "search_role": {
+          "comment": "Search keyword or role used by the scraper to find the offer.",
+          "tags": {
+            "sensitivity": "none"
+          },
+          "provenance": "bronze.multi_site.search_role."
+        },
+        "_ingest_date": {
+          "comment": "Bronze ingest date carried from the source row; watermark for the incremental MERGE window (default lookback 7 days).",
+          "tags": {
+            "sensitivity": "none"
+          },
+          "provenance": "bronze.multi_site._ingest_date; Silver_Incremental window watermark."
+        },
+        "skills_source": {
+          "comment": "Origin of skills: existing when source-provided skills were kept, derived when extracted from description_clean, empty when none.",
+          "tags": {
+            "sensitivity": "none"
+          },
+          "allowed_values": [
+            "existing",
+            "derived"
+          ],
+          "provenance": "Enrich_Job_Offers_Dataframes add_traceability skills_source."
+        },
+        "experience_level_source": {
+          "comment": "Origin of experience_level: existing when normalized from an existing value, title when derived from the title, description when derived from the description, empty when none.",
+          "tags": {
+            "sensitivity": "none"
+          },
+          "allowed_values": [
+            "existing",
+            "title",
+            "description"
+          ],
+          "provenance": "Enrich_Job_Offers_Dataframes add_traceability experience_level_source."
+        },
+        "employment_type": {
+          "comment": "Employment type inferred from title first and description second: Internship, Part Time, Contract or Full Time; empty when not recognized.",
+          "tags": {
+            "sensitivity": "none"
+          },
+          "allowed_values": [
+            "Internship",
+            "Part Time",
+            "Contract",
+            "Full Time"
+          ],
+          "provenance": "Enrich_Job_Offers_Dataframes employment_type cascade."
+        },
+        "role_category": {
+          "comment": "Role category derived from the job title: Machine Learning & AI, Data Scientist, Analytics Engineer, Data Engineer, Data Analyst & BI, Data (Other) or Other.",
+          "tags": {
+            "sensitivity": "none"
+          },
+          "allowed_values": [
+            "Machine Learning & AI",
+            "Data Scientist",
+            "Analytics Engineer",
+            "Data Engineer",
+            "Data Analyst & BI",
+            "Data (Other)",
+            "Other"
+          ],
+          "provenance": "Enrich_Job_Offers_Dataframes role_category cascade on title."
+        },
+        "salary_source": {
+          "comment": "Origin of salary_min/salary_max and annual values: existing when the source provided a numeric min or max, parsed_raw when parsed from salary_raw, empty when no salary.",
+          "tags": {
+            "sensitivity": "none"
+          },
+          "allowed_values": [
+            "existing",
+            "parsed_raw"
+          ],
+          "provenance": "Enrich_Job_Offers_Dataframes add_traceability salary_source."
+        },
+        "salary_min_annual": {
+          "comment": "Annualized lower salary bound in the source currency (period factor applied); NULL when no valid salary, invalid amount or range, unknown period or outlier.",
+          "tags": {
+            "sensitivity": "none"
+          },
+          "unit": "source currency per year",
+          "provenance": "Enrich_Job_Offers_Dataframes add_salary_annual salary_min_annual."
+        },
+        "salary_max_annual": {
+          "comment": "Annualized upper salary bound in the source currency (period factor applied); NULL when no valid salary, invalid amount or range, unknown period or outlier.",
+          "tags": {
+            "sensitivity": "none"
+          },
+          "unit": "source currency per year",
+          "provenance": "Enrich_Job_Offers_Dataframes add_salary_annual salary_max_annual."
+        },
+        "salary_quality": {
+          "comment": "Quality flag of the salary: ok when a valid annual salary exists, missing without salary, invalid when <=0 or min>max, unknown_period when the period is unrecognized, outlier_review above plausibility bounds.",
+          "tags": {
+            "sensitivity": "none"
+          },
+          "allowed_values": [
+            "missing",
+            "invalid",
+            "unknown_period",
+            "outlier_review",
+            "ok"
+          ],
+          "provenance": "Enrich_Job_Offers_Dataframes salary_quality rules."
+        },
+        "salary_period": {
+          "comment": "Normalized salary period: YEAR, MONTH or WEEK; empty when unknown or sub-monthly (hour or day).",
+          "tags": {
+            "sensitivity": "none"
+          },
+          "allowed_values": [
+            "YEAR",
+            "MONTH",
+            "WEEK"
+          ],
+          "provenance": "Enrich_Job_Offers_Dataframes salary_period_norm renamed to salary_period in silver."
+        },
+        "work_mode": {
+          "comment": "Normalized work mode: Remote, Hybrid or On-site; empty when no mode is recognized (explicit source value normalized first, otherwise derived from title and description).",
+          "tags": {
+            "sensitivity": "none"
+          },
+          "allowed_values": [
+            "Remote",
+            "Hybrid",
+            "On-site"
+          ],
+          "provenance": "Enrich_Job_Offers_Dataframes work_mode_norm renamed to work_mode in silver."
+        },
+        "work_mode_source": {
+          "comment": "Origin of work_mode: explicit when the source value was recognized, derived when inferred from title and description, empty when none.",
+          "tags": {
+            "sensitivity": "none"
+          },
+          "allowed_values": [
+            "explicit",
+            "derived"
+          ],
+          "provenance": "Enrich_Job_Offers_Dataframes add_traceability work_mode_source."
+        },
+        "posted_date_raw": {
+          "comment": "Original posting date before fallback fill (derived from posted_relative against scraped_at); NULL when the relative text yields no date.",
+          "tags": {
+            "sensitivity": "none"
+          },
+          "provenance": "Enrich_Job_Offers_Dataframes add_posted_date_fill snapshot before fill."
+        },
+        "scraped_date": {
+          "comment": "Date of the scrape timestamp, falling back to the bronze _ingest_date when the scrape timestamp is missing.",
+          "tags": {
+            "sensitivity": "none"
+          },
+          "provenance": "Enrich_Job_Offers_Dataframes add_posted_date_fill scraped_date (to_date(scraped_at), else to_date(_ingest_date))."
+        },
+        "posted_date_source": {
+          "comment": "Origin of posted_date: posted when an original posting date exists, scraped when filled from scraped_date, empty when neither exists.",
+          "tags": {
+            "sensitivity": "none"
+          },
+          "allowed_values": [
+            "posted",
+            "scraped"
+          ],
+          "provenance": "Enrich_Job_Offers_Dataframes add_posted_date_fill."
+        }
+      },
+      "known_quality": "Semantic dedup inside Multi-site across portals; salary quality flag explicit; annual amounts in source currency; skills reuse portal-provided values (existing) or regex derivation (derived) with source traceability; not cross-deduplicated with other sources.",
+      "primary_key": [
+        "source_scraper",
+        "job_id"
+      ]
+    }
+  }
+}

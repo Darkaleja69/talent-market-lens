@@ -51,6 +51,10 @@ Como `bronze.json` y `silver.json` son de T-05 y `cli.py validate` exige los 4 e
 - **MENOR:** precisados `salary_currency` y `location_country` (cadena vacía cuando es desconocido; `(Not specified)` solo se deriva en los exports), `company_name` (solo LinkedIn/Indeed se trimean; la clave de deduplicación normaliza), los motivos de `environment_exceptions` (ausencia en el snapshot dev de T-01, sin “prod-only” absoluto ni “human review runs on prod”), el conteo de relaciones (8 entradas en 7 tablas de `gold`; 3 en 2 de `ops`) y la evidencia.
 - **INFO:** `ops.ai_extraction_runs.status` documenta `allowed_values: ["ok","degraded"]` (lo emitido por el runner; el check de cierre trata cualquier otro estado como fallo) y la muestra de revisión se describe como 12 ofertas por defecto con rango operativo recomendado 10–20.
 
+## Corrección posterior (T-05, 2026-12-17)
+
+- Tras `verifier-T-05.md`, se corrigieron en `gold.json` (`fact_offers`) el comment de tabla, el caveat y el comment/provenance de `description_clean` para reflejar que en Silver es texto completo en Indeed y LinkedIn y un snippet de portal en InfoJobs y Multi-site (algunos portales truncan a 300/500 caracteres); la gobernanza (`sensitivity: internal`, incluido en el export PBI de 50 columnas y excluido del export web de 20) no cambia. Re-validación offline con los 4 esquemas: prod rc=0 (`31/497`, `environment_exceptions_applied=0`) y dev rc=0 (`28/458`, `tables_described=31/497`, `applied=3`); 70 tests passed; sin cambios de código.
+
 ## No verificado / pendiente
 
 - `[NO VERIFICADO]` Validación completa contra `inventory_reference.json` con los 4 esquemas reales: `bronze.json` y `silver.json` se redactan en T-05; la comprobación anterior usa stubs off-line solo para aislar `gold`/`ops`.
