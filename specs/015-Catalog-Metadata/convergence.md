@@ -41,3 +41,4 @@
 | 2026-12-17 | Apertura spec/plan/tareas (v1) | `verifier` contexto fresco | 0 BLOQUEANTE, 3 MAYOR, 5 MENOR, 5 INFO | APTA CON CAMBIOS | `verifier-spec-01.md` |
 | 2026-12-17 | Apertura spec/plan/tareas (re-verificación) | `verifier` contexto fresco | 0 BLOQUEANTE, 0 MAYOR, 1 MENOR residual, 1 INFO | APTA CON CAMBIOS | `verifier-spec-01.md` |
 | 2026-12-17 | T-01 línea base | `verifier` contexto fresco | 1 MAYOR, 1 MENOR en 1ª ronda; 0 abiertos en re-verificación | APTA | `verifier-T-01.md` |
+| 2026-12-17 | T-02 validador y contrato JSON | `verifier` contexto fresco | 1 MAYOR, 3 MENOR en 1ª ronda; 0 abiertos en re-verificación | APTA | `verifier-T-02.md` |

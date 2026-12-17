@@ -131,7 +131,9 @@ fijan el nombre final de los tests y del módulo y, si cambian, actualizan
 
 - **RF-9 — Entornos.** El mismo origen deberá aplicarse en dev y prod mediante
   el target del bundle y `${var.catalog}`; dev se ejecutará y verificará antes
-  que prod. *Verificable con:* `databricks bundle validate -t dev|prod --profile vs_code`,
+  que prod. Los objetos que solo existen en prod (3 tras T-01) se declararán
+  con `environment_exceptions` justificadas en el JSON de su esquema, sin
+  duplicar el origen. *Verificable con:* `databricks bundle validate -t dev|prod --profile vs_code`,
   ejecuciones documentadas en `evidence/t06-dev-run.md` y
   `evidence/t07-prod-run.md`, y verificación CLI de ambos catálogos.
 

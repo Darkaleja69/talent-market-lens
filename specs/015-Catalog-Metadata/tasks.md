@@ -76,7 +76,7 @@
     BLOQUEANTE; MAYOR/MENOR de la 1ª ronda corregidos).
   - **Estimación:** 1 h; diff documental.
 
-- [ ] **T-02 — Diseño del fichero de metadata y validador puro (+ tests)**
+- [x] **T-02 — Diseño del fichero de metadata y validador puro (+ tests)**
   - **Objetivo:** definir el contrato JSON definitivo (campos, tags base,
     exclusiones justificadas) e implementar `model.py`/`loader.py`/`validate.py`,
     `cli.py validate` y `cli.py convergence --check` con tests.
@@ -92,6 +92,12 @@
     `cli.py convergence --check specs/015-Catalog-Metadata/convergence.md` y
     prueba del flag `--require-green` con fixture no verde.
   - **Evidencia:** `evidence/t02-validator.md`. **Coste: 0 €.**
+  - **Cierre 2026-12-17:** contrato JSON definitivo (tags, PK/FK informativas,
+    `exclusions` y `environment_exceptions` justificadas para los 3 objetos
+    solo-prod), módulo puro `model`/`loader`/`validate`/`cli` (validate rc
+    0/1/2 y `convergence --check --require-green`), 51 tests offline en verde y
+    filtros `-k` documentados. Verificación `verifier-T-02.md` **APTA** tras
+    corregir MAYOR de UTF-8 inválido y 3 MENOR.
   - **Estimación:** 2–3 h; diff ~250–350 líneas.
 
 - [ ] **T-03 — Generador de DDL y diff idempotente (+ tests)**

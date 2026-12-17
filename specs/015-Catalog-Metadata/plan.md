@@ -23,25 +23,41 @@ prod), con verificación por CLI de solo lectura y sin SQL warehouse.
 - Una sola fuente: la UI se usa para mirar; si alguien edita a mano, el
   siguiente run lo sobrescribe.
 
-### Esquema orientativo (JSON)
+### Contrato JSON definitivo (fijado en T-02)
+
+`catalog.json`:
+
+```json
+{
+  "comment": "Central analytical catalog for Talent Market Lens job offer data.",
+  "tags": {"domain": "job_offers", "managed_by": "talent-market-lens"}
+}
+```
+
+`<esquema>.json` (`bronze.json`, `silver.json`, `gold.json`, `ops.json`):
 
 ```json
 {
   "schema": "gold",
   "comment": "Business-ready (gold) tables for the job offers model.",
-  "tags": {"layer": "gold", "domain": "job_offers"},
+  "tags": {"layer": "gold", "domain": "job_offers", "managed_by": "talent-market-lens"},
   "exclusions": [
     {"object": "some_test_table", "reason": "Temporary 013 test object"}
+  ],
+  "environment_exceptions": [
+    {"object": "v_ai_review_sample", "environments": ["dev"],
+     "reason": "Prod-only view; it is not created in the dev catalog."}
   ],
   "tables": {
     "fact_offers": {
       "comment": "One row per job offer...",
-      "grain": "one row per offer (JobID)",
+      "grain": "One row per offer (JobID)",
       "use_when": ["market questions", "salary analysis"],
       "avoid_when": ["raw debugging (use bronze/silver)"],
       "freshness": "updated by the weekly job (Sun 23:00 Europe/Madrid)",
       "caveats": ["..."],
-      "tags": {"layer": "gold", "domain": "job_offers"},
+      "known_quality": "Optional known quality note.",
+      "tags": {"layer": "gold", "domain": "job_offers", "managed_by": "talent-market-lens"},
       "primary_key": ["JobID"],
       "relationships": [
         {"columns": ["JobID"], "references": "gold.fact_offer_skills.JobID"}
@@ -55,16 +71,61 @@ prod), con verificación por CLI de solo lectura y sin SQL warehouse.
 }
 ```
 
-Notas:
-- Las relaciones/PK/FK son **informativas** y se quedan documentadas en el
-  fichero; no se aplican como `ADD CONSTRAINT` en la fase 1 (decisión de la
-  persona, 2026-12-17).
-- `sensitivity`/`pii` en tags: los tags de UC son texto plano y visibles; no
-  poner valores sensibles; sirven para señalizar gobierno, no para ocultar.
-- Etiquetas base: `layer`, `domain`, `sensitivity`, `freshness`,
-  `managed_by=talent-market-lens` (ajustar en T-02).
-- Las excepciones de cobertura (`exclusions`) exigen objeto y motivo no vacíos;
-  la política es estricta en dev y prod (sin modo `allow_unlisted`).
+El snippet es un extracto parcial: la tabla referenciada
+`gold.fact_offer_skills` debe declararse también en la metadata real (el
+validador exige que toda tabla/columna referenciada exista en el fichero).
+
+Campos y reglas (validados por `catalog_metadata/validate.py`; campos
+desconocidos, claves JSON duplicadas y columnas duplicadas sin distinguir
+mayúsculas fallan):
+
+- `catalog.json`: obligatorios `comment` y `tags`. No fija nombre de catálogo:
+  se aplica a `${var.catalog}`.
+- `<esquema>.json`: obligatorios `schema` (= nombre del fichero), `comment`,
+  `tags` y `tables`; opcionales `exclusions` y `environment_exceptions` (listas
+  vacías por defecto). `exclusions` exige `object` y `reason` no vacíos para
+  tablas vivas que no se describen; excluir un objeto inexistente o describirlo
+  y excluirlo a la vez es error.
+- Tabla: obligatorios `comment`, `grain` (empieza por `One row per…`),
+  `use_when`, `avoid_when`, `freshness`, `caveats`, `tags` y `columns`;
+  opcionales `primary_key`, `relationships` y `known_quality`. `primary_key` es
+  una lista de columnas declaradas; cada relación es
+  `{"columns": [...], "references": "<schema>.<table>.<column>"}` y la
+  tabla/columna destino debe existir en la metadata. PK/FK son **informativas**
+  y se quedan documentadas en el fichero; no se aplican como `ADD CONSTRAINT`
+  en la fase 1 (decisión de la persona, 2026-12-17).
+- Columna: obligatorios `comment` y `tags`; opcionales `unit`, `allowed_values`,
+  `provenance`, `contract` y `confidence` (p. ej. en las columnas de IA de la
+  013: contrato y confianza/abstención).
+- Tags: claves permitidas `layer`, `domain`, `sensitivity`, `freshness`,
+  `managed_by`. Obligatorios por nivel: catálogo `domain` + `managed_by`;
+  esquema y tabla `layer` (= nombre del esquema) + `domain` + `managed_by`;
+  columna `sensitivity`. Valores: `layer` ∈ {bronze, silver, gold, ops};
+  `domain` `[a-z][a-z0-9_]*`; `sensitivity` ∈ {none, internal, confidential,
+  restricted}; `freshness` ∈ {daily, weekly, monthly, manual, static};
+  `managed_by` = `talent-market-lens`. Son texto plano visible en UC: señalizan
+  gobierno, no ocultan valores sensibles.
+- Textos en inglés, no vacíos y con longitudes acotadas (`model.TEXT_LIMITS`);
+  sin secretos, PII, tokens, SAS, correos, teléfonos, URLs con credenciales ni
+  valores reales de ejemplo.
+- **Excepciones por entorno:** el mismo origen JSON se valida contra
+  `job_offers` (prod) y `job_offers_dev` (dev). `environment_exceptions` declara
+  `{"object": "<tabla>", "environments": ["dev"], "reason": "..."}` para que una
+  tabla declarada pueda estar ausente en el entorno indicado sin fallar; el
+  objeto debe estar declarado en `tables` del fichero y el motivo no vacío. Los
+  3 objetos solo presentes en prod (`silver.linkedin_companies`,
+  `gold.v_ai_review_sample`, `ops.ai_review`) se declararán así en su fichero
+  de esquema (T-04/T-05), registrando el motivo. Una tabla declarada ausente sin
+  excepción para ese entorno sigue siendo error (RF-8). Una excepción no puede
+  cubrir todos los entornos permitidos (`dev` y `prod`) ni amparar una tabla que
+  no existe en ningún catálogo del inventario.
+- **Inventario de referencia:** se mantiene la forma del fixture de T-01
+  (`reference.catalog`, `catalogs.<nombre>.environment`,
+  `schemas.<esquema>.tables.<tabla>.columns[].name`); `--catalog` elige el
+  catálogo a validar (por defecto, `reference.catalog`). La cobertura es
+  estricta en dev y prod (sin modo `allow_unlisted`): toda tabla/columna viva
+  debe estar descrita o excluida con motivo, y una tabla/columna declarada que
+  no exista en el inventario falla salvo excepción de entorno justificada.
 
 ## 3. Componentes
 
@@ -79,10 +140,15 @@ Notas:
      - `ALTER TABLE ... COMMENT ...` (o `COMMENT ON TABLE`)
      - `ALTER TABLE ... ALTER COLUMN ... COMMENT ...`
      - `ALTER TABLE ... SET TAGS (...)` y tags de columna/esquema/catálogo
-   - `cli.py`: `validate`, `ddl --dry-run` y
-     `convergence --check <ruta-a-convergence.md>` (valida la matriz
-     RF→comando→evidencia→estado y, en cierre, `--require-green`); los
-     subcomandos se concretan en T-02/T-03 y se usan en T-06/T-07/T-09.
+   - `cli.py`: T-02 fija `validate --metadata-dir <dir> [--inventory <json>]
+     [--catalog <nombre>]` (por defecto usa
+     `<metadata-dir>/inventory_reference.json` y el catálogo de referencia;
+     salida 0 válido, 1 errores de validación, 2 error de lectura/JSON) y
+     `convergence --check <convergence.md> [--require-green]` (13 filas
+     RF-1..RF-13; comando siempre obligatorio, evidencia obligatoria en
+     `En curso`/`Verde`/`Desviación aprobada`; `--require-green` exige todas
+     las filas en `Verde` o `Desviación aprobada`). T-03 añade `ddl --dry-run`.
+     Los subcomandos se usan en T-06/T-07/T-09.
    - Tests offline con pytest y fixtures; sin Spark ni red en el módulo puro.
 2. **Wrapper de ejecución** (notebook del bundle, p. ej.
    `databricks_notebooks/catalog_metadata_apply.ipynb`)
