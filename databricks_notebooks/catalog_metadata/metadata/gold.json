@@ -1,0 +1,1559 @@
+{
+  "schema": "gold",
+  "comment": "Business-ready gold layer: deduplicated job offers, dimensions, AI-enriched fields and human review views.",
+  "tags": {
+    "layer": "gold",
+    "domain": "job_offers",
+    "managed_by": "talent-market-lens"
+  },
+  "exclusions": [],
+  "environment_exceptions": [
+    {
+      "object": "v_ai_review_sample",
+      "environments": [
+        "dev"
+      ],
+      "reason": "View is absent from the dev catalog snapshot in the inventory reference; the review sample sync creates it in prod (job_offers)."
+    }
+  ],
+  "tables": {
+    "companies_complete_catalog": {
+      "comment": "Company directory built from the four source catalogs (Indeed, LinkedIn, InfoJobs and Multi-site) and deduplicated into one row per normalized company-name key.",
+      "grain": "One row per normalized company-name key (case-insensitive, whitespace-collapsed deduplication).",
+      "use_when": [
+        "company profiles and enrichment for job-offer analysis",
+        "joining offers on normalized company_name (trimming and collapsing spacing)"
+      ],
+      "avoid_when": [
+        "employee or contact data (not included)",
+        "expecting every company to have industry, size or rating (sparse by source)"
+      ],
+      "freshness": "Rebuilt by Gold_Complete_Catalog on the weekly job (Sundays 23:00 Europe/Madrid); table overwritten on each gold build.",
+      "caveats": [
+        "LinkedIn supplies industry, description and size; Indeed supplies rating and review count; InfoJobs and Multi-site contribute names only, so many columns are NULL for those rows.",
+        "Row selection prefers non-null industry, then size, then rating, then source name ascending; kept attributes can come from a single source only.",
+        "Names that look like numeric ratings and blank names are filtered out; company_name is trimmed only for LinkedIn and Indeed rows (InfoJobs and Multi-site names keep their original text), while the deduplication key is case-insensitive with collapsed whitespace."
+      ],
+      "tags": {
+        "layer": "gold",
+        "domain": "job_offers",
+        "managed_by": "talent-market-lens",
+        "freshness": "weekly"
+      },
+      "columns": {
+        "company_name": {
+          "comment": "Company name from the kept source row; trimmed for LinkedIn and Indeed rows, original text for InfoJobs and Multi-site-only rows, deduplicated case-insensitively on a whitespace-collapsed key.",
+          "tags": {
+            "sensitivity": "none"
+          },
+          "provenance": "gold_build.ipynb from silver companies_linkedin, companies_indeed, companies_infojobs and companies_multi_site; dedup key lower(trim(collapse(company_name)))."
+        },
+        "company_industry": {
+          "comment": "Company industry text when provided (LinkedIn company catalog); NULL for sources without industry.",
+          "tags": {
+            "sensitivity": "none"
+          },
+          "provenance": "silver companies_linkedin.company_industry."
+        },
+        "company_description": {
+          "comment": "Free-text company description when provided (LinkedIn company catalog); internal prose, NULL for other sources.",
+          "tags": {
+            "sensitivity": "internal"
+          },
+          "provenance": "silver companies_linkedin.company_description."
+        },
+        "company_size": {
+          "comment": "Company size band as text when provided (LinkedIn company catalog); not a numeric employee count.",
+          "tags": {
+            "sensitivity": "none"
+          },
+          "provenance": "silver companies_linkedin.company_size."
+        },
+        "source": {
+          "comment": "Source label of rows contributed by the LinkedIn or Indeed company catalogs; NULL for rows that come only from InfoJobs or Multi-site names.",
+          "tags": {
+            "sensitivity": "none"
+          },
+          "allowed_values": [
+            "linkedin",
+            "indeed"
+          ],
+          "provenance": "gold_build.ipynb literal source column for LinkedIn and Indeed catalogs."
+        },
+        "company_rating": {
+          "comment": "Company rating when provided by Indeed; NULL otherwise.",
+          "tags": {
+            "sensitivity": "none"
+          },
+          "provenance": "silver companies_indeed.company_rating."
+        },
+        "company_review_count": {
+          "comment": "Number of company reviews when provided by Indeed; NULL otherwise.",
+          "tags": {
+            "sensitivity": "none"
+          },
+          "unit": "reviews",
+          "provenance": "silver companies_indeed.company_review_count."
+        }
+      },
+      "known_quality": "One row per case-insensitive whitespace-collapsed company-name key; company_name keeps source text except LinkedIn and Indeed rows are trimmed; coverage of industry, description, size, rating and review count varies by source.",
+      "primary_key": [
+        "company_name"
+      ]
+    },
+    "dim_calendar": {
+      "comment": "Daily calendar dimension covering the range of posting dates in the gold build, with year, month, quarter, ISO week and English day labels.",
+      "grain": "One row per calendar date (Date) from the minimum to the maximum posted_date of the current gold build.",
+      "use_when": [
+        "joining offers on posted_date for month, quarter, ISO week or weekend analysis",
+        "calendar-based filtering and grouping of posted offers"
+      ],
+      "avoid_when": [
+        "dates outside the posted_date range of the current gold build",
+        "fiscal calendars or locale-specific Spanish labels (labels are English)"
+      ],
+      "freshness": "Rebuilt by Gold_Complete_Catalog on the weekly job (Sundays 23:00 Europe/Madrid) from the current posted_date range; overwritten on each gold build.",
+      "caveats": [
+        "The date range follows the minimum and maximum posted_date of the offers in the current gold build; dates outside that range are not present.",
+        "MonthName, ShortMonth and DayName are hard-coded English labels; WeekDay numbers Monday=1 through Sunday=7 and IsWeekend is true for Saturday and Sunday.",
+        "DateKey is an integer in yyyyMMdd form; YearMonth is text in yyyy-MM form; YearQuarter is text formed by year, hyphen, T and quarter number 1-4."
+      ],
+      "tags": {
+        "layer": "gold",
+        "domain": "job_offers",
+        "managed_by": "talent-market-lens",
+        "freshness": "weekly"
+      },
+      "columns": {
+        "Date": {
+          "comment": "Calendar date; primary key of the dimension.",
+          "tags": {
+            "sensitivity": "none"
+          },
+          "provenance": "Prepare_Gold.dim_calendar daily sequence between posted_date bounds."
+        },
+        "DateKey": {
+          "comment": "Integer date key in yyyyMMdd format.",
+          "tags": {
+            "sensitivity": "none"
+          },
+          "provenance": "Prepare_Gold.dim_calendar date_format(Date, yyyyMMdd) cast to int."
+        },
+        "Year": {
+          "comment": "Four-digit calendar year.",
+          "tags": {
+            "sensitivity": "none"
+          },
+          "provenance": "Prepare_Gold.dim_calendar year(Date)."
+        },
+        "MonthNumber": {
+          "comment": "Calendar month number, 1 for January through 12 for December.",
+          "tags": {
+            "sensitivity": "none"
+          },
+          "provenance": "Prepare_Gold.dim_calendar month(Date)."
+        },
+        "MonthName": {
+          "comment": "English full month name (January through December).",
+          "tags": {
+            "sensitivity": "none"
+          },
+          "provenance": "Prepare_Gold.dim_calendar hard-coded English month labels."
+        },
+        "ShortMonth": {
+          "comment": "English three-letter month abbreviation (Jan through Dec).",
+          "tags": {
+            "sensitivity": "none"
+          },
+          "provenance": "Prepare_Gold.dim_calendar hard-coded English short month labels."
+        },
+        "YearMonth": {
+          "comment": "Year and month text in yyyy-MM format.",
+          "tags": {
+            "sensitivity": "none"
+          },
+          "provenance": "Prepare_Gold.dim_calendar date_format(Date, yyyy-MM)."
+        },
+        "Quarter": {
+          "comment": "Calendar quarter number from 1 through 4.",
+          "tags": {
+            "sensitivity": "none"
+          },
+          "provenance": "Prepare_Gold.dim_calendar quarter(Date)."
+        },
+        "YearQuarter": {
+          "comment": "Year and quarter label composed of the year, hyphen, T and quarter number 1-4.",
+          "tags": {
+            "sensitivity": "none"
+          },
+          "provenance": "Prepare_Gold.dim_calendar concatenation of year and quarter."
+        },
+        "WeekISO": {
+          "comment": "ISO week number of the year.",
+          "tags": {
+            "sensitivity": "none"
+          },
+          "provenance": "Prepare_Gold.dim_calendar weekofyear(Date)."
+        },
+        "Day": {
+          "comment": "Day of the month from 1 through 31.",
+          "tags": {
+            "sensitivity": "none"
+          },
+          "provenance": "Prepare_Gold.dim_calendar dayofmonth(Date)."
+        },
+        "WeekDay": {
+          "comment": "Day of week number with Monday=1 through Sunday=7.",
+          "tags": {
+            "sensitivity": "none"
+          },
+          "provenance": "Prepare_Gold.dim_calendar weekday formula."
+        },
+        "DayName": {
+          "comment": "English day name (Monday through Sunday).",
+          "tags": {
+            "sensitivity": "none"
+          },
+          "provenance": "Prepare_Gold.dim_calendar hard-coded English day labels."
+        },
+        "IsWeekend": {
+          "comment": "True when WeekDay is 6 (Saturday) or 7 (Sunday).",
+          "tags": {
+            "sensitivity": "none"
+          },
+          "provenance": "Prepare_Gold.dim_calendar weekday >= 6."
+        }
+      },
+      "known_quality": "Contiguous daily sequence for the current posted_date bounds; deterministic English labels and ISO week; regenerated each gold run.",
+      "primary_key": [
+        "Date"
+      ]
+    },
+    "dim_currency": {
+      "comment": "Currency reference dimension with currency code, name, symbol or alias and the FX rate used to convert annual salaries to EUR.",
+      "grain": "One row per currency code in the static FX snapshot (CurrencyCode).",
+      "use_when": [
+        "interpreting salary_currency or AltCode values",
+        "reproducing the EUR salary conversion or auditing the applied FX rate"
+      ],
+      "avoid_when": [
+        "live exchange rates (this is a static snapshot)",
+        "currencies outside the reference list (salary EUR columns stay NULL)"
+      ],
+      "freshness": "Static FX snapshot dated 2026-09-04 defined in Prepare_Gold.FX_SNAPSHOT_DATE; rewritten unchanged by the weekly gold build.",
+      "caveats": [
+        "UnitsPerEUR is the number of currency units per 1 EUR; annual EUR salary = annual amount divided by UnitsPerEUR.",
+        "The snapshot is fixed at 2026-09-04 and is not refreshed by the weekly job; FXSnapshotDate is stored as a string date.",
+        "Salary lookup accepts CurrencyCode or AltCode after trimming and upper-casing; a missing or unknown currency leaves SalaryMinAnnual_EUR, SalaryMaxAnnual_EUR and SalaryMidAnnual_EUR NULL."
+      ],
+      "tags": {
+        "layer": "gold",
+        "domain": "job_offers",
+        "managed_by": "talent-market-lens",
+        "freshness": "static"
+      },
+      "columns": {
+        "CurrencyCode": {
+          "comment": "ISO 4217 currency code; primary key of the dimension.",
+          "tags": {
+            "sensitivity": "none"
+          },
+          "allowed_values": [
+            "EUR",
+            "USD",
+            "GBP",
+            "CHF",
+            "CAD",
+            "AUD",
+            "PLN",
+            "SEK",
+            "NOK",
+            "DKK",
+            "CZK",
+            "HUF",
+            "JPY",
+            "BRL",
+            "CNY",
+            "INR",
+            "SGD",
+            "NZD",
+            "ZAR"
+          ],
+          "provenance": "Prepare_Gold.CURRENCY_RATES."
+        },
+        "CurrencyName": {
+          "comment": "English display name of the currency.",
+          "tags": {
+            "sensitivity": "none"
+          },
+          "provenance": "Prepare_Gold.CURRENCY_RATES."
+        },
+        "AltCode": {
+          "comment": "Alternative symbol or alias accepted by the salary conversion lookup for this currency.",
+          "tags": {
+            "sensitivity": "none"
+          },
+          "provenance": "Prepare_Gold.CURRENCY_RATES."
+        },
+        "UnitsPerEUR": {
+          "comment": "Number of currency units per 1 EUR in the fixed snapshot; divisor for the EUR salary conversion.",
+          "tags": {
+            "sensitivity": "none"
+          },
+          "unit": "currency units per EUR",
+          "provenance": "Prepare_Gold.CURRENCY_RATES and FX_SNAPSHOT_DATE 2026-09-04."
+        },
+        "FXSnapshotDate": {
+          "comment": "Snapshot date of the FX rates as text in YYYY-MM-DD form.",
+          "tags": {
+            "sensitivity": "none"
+          },
+          "provenance": "Prepare_Gold.FX_SNAPSHOT_DATE constant (2026-09-04)."
+        }
+      },
+      "known_quality": "Fixed list of 19 currencies defined in Prepare_Gold.CURRENCY_RATES with one row per CurrencyCode; rates are an offline snapshot, not a live feed.",
+      "primary_key": [
+        "CurrencyCode"
+      ]
+    },
+    "dim_skill_list": {
+      "comment": "Curated reporting catalog mapping selected skill names to categories; its vocabulary only partially overlaps the enrichment and AI normalization vocabularies.",
+      "grain": "One row per skill name (SkillName) in the static curated reporting catalog.",
+      "use_when": [
+        "grouping the skill names present in this catalog by category in offer analyses",
+        "left-joining skill bridges when a category is needed, keeping unmatched skills visible"
+      ],
+      "avoid_when": [
+        "using it as the normalization vocabulary (normalization uses the Enrich vocabulary and ai_extraction.normalize, not this table)",
+        "expecting an inner join to keep all skills (skills outside the catalog lose their category)"
+      ],
+      "freshness": "Static curated reporting catalog defined in Prepare_Gold.SKILL_CATALOG (not used by enrichment normalization); rewritten unchanged by the weekly gold build.",
+      "caveats": [
+        "The catalog is a fixed list of 95 skills across 9 categories defined in Prepare_Gold; it is only a reporting grouping and is not used by the enrichment or AI normalization.",
+        "Overlap with Enrich output is partial: skills such as dbt, Kafka, MLflow, Power Query, Git or Data Modeling can appear in fact_offer_skills and are absent here, while catalog entries such as React, English or Communication are not produced by the Enrich regex.",
+        "JOINs from fact_offer_skills, fact_offer_skills_ai or v_fact_offer_skills_all on SkillName are not guaranteed to match: skills missing from this catalog lose their category, and source-provided or AI skill strings are not canonicalized against this table."
+      ],
+      "tags": {
+        "layer": "gold",
+        "domain": "job_offers",
+        "managed_by": "talent-market-lens",
+        "freshness": "static"
+      },
+      "columns": {
+        "SkillName": {
+          "comment": "Skill name entry in the curated reporting catalog; primary key.",
+          "tags": {
+            "sensitivity": "none"
+          },
+          "provenance": "Prepare_Gold.SKILL_CATALOG."
+        },
+        "SkillCategory": {
+          "comment": "Category grouping assigned to the skill in the reporting catalog.",
+          "tags": {
+            "sensitivity": "none"
+          },
+          "allowed_values": [
+            "BI & Analytics",
+            "Cloud & DevOps",
+            "Data & AI",
+            "ERP & Platforms",
+            "Frameworks & Web",
+            "Languages",
+            "Methods & Practices",
+            "Programming Languages",
+            "Soft Skills"
+          ],
+          "provenance": "Prepare_Gold.SKILL_CATALOG."
+        }
+      },
+      "known_quality": "Static reporting catalog with 95 unique SkillName values and 9 SkillCategory values; partial overlap with the Enrich and AI skill vocabularies and no automatic refresh from offers.",
+      "primary_key": [
+        "SkillName"
+      ]
+    },
+    "fact_offer_benefits": {
+      "comment": "Bridge table of AI-extracted benefits per offer with evidence, confidence and contract metadata; rebuilt from the selected ok extraction.",
+      "grain": "One row per offer and AI-extracted benefit (JobID, Benefit).",
+      "use_when": [
+        "benefit analysis on AI extractions",
+        "reviewing extracted benefits with evidence and confidence"
+      ],
+      "avoid_when": [
+        "salary or work-mode analysis (use fact_offers columns)",
+        "offers without an ok AI extraction (they have no rows here)"
+      ],
+      "freshness": "Rebuilt by Gold_Complete_Catalog on the weekly job (Sundays 23:00 Europe/Madrid) from selected AI extractions; empty when no ok extraction exists.",
+      "caveats": [
+        "Built only from accepted ok extractions; offers without an extraction or with only errors have no rows here.",
+        "Benefit names follow the normalized extraction; unknown free text is kept as extracted rather than forced into other.",
+        "Evidence is an internal excerpt from description_clean (up to 120 characters); model output can be wrong and is optionally reviewed in ops.ai_review.",
+        "Emails and phones are rejected in extracted values and evidence, but proper names are not reliably detected; optional human review covers that risk."
+      ],
+      "tags": {
+        "layer": "gold",
+        "domain": "job_offers",
+        "managed_by": "talent-market-lens",
+        "freshness": "weekly"
+      },
+      "columns": {
+        "JobID": {
+          "comment": "Offer identifier of the job offer; foreign key to fact_offers.job_id.",
+          "tags": {
+            "sensitivity": "none"
+          },
+          "provenance": "ai_extraction.gold.bridge_rows_for_selection from offers job_id."
+        },
+        "Benefit": {
+          "comment": "AI-extracted benefit name or category for the offer.",
+          "tags": {
+            "sensitivity": "internal"
+          },
+          "provenance": "normalized extraction benefits item name."
+        },
+        "Evidence": {
+          "comment": "Short verbatim excerpt from description_clean supporting the benefit (up to 120 characters); NULL when not provided.",
+          "tags": {
+            "sensitivity": "internal"
+          },
+          "contract": "AI extraction contract prompt_v6, schema_v1, model llama-3.3-70b (endpoint databricks-meta-llama-3-3-70b-instruct)."
+        },
+        "Confidence": {
+          "comment": "Confidence of this benefit item: high, medium or low.",
+          "tags": {
+            "sensitivity": "internal"
+          },
+          "allowed_values": [
+            "high",
+            "medium",
+            "low"
+          ],
+          "contract": "AI extraction contract prompt_v6, schema_v1, model llama-3.3-70b (endpoint databricks-meta-llama-3-3-70b-instruct)."
+        }
+      },
+      "known_quality": "Model-generated (prompt_v6, schema_v1, llama-3.3-70b); per-row Confidence and Evidence available; optional human review lives in ops.ai_review; absolute quality remains unverified.",
+      "primary_key": [
+        "JobID",
+        "Benefit"
+      ],
+      "relationships": [
+        {
+          "columns": [
+            "JobID"
+          ],
+          "references": "gold.fact_offers.job_id"
+        }
+      ]
+    },
+    "fact_offer_certifications": {
+      "comment": "Bridge table of AI-extracted certifications per offer with evidence, confidence and contract metadata; rebuilt from the selected ok extraction.",
+      "grain": "One row per offer and AI-extracted certification (JobID, Certification).",
+      "use_when": [
+        "certification requirement analysis on AI extractions",
+        "reviewing extracted certifications with evidence and confidence"
+      ],
+      "avoid_when": [
+        "regex-only skill analysis (use fact_offer_skills)",
+        "offers without an ok AI extraction (they have no rows here)"
+      ],
+      "freshness": "Rebuilt by Gold_Complete_Catalog on the weekly job (Sundays 23:00 Europe/Madrid) from selected AI extractions; empty when no ok extraction exists.",
+      "caveats": [
+        "Built only from accepted ok extractions; offers without an extraction or with only errors have no rows here.",
+        "Certification is free text as extracted (up to 120 characters); it is not mapped to a closed certification catalog.",
+        "Evidence is an internal excerpt from description_clean; model output can be wrong and is optionally reviewed in ops.ai_review.",
+        "Emails and phones are rejected in extracted values and evidence, but proper names are not reliably detected; optional human review covers that risk."
+      ],
+      "tags": {
+        "layer": "gold",
+        "domain": "job_offers",
+        "managed_by": "talent-market-lens",
+        "freshness": "weekly"
+      },
+      "columns": {
+        "JobID": {
+          "comment": "Offer identifier of the job offer; foreign key to fact_offers.job_id.",
+          "tags": {
+            "sensitivity": "none"
+          },
+          "provenance": "ai_extraction.gold.bridge_rows_for_selection from offers job_id."
+        },
+        "Certification": {
+          "comment": "AI-extracted certification name stated in the description.",
+          "tags": {
+            "sensitivity": "internal"
+          },
+          "provenance": "normalized extraction certifications item name."
+        },
+        "Evidence": {
+          "comment": "Short verbatim excerpt from description_clean supporting the certification (up to 120 characters); NULL when not provided.",
+          "tags": {
+            "sensitivity": "internal"
+          },
+          "contract": "AI extraction contract prompt_v6, schema_v1, model llama-3.3-70b (endpoint databricks-meta-llama-3-3-70b-instruct)."
+        },
+        "Confidence": {
+          "comment": "Confidence of this certification item: high, medium or low.",
+          "tags": {
+            "sensitivity": "internal"
+          },
+          "allowed_values": [
+            "high",
+            "medium",
+            "low"
+          ],
+          "contract": "AI extraction contract prompt_v6, schema_v1, model llama-3.3-70b (endpoint databricks-meta-llama-3-3-70b-instruct)."
+        }
+      },
+      "known_quality": "Model-generated (prompt_v6, schema_v1, llama-3.3-70b); per-row Confidence and Evidence available; optional human review lives in ops.ai_review; absolute quality remains unverified.",
+      "primary_key": [
+        "JobID",
+        "Certification"
+      ],
+      "relationships": [
+        {
+          "columns": [
+            "JobID"
+          ],
+          "references": "gold.fact_offers.job_id"
+        }
+      ]
+    },
+    "fact_offer_languages": {
+      "comment": "Bridge table of AI-extracted languages per offer with proficiency level, evidence, confidence and contract metadata; rebuilt from the selected ok extraction.",
+      "grain": "One row per offer and AI-extracted language (JobID, Language).",
+      "use_when": [
+        "language requirement analysis on AI extractions",
+        "reviewing extracted language levels with evidence and confidence"
+      ],
+      "avoid_when": [
+        "regex-only analysis (use fact_offer_skills)",
+        "offers without an ok AI extraction (they have no rows here)"
+      ],
+      "freshness": "Rebuilt by Gold_Complete_Catalog on the weekly job (Sundays 23:00 Europe/Madrid) from selected AI extractions; empty when no ok extraction exists.",
+      "caveats": [
+        "Built only from accepted ok extractions; offers without an extraction or with only errors have no rows here.",
+        "Language names are canonicalized when recognized; unknown values are kept as extracted; Level follows the contract enum including unknown.",
+        "Evidence is an internal excerpt from description_clean (up to 120 characters); model output can be wrong and is optionally reviewed in ops.ai_review.",
+        "Emails and phones are rejected in extracted values and evidence, but proper names are not reliably detected; optional human review covers that risk."
+      ],
+      "tags": {
+        "layer": "gold",
+        "domain": "job_offers",
+        "managed_by": "talent-market-lens",
+        "freshness": "weekly"
+      },
+      "columns": {
+        "JobID": {
+          "comment": "Offer identifier of the job offer; foreign key to fact_offers.job_id.",
+          "tags": {
+            "sensitivity": "none"
+          },
+          "provenance": "ai_extraction.gold.bridge_rows_for_selection from offers job_id."
+        },
+        "Language": {
+          "comment": "AI-extracted language name, canonicalized when recognized and otherwise kept as extracted.",
+          "tags": {
+            "sensitivity": "internal"
+          },
+          "provenance": "normalized extraction languages item name."
+        },
+        "Level": {
+          "comment": "AI-extracted proficiency level for the language: CEFR levels A1 to C2, native, fluent, intermediate, basic or unknown.",
+          "tags": {
+            "sensitivity": "internal"
+          },
+          "allowed_values": [
+            "A1",
+            "A2",
+            "B1",
+            "B2",
+            "C1",
+            "C2",
+            "native",
+            "fluent",
+            "intermediate",
+            "basic",
+            "unknown"
+          ],
+          "provenance": "normalized extraction languages item level."
+        },
+        "Evidence": {
+          "comment": "Short verbatim excerpt from description_clean supporting the language (up to 120 characters); NULL when not provided.",
+          "tags": {
+            "sensitivity": "internal"
+          },
+          "contract": "AI extraction contract prompt_v6, schema_v1, model llama-3.3-70b (endpoint databricks-meta-llama-3-3-70b-instruct)."
+        },
+        "Confidence": {
+          "comment": "Confidence of this language item: high, medium or low.",
+          "tags": {
+            "sensitivity": "internal"
+          },
+          "allowed_values": [
+            "high",
+            "medium",
+            "low"
+          ],
+          "contract": "AI extraction contract prompt_v6, schema_v1, model llama-3.3-70b (endpoint databricks-meta-llama-3-3-70b-instruct)."
+        }
+      },
+      "known_quality": "Model-generated (prompt_v6, schema_v1, llama-3.3-70b); per-row Confidence and Evidence available; optional human review lives in ops.ai_review; absolute quality remains unverified.",
+      "primary_key": [
+        "JobID",
+        "Language"
+      ],
+      "relationships": [
+        {
+          "columns": [
+            "JobID"
+          ],
+          "references": "gold.fact_offers.job_id"
+        }
+      ]
+    },
+    "fact_offer_skills": {
+      "comment": "Bridge table of deterministic non-AI skills per offer: source-provided skills reused when present, otherwise regex-extracted from description_clean; one row per distinct job offer and skill, exported to the public web dashboard and the internal report.",
+      "grain": "One row per offer and skill pair (JobID, Skill).",
+      "use_when": [
+        "joining skills to offers for skill demand analysis",
+        "counting offers that mention a skill"
+      ],
+      "avoid_when": [
+        "AI-extracted or must-have skills (use fact_offer_skills_ai or v_fact_offer_skills_all)",
+        "expecting evidence or confidence per skill (this deterministic bridge has none; see fact_offers.skills_source for provenance)"
+      ],
+      "freshness": "Rebuilt by Gold_Complete_Catalog on the weekly job (Sundays 23:00 Europe/Madrid) from the deduplicated offers; overwritten on each gold build.",
+      "caveats": [
+        "Skills are the deterministic skills of each offer in silver: source-provided skills are kept when present (skills_source=existing) and otherwise skills are extracted by regex from description_clean (skills_source=derived); there is no evidence, confidence or must-have flag in this bridge.",
+        "Only non-empty skill values are kept after exploding the skills array; duplicate JobID and Skill pairs are dropped.",
+        "This bridge is the non-AI branch only: source-provided skills are reused and regex-derived skills are canonicalized by enrichment, while LLM-extracted skills live in fact_offer_skills_ai and both are combined in v_fact_offer_skills_all."
+      ],
+      "tags": {
+        "layer": "gold",
+        "domain": "job_offers",
+        "managed_by": "talent-market-lens",
+        "freshness": "weekly"
+      },
+      "columns": {
+        "JobID": {
+          "comment": "Offer identifier of the job offer; foreign key to fact_offers.job_id.",
+          "tags": {
+            "sensitivity": "none"
+          },
+          "provenance": "Prepare_Gold.build_fact_offer_skills from offers job_id."
+        },
+        "Skill": {
+          "comment": "Skill name from the offer deterministic skills array: source-provided value reused or regex-derived canonical value from enrichment (trimmed, non-empty).",
+          "tags": {
+            "sensitivity": "none"
+          },
+          "provenance": "Prepare_Gold.build_fact_offer_skills from offers skills (Enrich source-provided or regex-derived)."
+        }
+      },
+      "known_quality": "Deterministic non-AI skills: source-provided values are reused and regex-derived values come from the curated Enrich vocabulary; mixed provenance is tracked per offer in fact_offers.skills_source; no per-row confidence and no AI refinement.",
+      "primary_key": [
+        "JobID",
+        "Skill"
+      ],
+      "relationships": [
+        {
+          "columns": [
+            "JobID"
+          ],
+          "references": "gold.fact_offers.job_id"
+        }
+      ]
+    },
+    "fact_offer_skills_ai": {
+      "comment": "Bridge table of AI-extracted skills per offer with must-have flag, evidence, confidence and contract metadata; rebuilt from the selected ok extraction.",
+      "grain": "One row per offer and AI-extracted skill (JobID, Skill).",
+      "use_when": [
+        "AI-enriched skill analysis that distinguishes must-have skills",
+        "auditing AI skill extractions through evidence and confidence"
+      ],
+      "avoid_when": [
+        "mixing with regex skills without the source column (use v_fact_offer_skills_all)",
+        "offers without an ok AI extraction (they have no rows here)"
+      ],
+      "freshness": "Rebuilt by Gold_Complete_Catalog on the weekly job (Sundays 23:00 Europe/Madrid) from selected AI extractions; empty when no ok extraction exists.",
+      "caveats": [
+        "Built only from accepted ok extractions; offers without an extraction or with only errors have no rows here.",
+        "Canonicalization is best effort: known skills are mapped to the curated vocabulary and unknown names stay as extracted free text.",
+        "Evidence is a short verbatim excerpt from description_clean; model output and evidence can be wrong and should be checked against the review sample.",
+        "Extraction validation rejects emails and phones in values and evidence, but proper names and other PII are not reliably detected; human review covers that risk."
+      ],
+      "tags": {
+        "layer": "gold",
+        "domain": "job_offers",
+        "managed_by": "talent-market-lens",
+        "freshness": "weekly"
+      },
+      "columns": {
+        "JobID": {
+          "comment": "Offer identifier of the job offer; foreign key to fact_offers.job_id.",
+          "tags": {
+            "sensitivity": "none"
+          },
+          "provenance": "ai_extraction.gold.bridge_rows_for_selection from offers job_id."
+        },
+        "Skill": {
+          "comment": "AI-extracted skill name, canonicalized to the curated vocabulary when known, otherwise kept as extracted.",
+          "tags": {
+            "sensitivity": "internal"
+          },
+          "provenance": "normalized extraction skills item name."
+        },
+        "MustHave": {
+          "comment": "True when the model marked the skill as required, false when nice-to-have, NULL when the model did not specify.",
+          "tags": {
+            "sensitivity": "internal"
+          },
+          "contract": "AI extraction contract prompt_v6, schema_v1, model llama-3.3-70b (endpoint databricks-meta-llama-3-3-70b-instruct)."
+        },
+        "Evidence": {
+          "comment": "Short verbatim excerpt from description_clean supporting the skill (up to 120 characters); NULL when not provided.",
+          "tags": {
+            "sensitivity": "internal"
+          },
+          "contract": "AI extraction contract prompt_v6, schema_v1, model llama-3.3-70b (endpoint databricks-meta-llama-3-3-70b-instruct)."
+        },
+        "Confidence": {
+          "comment": "Confidence of this skill item: high, medium or low.",
+          "tags": {
+            "sensitivity": "internal"
+          },
+          "allowed_values": [
+            "high",
+            "medium",
+            "low"
+          ],
+          "contract": "AI extraction contract prompt_v6, schema_v1, model llama-3.3-70b (endpoint databricks-meta-llama-3-3-70b-instruct)."
+        },
+        "PromptVersion": {
+          "comment": "Prompt version of the selected extraction (the active contract stores v6, corresponding to prompt_v6).",
+          "tags": {
+            "sensitivity": "internal"
+          },
+          "contract": "AI extraction contract prompt_v6, schema_v1, model llama-3.3-70b (endpoint databricks-meta-llama-3-3-70b-instruct)."
+        },
+        "Model": {
+          "comment": "Model endpoint of the selected extraction (currently databricks-meta-llama-3-3-70b-instruct).",
+          "tags": {
+            "sensitivity": "internal"
+          },
+          "contract": "AI extraction contract prompt_v6, schema_v1, model llama-3.3-70b (endpoint databricks-meta-llama-3-3-70b-instruct)."
+        },
+        "ExtractedAt": {
+          "comment": "UTC timestamp when the selected accepted extraction was produced.",
+          "tags": {
+            "sensitivity": "internal"
+          },
+          "contract": "AI extraction contract prompt_v6, schema_v1, model llama-3.3-70b (endpoint databricks-meta-llama-3-3-70b-instruct)."
+        }
+      },
+      "known_quality": "Model-generated (prompt_v6, schema_v1, llama-3.3-70b); per-row Confidence and Evidence available; optional human review lives in ops.ai_review; absolute quality remains unverified.",
+      "primary_key": [
+        "JobID",
+        "Skill"
+      ],
+      "relationships": [
+        {
+          "columns": [
+            "JobID"
+          ],
+          "references": "gold.fact_offers.job_id"
+        }
+      ]
+    },
+    "fact_offers": {
+      "comment": "Analytical fact table of deduplicated job offers with EUR salary conversion, work-mode bucket, posting-date flags, role and skills fields, 19 nullable AI extraction scalars, and the internal full-text description_clean excluded from the public web export.",
+      "grain": "One row per deduplicated job offer (unique job_id after cross-source deduplication).",
+      "use_when": [
+        "market questions on demand, salaries in EUR, roles, seniority, skills, work mode and posting dates",
+        "salary analysis filtering by salary_quality and IsValidPostingDate",
+        "AI-enriched analysis using the ai_* columns with NULLs for offers without extraction"
+      ],
+      "avoid_when": [
+        "raw scraper debugging (use bronze tables) or cleaning rules (use silver tables)",
+        "using description_clean for the public web dashboard (internal only; web export excludes it)",
+        "counting one skill row per offer without the skills bridge or unpacking skills"
+      ],
+      "freshness": "Overwritten by Gold_Complete_Catalog on the weekly job (Sundays 23:00 Europe/Madrid) after the four silver tasks; it runs even if AI extraction fails (run_if ALL_DONE).",
+      "caveats": [
+        "description_clean holds the full plain-text job description and is internal: included in the internal Power BI export (50 columns) but deliberately excluded from the public web export (20 columns); never expose it publicly.",
+        "salary_quality classifies each salary as ok, missing, unknown_period, outlier_review or invalid; Salary*Annual_EUR is NULL unless the period is known, the amount is plausible and the currency has a rate, and no EUR value is invented.",
+        "posted_date is filled from the scrape or ingest date when the posting has none; posted_date_raw keeps the original posting date and posted_date_source records posted or scraped.",
+        "The 19 ai_* columns are NULL when no accepted AI extraction is attached; a fail-soft AI task still lets gold run with NULL AI fields and empty AI bridges.",
+        "is_salary_available signals a non-empty salary_raw in silver; it is not the same as a valid converted EUR salary (check salary_quality and endpoints).",
+        "AI selection prefers an ok extraction from the offer source_scraper, then highest fallback confidence, most recent extracted_at, version match and confidence rank."
+      ],
+      "tags": {
+        "layer": "gold",
+        "domain": "job_offers",
+        "managed_by": "talent-market-lens",
+        "freshness": "weekly"
+      },
+      "columns": {
+        "job_id": {
+          "comment": "Unique job offer identifier after cross-source deduplication; primary key of the fact table. Identifier formats vary by source.",
+          "tags": {
+            "sensitivity": "none"
+          },
+          "provenance": "Silver offers job_id retained by Prepare_Gold.build_fact_offers after gold_build deduplication."
+        },
+        "job_url": {
+          "comment": "URL of the original job posting as provided by the source scraper.",
+          "tags": {
+            "sensitivity": "none"
+          },
+          "provenance": "Silver offers job_url."
+        },
+        "title": {
+          "comment": "Job title as published in the offer.",
+          "tags": {
+            "sensitivity": "none"
+          },
+          "provenance": "Silver offers title."
+        },
+        "company_name": {
+          "comment": "Company name after canonicalization and trimming in silver enrichment.",
+          "tags": {
+            "sensitivity": "none"
+          },
+          "provenance": "Silver offers company_name after Enrich_Job_Offers_Dataframes."
+        },
+        "location_city": {
+          "comment": "Normalized city name (canonical English mapping where recognized) or the original value when unknown.",
+          "tags": {
+            "sensitivity": "none"
+          },
+          "provenance": "Silver offers location_city after enrichment normalization."
+        },
+        "location_region": {
+          "comment": "Region, state or autonomous community of the offer, normalized to English canonical names where recognized.",
+          "tags": {
+            "sensitivity": "none"
+          },
+          "provenance": "Silver offers location_region after enrichment normalization."
+        },
+        "location_country": {
+          "comment": "Country of the offer, normalized to English canonical names where recognized; empty string when unknown ((Not specified) is derived only by the exports, not stored here).",
+          "tags": {
+            "sensitivity": "none"
+          },
+          "provenance": "Silver offers location_country after enrichment normalization; exports derive GeoCountry including (Not specified)."
+        },
+        "posted_date": {
+          "comment": "Posting date used for analysis: the original posting date when available, otherwise filled from the scrape or ingest date (see posted_date_source).",
+          "tags": {
+            "sensitivity": "none"
+          },
+          "provenance": "Enrich_Job_Offers_Dataframes posted_date fill; carried into gold."
+        },
+        "posted_date_raw": {
+          "comment": "Original posting date before fallback fill; NULL when the source did not publish a date.",
+          "tags": {
+            "sensitivity": "none"
+          },
+          "provenance": "Enrich_Job_Offers_Dataframes snapshots posted_date_raw before filling posted_date."
+        },
+        "posted_date_source": {
+          "comment": "Origin of posted_date: posted when an original posting date exists, scraped when filled from the scrape or ingest date, empty when neither exists.",
+          "tags": {
+            "sensitivity": "none"
+          },
+          "allowed_values": [
+            "posted",
+            "scraped"
+          ],
+          "provenance": "Enrich_Job_Offers_Dataframes add_posted_date_fill traceability."
+        },
+        "PostedYearMonth": {
+          "comment": "Posting year and month in yyyy-MM format derived from posted_date; NULL when posted_date is NULL.",
+          "tags": {
+            "sensitivity": "none"
+          },
+          "provenance": "Prepare_Gold.add_posted_date_flags (date_format on posted_date)."
+        },
+        "IsValidPostingDate": {
+          "comment": "True when posted_date is not null and its year is from 2026 (inclusive) to 2090 (exclusive); false otherwise.",
+          "tags": {
+            "sensitivity": "none"
+          },
+          "provenance": "Prepare_Gold.add_posted_date_flags."
+        },
+        "work_mode": {
+          "comment": "Normalized work mode from silver enrichment: Remote, Hybrid or On-site; empty when no mode is recognized.",
+          "tags": {
+            "sensitivity": "none"
+          },
+          "allowed_values": [
+            "Remote",
+            "Hybrid",
+            "On-site"
+          ],
+          "provenance": "Silver work_mode, renamed from work_mode_norm after Enrich_Job_Offers_Dataframes."
+        },
+        "WorkModeBucket": {
+          "comment": "Analytical work-mode bucket derived from work_mode: Remote, Hybrid, On-site or (Not specified); an unrecognized raw value is kept uppercased.",
+          "tags": {
+            "sensitivity": "none"
+          },
+          "provenance": "Prepare_Gold.add_work_mode_bucket."
+        },
+        "is_salary_available": {
+          "comment": "Boolean salary availability flag from silver: true when the source reports salary information (for Multi-site from salary_disclosed, for other sources from a non-empty salary_raw); it does not guarantee a valid converted EUR value.",
+          "tags": {
+            "sensitivity": "none"
+          },
+          "provenance": "Silver offers is_salary_available (Indeed, LinkedIn and InfoJobs use salary_raw; Multi-site maps salary_disclosed)."
+        },
+        "salary_currency": {
+          "comment": "Salary currency code reported or derived for the offer (ISO 4217; known codes are in dim_currency); empty string when unknown.",
+          "tags": {
+            "sensitivity": "none"
+          },
+          "provenance": "Silver offers salary_currency; Enrich fills an empty string when no currency is detected."
+        },
+        "salary_period": {
+          "comment": "Normalized salary period from silver: YEAR, MONTH or WEEK; empty when the period is unknown or sub-monthly (hour or day).",
+          "tags": {
+            "sensitivity": "none"
+          },
+          "allowed_values": [
+            "YEAR",
+            "MONTH",
+            "WEEK"
+          ],
+          "provenance": "Silver salary_period, renamed from salary_period_norm in Enrich_Job_Offers_Dataframes."
+        },
+        "SalaryMinAnnual_EUR": {
+          "comment": "Minimum annual salary converted to EUR using dim_currency; NULL when there is no valid salary, unknown period, outlier, invalid range or unknown currency.",
+          "tags": {
+            "sensitivity": "none"
+          },
+          "unit": "EUR per year",
+          "provenance": "Prepare_Gold.add_salary_eur: salary_min_annual / UnitsPerEUR when salary_min_annual > 0 and the rate > 0."
+        },
+        "SalaryMaxAnnual_EUR": {
+          "comment": "Maximum annual salary converted to EUR using dim_currency; NULL when there is no valid salary, unknown period, outlier, invalid range or unknown currency.",
+          "tags": {
+            "sensitivity": "none"
+          },
+          "unit": "EUR per year",
+          "provenance": "Prepare_Gold.add_salary_eur: salary_max_annual / UnitsPerEUR when salary_max_annual > 0 and the rate > 0."
+        },
+        "SalaryMidAnnual_EUR": {
+          "comment": "Midpoint of SalaryMinAnnual_EUR and SalaryMaxAnnual_EUR in EUR; NULL unless both endpoints are present.",
+          "tags": {
+            "sensitivity": "none"
+          },
+          "unit": "EUR per year",
+          "provenance": "Prepare_Gold.add_salary_eur: (min + max) / 2."
+        },
+        "salary_quality": {
+          "comment": "Quality flag of the salary: ok when a valid annual salary exists, missing without salary, invalid when <=0 or min>max, unknown_period when the period is unrecognized, outlier_review above plausibility bounds; EUR conversion can still be NULL when the currency is unknown.",
+          "tags": {
+            "sensitivity": "none"
+          },
+          "allowed_values": [
+            "missing",
+            "invalid",
+            "unknown_period",
+            "outlier_review",
+            "ok"
+          ],
+          "provenance": "Enrich_Job_Offers_Dataframes salary_quality rules."
+        },
+        "experience_level": {
+          "comment": "Seniority category from silver enrichment: the normalized existing value, otherwise inferred deterministically from the title first and description second; Unknown when not classifiable.",
+          "tags": {
+            "sensitivity": "none"
+          },
+          "allowed_values": [
+            "Unknown",
+            "Intern",
+            "Junior",
+            "Mid-Senior",
+            "Senior",
+            "Executive"
+          ],
+          "provenance": "Enrich_Job_Offers_Dataframes experience_level cascade."
+        },
+        "experience_level_source": {
+          "comment": "Origin of experience_level in silver: existing when normalized from the source value, title or description when derived, empty when none.",
+          "tags": {
+            "sensitivity": "none"
+          },
+          "allowed_values": [
+            "existing",
+            "title",
+            "description"
+          ],
+          "provenance": "Enrich_Job_Offers_Dataframes traceability."
+        },
+        "employment_type": {
+          "comment": "Employment type inferred from title or description rules: Internship, Part Time, Contract or Full Time; empty when not recognized.",
+          "tags": {
+            "sensitivity": "none"
+          },
+          "allowed_values": [
+            "Internship",
+            "Part Time",
+            "Contract",
+            "Full Time"
+          ],
+          "provenance": "Enrich_Job_Offers_Dataframes employment_type cascade."
+        },
+        "role_category": {
+          "comment": "Role category derived from the job title: Machine Learning & AI, Data Scientist, Analytics Engineer, Data Engineer, Data Analyst & BI, Data (Other) or Other.",
+          "tags": {
+            "sensitivity": "none"
+          },
+          "allowed_values": [
+            "Machine Learning & AI",
+            "Data Scientist",
+            "Analytics Engineer",
+            "Data Engineer",
+            "Data Analyst & BI",
+            "Data (Other)",
+            "Other"
+          ],
+          "provenance": "Enrich_Job_Offers_Dataframes role_category cascade on title."
+        },
+        "description_clean": {
+          "comment": "Full plain-text job description from silver; internal text used for analysis and AI extraction, deliberately excluded from the public web export but included in the internal Power BI export.",
+          "tags": {
+            "sensitivity": "internal"
+          },
+          "provenance": "Silver offers description_clean; untouched by gold and AI extraction. Public web export excludes it by contract."
+        },
+        "skills": {
+          "comment": "Array of deterministic non-AI skill names for the offer: source-provided skills reused when present (skills_source=existing), otherwise canonical skill names detected by regex in description_clean (skills_source=derived); can be empty or NULL.",
+          "tags": {
+            "sensitivity": "none"
+          },
+          "provenance": "Enrich_Job_Offers_Dataframes skills array: source-provided values preserved when present, otherwise regex over description_clean canonicalized."
+        },
+        "skills_source": {
+          "comment": "Origin of skills in silver: existing when source-provided skills were kept, derived when extracted from the description, empty when none.",
+          "tags": {
+            "sensitivity": "none"
+          },
+          "allowed_values": [
+            "existing",
+            "derived"
+          ],
+          "provenance": "Enrich_Job_Offers_Dataframes traceability."
+        },
+        "source_scraper": {
+          "comment": "Source scraper or portal that produced the offer.",
+          "tags": {
+            "sensitivity": "none"
+          },
+          "provenance": "Silver offers source_scraper."
+        },
+        "ai_seniority": {
+          "comment": "AI-extracted seniority classification; NULL when no extraction is attached or when the model abstained (normalized Unknown).",
+          "tags": {
+            "sensitivity": "internal"
+          },
+          "allowed_values": [
+            "Intern",
+            "Junior",
+            "Mid-Senior",
+            "Senior",
+            "Executive"
+          ],
+          "provenance": "Selected ok AI extraction from silver.ai_description_extraction via silver.ai_offer_extraction and ops.ai_extraction_versions.",
+          "contract": "AI extraction contract prompt_v6, schema_v1, model llama-3.3-70b (endpoint databricks-meta-llama-3-3-70b-instruct).",
+          "confidence": "Per-value confidence is recorded as high, medium or low in the extraction; ai_confidence is the minimum across accepted values and NULL when none are accepted or no extraction is attached."
+        },
+        "ai_years_min": {
+          "comment": "AI-extracted minimum years of experience stated in the description; NULL when not stated, abstained or no extraction.",
+          "tags": {
+            "sensitivity": "internal"
+          },
+          "unit": "years",
+          "provenance": "Selected ok AI extraction; normalized integer from 0 to 40.",
+          "contract": "AI extraction contract prompt_v6, schema_v1, model llama-3.3-70b (endpoint databricks-meta-llama-3-3-70b-instruct).",
+          "confidence": "Per-value confidence is recorded as high, medium or low in the extraction; ai_confidence is the minimum across accepted values and NULL when none are accepted or no extraction is attached."
+        },
+        "ai_years_max": {
+          "comment": "AI-extracted maximum years of experience stated in the description; NULL when not stated, abstained or no extraction.",
+          "tags": {
+            "sensitivity": "internal"
+          },
+          "unit": "years",
+          "provenance": "Selected ok AI extraction; normalized integer from 0 to 40.",
+          "contract": "AI extraction contract prompt_v6, schema_v1, model llama-3.3-70b (endpoint databricks-meta-llama-3-3-70b-instruct).",
+          "confidence": "Per-value confidence is recorded as high, medium or low in the extraction; ai_confidence is the minimum across accepted values and NULL when none are accepted or no extraction is attached."
+        },
+        "ai_education_level": {
+          "comment": "AI-extracted minimum education level: none, high_school, vocational, bachelor, master or phd; NULL when abstained or no extraction.",
+          "tags": {
+            "sensitivity": "internal"
+          },
+          "allowed_values": [
+            "none",
+            "high_school",
+            "vocational",
+            "bachelor",
+            "master",
+            "phd"
+          ],
+          "provenance": "Selected ok AI extraction; normalized Unknown becomes NULL.",
+          "contract": "AI extraction contract prompt_v6, schema_v1, model llama-3.3-70b (endpoint databricks-meta-llama-3-3-70b-instruct).",
+          "confidence": "Per-value confidence is recorded as high, medium or low in the extraction; ai_confidence is the minimum across accepted values and NULL when none are accepted or no extraction is attached."
+        },
+        "ai_education_field": {
+          "comment": "AI-extracted field of study or education area when stated (free text up to 120 characters); NULL when absent, abstained or no extraction.",
+          "tags": {
+            "sensitivity": "internal"
+          },
+          "provenance": "Selected ok AI extraction / normalization.",
+          "contract": "AI extraction contract prompt_v6, schema_v1, model llama-3.3-70b (endpoint databricks-meta-llama-3-3-70b-instruct).",
+          "confidence": "Per-value confidence is recorded as high, medium or low in the extraction; ai_confidence is the minimum across accepted values and NULL when none are accepted or no extraction is attached."
+        },
+        "ai_contract_type": {
+          "comment": "AI-extracted contract type: permanent, temporary, freelance or internship; NULL when abstained or no extraction.",
+          "tags": {
+            "sensitivity": "internal"
+          },
+          "allowed_values": [
+            "permanent",
+            "temporary",
+            "freelance",
+            "internship"
+          ],
+          "provenance": "Selected ok AI extraction; normalized Unknown becomes NULL.",
+          "contract": "AI extraction contract prompt_v6, schema_v1, model llama-3.3-70b (endpoint databricks-meta-llama-3-3-70b-instruct).",
+          "confidence": "Per-value confidence is recorded as high, medium or low in the extraction; ai_confidence is the minimum across accepted values and NULL when none are accepted or no extraction is attached."
+        },
+        "ai_contract_schedule": {
+          "comment": "AI-extracted work schedule: full_time, part_time or reduced; defaults to full_time when the schedule is unknown or not stated (prompt_v6 rule); NULL only when no extraction is attached.",
+          "tags": {
+            "sensitivity": "internal"
+          },
+          "allowed_values": [
+            "full_time",
+            "part_time",
+            "reduced"
+          ],
+          "provenance": "Selected ok AI extraction; prompt_v6 normalization default DEFAULT_CONTRACT_SCHEDULE = full_time.",
+          "contract": "AI extraction contract prompt_v6, schema_v1, model llama-3.3-70b (endpoint databricks-meta-llama-3-3-70b-instruct).",
+          "confidence": "The default full_time is not counted towards ai_confidence unless the schedule was explicit or the contract type was declared."
+        },
+        "ai_usage_type": {
+          "comment": "AI-extracted AI usage type: build, use, govern or none; NULL when abstained or no extraction.",
+          "tags": {
+            "sensitivity": "internal"
+          },
+          "allowed_values": [
+            "build",
+            "use",
+            "govern",
+            "none"
+          ],
+          "provenance": "Selected ok AI extraction; normalized Unknown becomes NULL.",
+          "contract": "AI extraction contract prompt_v6, schema_v1, model llama-3.3-70b (endpoint databricks-meta-llama-3-3-70b-instruct).",
+          "confidence": "Per-value confidence is recorded as high, medium or low in the extraction; ai_confidence is the minimum across accepted values and NULL when none are accepted or no extraction is attached."
+        },
+        "ai_uses_ai": {
+          "comment": "AI-extracted boolean indicating whether the role uses AI; NULL when abstained or no extraction; false is reserved for an explicit none usage type.",
+          "tags": {
+            "sensitivity": "internal"
+          },
+          "provenance": "Selected ok AI extraction; abstention uses null with type unknown.",
+          "contract": "AI extraction contract prompt_v6, schema_v1, model llama-3.3-70b (endpoint databricks-meta-llama-3-3-70b-instruct).",
+          "confidence": "Per-value confidence is recorded as high, medium or low in the extraction; ai_confidence is the minimum across accepted values and NULL when none are accepted or no extraction is attached."
+        },
+        "ai_salary_mentioned": {
+          "comment": "AI-extracted boolean indicating whether the description mentions salary; false is a real answer that no salary was mentioned; NULL only when no extraction is attached.",
+          "tags": {
+            "sensitivity": "internal"
+          },
+          "provenance": "Selected ok AI extraction.",
+          "contract": "AI extraction contract prompt_v6, schema_v1, model llama-3.3-70b (endpoint databricks-meta-llama-3-3-70b-instruct).",
+          "confidence": "Boolean false is a real answer and does not add to ai_confidence; only a true salary mention contributes its confidence block."
+        },
+        "ai_salary_raw": {
+          "comment": "AI-extracted raw salary text as stated in the description (up to 120 characters); NULL when no salary is mentioned, abstained or no extraction.",
+          "tags": {
+            "sensitivity": "internal"
+          },
+          "provenance": "Selected ok AI extraction / normalization.",
+          "contract": "AI extraction contract prompt_v6, schema_v1, model llama-3.3-70b (endpoint databricks-meta-llama-3-3-70b-instruct).",
+          "confidence": "Per-value confidence is recorded as high, medium or low in the extraction; ai_confidence is the minimum across accepted values and NULL when none are accepted or no extraction is attached."
+        },
+        "ai_salary_min": {
+          "comment": "AI-extracted minimum salary amount in ai_salary_currency per ai_salary_period; normalization also parses it from ai_salary_raw when missing; NULL when not stated or no extraction.",
+          "tags": {
+            "sensitivity": "internal"
+          },
+          "unit": "ai_salary_currency per ai_salary_period",
+          "provenance": "Selected ok AI extraction / normalize.normalize_salary.",
+          "contract": "AI extraction contract prompt_v6, schema_v1, model llama-3.3-70b (endpoint databricks-meta-llama-3-3-70b-instruct).",
+          "confidence": "Per-value confidence is recorded as high, medium or low in the extraction; ai_confidence is the minimum across accepted values and NULL when none are accepted or no extraction is attached."
+        },
+        "ai_salary_max": {
+          "comment": "AI-extracted maximum salary amount in ai_salary_currency per ai_salary_period; normalization also parses it from ai_salary_raw when missing; NULL when not stated or no extraction.",
+          "tags": {
+            "sensitivity": "internal"
+          },
+          "unit": "ai_salary_currency per ai_salary_period",
+          "provenance": "Selected ok AI extraction / normalize.normalize_salary.",
+          "contract": "AI extraction contract prompt_v6, schema_v1, model llama-3.3-70b (endpoint databricks-meta-llama-3-3-70b-instruct).",
+          "confidence": "Per-value confidence is recorded as high, medium or low in the extraction; ai_confidence is the minimum across accepted values and NULL when none are accepted or no extraction is attached."
+        },
+        "ai_salary_currency": {
+          "comment": "AI-extracted salary currency as a three-letter uppercase code (normalization detects EUR, USD and GBP from value or salary text); NULL when not stated, abstained or no extraction.",
+          "tags": {
+            "sensitivity": "internal"
+          },
+          "provenance": "Selected ok AI extraction / normalize.detect_currency.",
+          "contract": "AI extraction contract prompt_v6, schema_v1, model llama-3.3-70b (endpoint databricks-meta-llama-3-3-70b-instruct).",
+          "confidence": "Per-value confidence is recorded as high, medium or low in the extraction; ai_confidence is the minimum across accepted values and NULL when none are accepted or no extraction is attached."
+        },
+        "ai_salary_period": {
+          "comment": "AI-extracted salary period: YEAR, MONTH, WEEK, DAY or HOUR; NULL when not stated, abstained or no extraction.",
+          "tags": {
+            "sensitivity": "internal"
+          },
+          "allowed_values": [
+            "YEAR",
+            "MONTH",
+            "WEEK",
+            "DAY",
+            "HOUR"
+          ],
+          "provenance": "Selected ok AI extraction / normalize.normalize_period.",
+          "contract": "AI extraction contract prompt_v6, schema_v1, model llama-3.3-70b (endpoint databricks-meta-llama-3-3-70b-instruct).",
+          "confidence": "Per-value confidence is recorded as high, medium or low in the extraction; ai_confidence is the minimum across accepted values and NULL when none are accepted or no extraction is attached."
+        },
+        "ai_confidence": {
+          "comment": "Confidence of the accepted AI extraction: the minimum (lowest) of the confidence values of accepted values, high, medium or low; NULL when no values are accepted (full abstention) or no extraction is attached.",
+          "tags": {
+            "sensitivity": "internal"
+          },
+          "allowed_values": [
+            "high",
+            "medium",
+            "low"
+          ],
+          "provenance": "normalize.extraction_confidence / ai_extraction.gold.",
+          "contract": "AI extraction contract prompt_v6, schema_v1, model llama-3.3-70b (endpoint databricks-meta-llama-3-3-70b-instruct).",
+          "confidence": "Aggregated minimum confidence of accepted values; per-value confidence lives in the extraction JSON and AI bridge Confidence columns; NULL when there are no accepted values."
+        },
+        "ai_prompt_version": {
+          "comment": "Prompt version of the selected extraction contract (the active contract stores v6, corresponding to prompt_v6); NULL when no extraction is attached.",
+          "tags": {
+            "sensitivity": "internal"
+          },
+          "provenance": "ops.ai_extraction_versions.prompt_version resolved through version_id of the selected extraction.",
+          "contract": "AI extraction contract prompt_v6, schema_v1, model llama-3.3-70b (endpoint databricks-meta-llama-3-3-70b-instruct)."
+        },
+        "ai_model": {
+          "comment": "Model endpoint of the selected extraction contract (currently databricks-meta-llama-3-3-70b-instruct, logical model llama-3.3-70b); NULL when no extraction is attached.",
+          "tags": {
+            "sensitivity": "internal"
+          },
+          "provenance": "ops.ai_extraction_versions.model resolved through version_id of the selected extraction.",
+          "contract": "AI extraction contract prompt_v6, schema_v1, model llama-3.3-70b (endpoint databricks-meta-llama-3-3-70b-instruct)."
+        },
+        "ai_extracted_at": {
+          "comment": "UTC timestamp when the selected accepted extraction was produced; NULL when no extraction is attached.",
+          "tags": {
+            "sensitivity": "internal"
+          },
+          "provenance": "silver.ai_description_extraction.extracted_at of the selected ok row.",
+          "contract": "AI extraction contract prompt_v6, schema_v1, model llama-3.3-70b (endpoint databricks-meta-llama-3-3-70b-instruct)."
+        }
+      },
+      "known_quality": "Deduplicated by job_id and near-duplicate title, company and salary; salaries flagged by salary_quality, dates by IsValidPostingDate and posted_date_source, AI fields by ai_confidence; public web export keeps 20 columns without description_clean.",
+      "primary_key": [
+        "job_id"
+      ]
+    },
+    "v_ai_review_sample": {
+      "comment": "Review view over ops.ai_review exposing one row per sampled extraction value (field and item) for deterministic human review; absent from the dev catalog snapshot in the inventory reference.",
+      "grain": "One row per review item (field and item) of a sampled offer description in the deterministic human-review sample.",
+      "use_when": [
+        "human review of AI extraction values, evidence and confidence",
+        "auditing AI extraction quality on a deterministic sample of offers"
+      ],
+      "avoid_when": [
+        "production analytics or KPI calculations (use fact_offers)",
+        "expecting every offer to be present (only the sampled offers are included)"
+      ],
+      "freshness": "Derived from ops.ai_review; refreshed when the AI_Description_Extraction task regenerates the sample (weekly job, Sundays 23:00 Europe/Madrid).",
+      "caveats": [
+        "The view selects every column of ops.ai_review; it is declared as a dev environment exception because it is absent from the dev catalog snapshot, while the review sample sync creates it in prod.",
+        "Default sample is 12 distinct offers per run selected by deterministic hash order (recommended operational range 10 to 20); offers with blank descriptions are skipped and duplicated descriptions are reviewed once.",
+        "Values and evidence are scrubbed of email and phone patterns before storage; proper names and other PII are not reliably detected.",
+        "review_status, review_notes and reviewed_at are human-maintained and preserved across re-runs for the same review_id."
+      ],
+      "tags": {
+        "layer": "gold",
+        "domain": "job_offers",
+        "managed_by": "talent-market-lens",
+        "freshness": "weekly"
+      },
+      "columns": {
+        "review_id": {
+          "comment": "Deterministic review row identifier: first 24 hex characters of SHA-256 of the review tuple (seed, source, job id, description hash, field, item and value); primary key.",
+          "tags": {
+            "sensitivity": "internal"
+          },
+          "provenance": "ai_extraction.metrics.build_review_sample."
+        },
+        "sample_key": {
+          "comment": "Deterministic SHA-256 key of the selected offer (seed, source, job id and description hash); shared by all review rows of the same offer.",
+          "tags": {
+            "sensitivity": "internal"
+          },
+          "provenance": "ai_extraction.metrics.sample_key."
+        },
+        "run_id": {
+          "comment": "Identifier of the job run that generated or refreshed the row; NULL when generated without a run; references ops.ai_extraction_runs.run_id.",
+          "tags": {
+            "sensitivity": "internal"
+          },
+          "provenance": "AI_Description_Extraction run id widget."
+        },
+        "source_scraper": {
+          "comment": "Source scraper of the sampled offer.",
+          "tags": {
+            "sensitivity": "internal"
+          },
+          "provenance": "offer source_scraper passed to the review sample."
+        },
+        "job_id": {
+          "comment": "Job identifier of the sampled offer within its source.",
+          "tags": {
+            "sensitivity": "internal"
+          },
+          "provenance": "offer job_id passed to the review sample."
+        },
+        "description_hash": {
+          "comment": "SHA-256 hash of the normalized description used as content-cache key.",
+          "tags": {
+            "sensitivity": "internal"
+          },
+          "provenance": "silver.ai_offer_extraction description_hash."
+        },
+        "version_id": {
+          "comment": "AI contract version id used for the extraction; references ops.ai_extraction_versions.version_id.",
+          "tags": {
+            "sensitivity": "internal"
+          },
+          "provenance": "silver.ai_offer_extraction version_id."
+        },
+        "field": {
+          "comment": "Flattened contract field path of the reviewed block.",
+          "tags": {
+            "sensitivity": "internal"
+          },
+          "allowed_values": [
+            "seniority",
+            "years",
+            "education.level",
+            "education.field",
+            "certifications",
+            "languages",
+            "skills",
+            "benefits",
+            "contract.type",
+            "contract.schedule",
+            "ai_usage.uses",
+            "ai_usage.type",
+            "salary_mentioned"
+          ],
+          "provenance": "ai_extraction.metrics.flatten_normalized."
+        },
+        "item": {
+          "comment": "Item name for array-valued fields (skill, benefit, language or certification); empty string for scalar fields.",
+          "tags": {
+            "sensitivity": "internal"
+          },
+          "provenance": "ai_extraction.metrics.flatten_normalized."
+        },
+        "value": {
+          "comment": "Human-readable extracted value shown to the reviewer; scrubbed of email and phone patterns before storage.",
+          "tags": {
+            "sensitivity": "internal"
+          },
+          "provenance": "ai_extraction.metrics.build_review_sample with PII redaction."
+        },
+        "evidence": {
+          "comment": "Verbatim excerpt from description_clean supporting the value (up to 120 characters), scrubbed of email and phone patterns; NULL when the model gave no evidence.",
+          "tags": {
+            "sensitivity": "internal"
+          },
+          "provenance": "extraction item evidence field with PII redaction."
+        },
+        "confidence": {
+          "comment": "Per-value confidence from the extraction contract: high, medium or low.",
+          "tags": {
+            "sensitivity": "internal"
+          },
+          "allowed_values": [
+            "high",
+            "medium",
+            "low"
+          ],
+          "provenance": "extraction item confidence field."
+        },
+        "must_have": {
+          "comment": "Skill must-have flag for skills rows (true required, false nice-to-have); NULL for other fields or unspecified skills.",
+          "tags": {
+            "sensitivity": "internal"
+          },
+          "provenance": "extraction skills item must field."
+        },
+        "review_status": {
+          "comment": "Human review status: pending when generated, ok or fix after review, reject for invalid extractions; human-maintained.",
+          "tags": {
+            "sensitivity": "internal"
+          },
+          "allowed_values": [
+            "pending",
+            "ok",
+            "fix",
+            "reject"
+          ],
+          "provenance": "ops.ai_review default pending; updated by human reviewers."
+        },
+        "review_notes": {
+          "comment": "Free-text note written by the human reviewer; NULL until reviewed.",
+          "tags": {
+            "sensitivity": "internal"
+          },
+          "provenance": "Human review; preserved across MERGEs by review_id."
+        },
+        "reviewed_at": {
+          "comment": "UTC timestamp when the row was reviewed; NULL until reviewed.",
+          "tags": {
+            "sensitivity": "internal"
+          },
+          "provenance": "Human review; preserved across MERGEs by review_id."
+        },
+        "selected_at": {
+          "comment": "UTC timestamp when the review sample row was generated.",
+          "tags": {
+            "sensitivity": "internal"
+          },
+          "provenance": "ai_extraction.metrics.build_review_sample."
+        }
+      },
+      "known_quality": "Deterministic hash sample rather than a statistical sample; PII scrubbing covers email and phone patterns only; absolute extraction quality remains unverified.",
+      "primary_key": [
+        "review_id"
+      ],
+      "relationships": [
+        {
+          "columns": [
+            "run_id"
+          ],
+          "references": "ops.ai_extraction_runs.run_id"
+        },
+        {
+          "columns": [
+            "version_id"
+          ],
+          "references": "ops.ai_extraction_versions.version_id"
+        }
+      ]
+    },
+    "v_fact_offer_skills_all": {
+      "comment": "View uniting deterministic non-AI skills (fact_offer_skills, source regex) and AI-extracted skills (fact_offer_skills_ai, source llm) with a source discriminator; the regex label names the branch, not the origin of each skill.",
+      "grain": "One row per offer, skill and source (JobID, Skill, source).",
+      "use_when": [
+        "comparing deterministic non-AI and AI skills for an offer",
+        "analysing all detected skills with the source column to filter or deduplicate"
+      ],
+      "avoid_when": [
+        "treating rows as unique per JobID and Skill without filtering source (both branches can contain the same pair)",
+        "expecting evidence or confidence for the non-AI branch source regex (they are NULL)"
+      ],
+      "freshness": "View over fact_offer_skills and fact_offer_skills_ai, recreated by Gold_Complete_Catalog on the weekly job (Sundays 23:00 Europe/Madrid).",
+      "caveats": [
+        "Rows from fact_offer_skills (source regex) have MustHave, Evidence and Confidence set to NULL; AI rows carry the values from fact_offer_skills_ai.",
+        "The same JobID and Skill pair can appear twice, once for source regex (non-AI branch) and once for source llm (AI branch); filter by source or aggregate accordingly.",
+        "source is a literal branch label added by the view (regex for fact_offer_skills, llm for fact_offer_skills_ai); regex is not proof of regex origin because fact_offer_skills may reuse source-provided skills, and the non-AI branch has no per-skill confidence."
+      ],
+      "tags": {
+        "layer": "gold",
+        "domain": "job_offers",
+        "managed_by": "talent-market-lens",
+        "freshness": "weekly"
+      },
+      "columns": {
+        "JobID": {
+          "comment": "Offer identifier of the job offer; foreign key to fact_offers.job_id.",
+          "tags": {
+            "sensitivity": "none"
+          },
+          "provenance": "fact_offer_skills.JobID union fact_offer_skills_ai.JobID."
+        },
+        "Skill": {
+          "comment": "Skill name from the deterministic non-AI bridge or the AI bridge depending on source.",
+          "tags": {
+            "sensitivity": "none"
+          },
+          "provenance": "fact_offer_skills.Skill (source-provided or regex-derived) union fact_offer_skills_ai.Skill (AI)."
+        },
+        "MustHave": {
+          "comment": "AI must-have flag for llm rows; NULL for regex rows.",
+          "tags": {
+            "sensitivity": "internal"
+          },
+          "provenance": "fact_offer_skills_ai.MustHave; cast NULL for the regex branch."
+        },
+        "Evidence": {
+          "comment": "AI evidence excerpt from description_clean for llm rows; NULL for regex rows.",
+          "tags": {
+            "sensitivity": "internal"
+          },
+          "provenance": "fact_offer_skills_ai.Evidence; cast NULL for the regex branch."
+        },
+        "Confidence": {
+          "comment": "AI per-item confidence for llm rows; NULL for regex rows.",
+          "tags": {
+            "sensitivity": "internal"
+          },
+          "allowed_values": [
+            "high",
+            "medium",
+            "low"
+          ],
+          "provenance": "fact_offer_skills_ai.Confidence; cast NULL for the regex branch."
+        },
+        "source": {
+          "comment": "Branch label of the skill row: regex for fact_offer_skills (non-AI deterministic, source-provided or regex-derived) and llm for fact_offer_skills_ai (AI extraction); not a per-skill origin.",
+          "tags": {
+            "sensitivity": "internal"
+          },
+          "allowed_values": [
+            "regex",
+            "llm"
+          ],
+          "provenance": "Literal source column added by ai_extraction.gold.SKILLS_ALL_VIEW_SQL."
+        }
+      },
+      "known_quality": "Union of deterministic non-AI skills (source-provided or regex-derived) and model-extracted skills; duplicates across the two branches are intentional and distinguished only by source.",
+      "primary_key": [
+        "JobID",
+        "Skill",
+        "source"
+      ],
+      "relationships": [
+        {
+          "columns": [
+            "JobID"
+          ],
+          "references": "gold.fact_offers.job_id"
+        }
+      ]
+    }
+  }
+}

@@ -121,7 +121,7 @@
 
 ## 2. Contenido de metadata
 
-- [ ] **T-04 — Contenido de metadata: catálogo + `gold` + `ops`**
+- [x] **T-04 — Contenido de metadata: catálogo + `gold` + `ops`**
   - **Objetivo:** redactar en inglés el comentario/tags de catálogo, esquemas y
     las tablas/columnas de `gold` y `ops` (propósito, grano, claves/relaciones
     informativas, casos de uso, frescura, caveats, calidad conocida; columnas
@@ -131,6 +131,17 @@
     ops sin errores ni exclusiones injustificadas; revisión contra `DESCRIBE`/
     contratos/código.
   - **Evidencia:** `evidence/t04-content-gold-ops.md`. **Coste: 0 €.**
+  - **Cierre 2026-12-17:** `catalog.json`, `gold.json` (12 tablas/122 columnas
+    prod; 11/105 dev) y `ops.json` (4/62 prod; 3/45 dev) redactados en inglés
+    con tags, `sensitivity`, PK/FK informativas, contrato/confianza IA 013,
+    gobierno de `description_clean` y `environment_exceptions` para
+    `v_ai_review_sample` y `ai_review` (ausentes en el snapshot dev de T-01).
+    Validación aislada offline rc=0 en prod y dev (cobertura gold/ops completa,
+    0 exclusiones, 2 excepciones aplicadas en dev); 70 tests en verde.
+    Verificación `verifier-T-04.md` **APTA** tras corregir 2 MAYOR (origen de
+    skills y propósito de `dim_skill_list`) y 4 MENOR. Pendientes `[NO
+    VERIFICADO]` la validación con los 4 esquemas reales (T-05) y la
+    aplicación en UC (T-06/T-07).
   - **Estimación:** 2–3 h.
 
 - [ ] **T-05 — Contenido de metadata: `silver` + `bronze`**
