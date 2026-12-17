@@ -1,0 +1,42 @@
+# Convergencia — catálogo de metadatos versionado para Genie Code
+
+> Matriz de convergencia de la spec 015. El **verificador independiente**
+> (contexto fresco) revisa cada tarea y su informe; el orquestador actualiza
+> esta matriz y su historial tras el informe; no se declara un RF en verde sin
+> comando, evidencia y revisión del diff.
+>
+> Estados: `Pendiente`, `En curso`, `Verde`, `Desviación aprobada`, `Bloqueado`.
+> Un `Bloqueado` o un hallazgo `BLOQUEANTE` impide el commit de la tarea y el
+> merge. Los RF con comprobación real pendiente quedan `En curso` con nota
+> `[NO VERIFICADO]` hasta su tarea de cierre.
+>
+> **Comando de convergencia:**
+> `python databricks_notebooks/catalog_metadata/cli.py convergence --check specs/015-Catalog-Metadata/convergence.md`
+> debe salir 0 antes del cierre; en el cierre, con `--require-green`, todas las
+> filas deben estar en `Verde` o `Desviación aprobada`.
+>
+> Actualizado el 2026-12-17 al abrir la spec: todas las filas parten en
+> `Pendiente`.
+
+| RF | Criterio resumido | Comando / prueba | Evidencia | Estado | Notas |
+|---|---|---|---|---|---|
+| RF-1 | Fuente única versionada (JSON) | `cli.py validate --metadata-dir databricks_notebooks/catalog_metadata/metadata` + `pytest test_catalog_metadata_validate.py -q -k load` | — | Pendiente | T-02 |
+| RF-2 | Cobertura estricta con exclusiones justificadas | `cli.py validate --metadata-dir ... --inventory .../inventory_reference.json` + `pytest test_catalog_metadata_validate.py -q -k coverage` | — | Pendiente | T-01, T-04, T-05 |
+| RF-3 | Contenido de cada tabla | `pytest test_catalog_metadata_validate.py -q -k table_content` | — | Pendiente | T-02, T-04, T-05 |
+| RF-4 | Contenido de cada columna (incl. IA 013) sin PII | `pytest test_catalog_metadata_validate.py -q -k "column_content or privacy"` | — | Pendiente | T-02, T-04, T-05 |
+| RF-5 | Tags y gobierno | `pytest test_catalog_metadata_validate.py -q -k tags` + `tables get` | — | Pendiente | T-02, T-04, T-06, T-07 |
+| RF-6 | Validación offline pura + tests | `pytest test_catalog_metadata_validate.py test_catalog_metadata_ddl.py -q` | — | Pendiente | T-02, T-03 |
+| RF-7 | Job idempotente sin schedule, sin warehouse | `bundle validate` + `bundle run catalog_metadata` ×2 | — | Pendiente | T-03, T-06, T-07 |
+| RF-8 | Seguridad ante objeto inexistente/validación fallida | `pytest test_catalog_metadata_ddl.py -q -k "missing or invalid"` | — | Pendiente | T-02, T-03 |
+| RF-9 | Mismo origen en dev y prod vía `${var.catalog}` | `bundle validate` dev/prod + runs + CLI lectura | — | Pendiente | T-06, T-07 |
+| RF-10 | Instrucciones para Genie Code sin duplicar fuente | `pytest test_catalog_metadata_docs.py -q` + diff `AGENTS.md` + prueba acotada | — | Pendiente | T-08 |
+| RF-11 | Verificación sin coste; warehouse `STOPPED` | `warehouses list` antes/después + CLI lectura | — | Pendiente | T-01, T-06, T-07 |
+| RF-12 | Coste en `docs/costs.md` y paso en RUNBOOK | `pytest test_catalog_metadata_docs.py -q -k "costs or runbook"` + evidencia runs | — | Pendiente | T-06, T-07, T-09 |
+| RF-13 | Documentación sin contradicciones | `pytest test_catalog_metadata_docs.py -q` + `cli.py convergence --check specs/015-Catalog-Metadata/convergence.md` | — | Pendiente | T-08, T-09 |
+
+## Historial de verificaciones
+
+| Fecha | Alcance | Verificador | Hallazgos | Resultado | Evidencia |
+|---|---|---|---|---|---|
+| 2026-12-17 | Apertura spec/plan/tareas (v1) | `verifier` contexto fresco | 0 BLOQUEANTE, 3 MAYOR, 5 MENOR, 5 INFO | APTA CON CAMBIOS | `verifier-spec-01.md` |
+| 2026-12-17 | Apertura spec/plan/tareas (re-verificación) | `verifier` contexto fresco | 0 BLOQUEANTE, 0 MAYOR, 1 MENOR residual, 1 INFO | APTA CON CAMBIOS | `verifier-spec-01.md` |
