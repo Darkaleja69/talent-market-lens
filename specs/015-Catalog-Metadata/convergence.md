@@ -25,7 +25,7 @@
 | RF-3 | Contenido de cada tabla | `pytest test_catalog_metadata_validate.py -q -k table_content` | — | Pendiente | T-02, T-04, T-05 |
 | RF-4 | Contenido de cada columna (incl. IA 013) sin PII | `pytest test_catalog_metadata_validate.py -q -k "column_content or privacy"` | — | Pendiente | T-02, T-04, T-05 |
 | RF-5 | Tags y gobierno | `pytest test_catalog_metadata_validate.py -q -k tags` + `tables get` | — | Pendiente | T-02, T-04, T-06, T-07 |
-| RF-6 | Validación offline pura + tests | `pytest test_catalog_metadata_validate.py test_catalog_metadata_ddl.py -q` | — | Pendiente | T-02, T-03 |
+| RF-6 | Validación offline pura + tests | `pytest test_catalog_metadata_validate.py test_catalog_metadata_ddl.py -q` | T-02/T-03: `evidence/t02-validator.md`, `evidence/t03-ddl.md`, `verifier-T-02.md`, `verifier-T-03.md` | En curso | 70 tests en verde; contenido real y ejecución UC `[NO VERIFICADO]` hasta T-04–T-07 |
 | RF-7 | Job idempotente sin schedule, sin warehouse | `bundle validate` + `bundle run catalog_metadata` ×2 | — | Pendiente | T-03, T-06, T-07 |
 | RF-8 | Seguridad ante objeto inexistente/validación fallida | `pytest test_catalog_metadata_ddl.py -q -k "missing or invalid"` | — | Pendiente | T-02, T-03 |
 | RF-9 | Mismo origen en dev y prod vía `${var.catalog}` | `bundle validate` dev/prod + runs + CLI lectura | — | Pendiente | T-06, T-07 |
@@ -42,3 +42,4 @@
 | 2026-12-17 | Apertura spec/plan/tareas (re-verificación) | `verifier` contexto fresco | 0 BLOQUEANTE, 0 MAYOR, 1 MENOR residual, 1 INFO | APTA CON CAMBIOS | `verifier-spec-01.md` |
 | 2026-12-17 | T-01 línea base | `verifier` contexto fresco | 1 MAYOR, 1 MENOR en 1ª ronda; 0 abiertos en re-verificación | APTA | `verifier-T-01.md` |
 | 2026-12-17 | T-02 validador y contrato JSON | `verifier` contexto fresco | 1 MAYOR, 3 MENOR en 1ª ronda; 0 abiertos en re-verificación | APTA | `verifier-T-02.md` |
+| 2026-12-17 | T-03 DDL y diff idempotente | `verifier` contexto fresco | 0 BLOQUEANTE, 0 MAYOR, 1 MENOR (saneado en cierre), 4 INFO | APTA CON CAMBIOS | `verifier-T-03.md` |

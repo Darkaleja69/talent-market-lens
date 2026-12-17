@@ -100,7 +100,7 @@
     corregir MAYOR de UTF-8 inválido y 3 MENOR.
   - **Estimación:** 2–3 h; diff ~250–350 líneas.
 
-- [ ] **T-03 — Generador de DDL y diff idempotente (+ tests)**
+- [x] **T-03 — Generador de DDL y diff idempotente (+ tests)**
   - **Objetivo:** implementar `ddl.py` y CLI (`ddl --dry-run`): diff deseado vs
     actual de comentarios/tags (catálogo, esquema, tabla, columna) y generación
     de sentencias idempotentes; modo de error si un objeto declarado no existe
@@ -108,6 +108,14 @@
   - **Comprobación:** `python -m pytest databricks_notebooks/tests/test_catalog_metadata_ddl.py -q`,
     incluida idempotencia (segundo diff vacío) y casos de error.
   - **Evidencia:** `evidence/t03-ddl.md`. **Coste: 0 €.**
+  - **Cierre 2026-12-17:** `ddl.py` puro con diff idempotente de comentarios y
+    tags en catálogo/esquema/tabla/columna, escapado SQL, PK/FK solo
+    documentadas, política de tags sin borrado de ajenos y RF-8 sin aplicación
+    parcial; CLI `ddl --dry-run` (`--metadata-dir`, `--inventory`, `--catalog`,
+    `--json`); 19 tests nuevos, 70 passing junto a `validate`. Verificación
+    `verifier-T-03.md` **APTA CON CAMBIOS** (0 BLOQUEANTE; MENOR de ruta local
+    en evidencia saneado en cierre). Mantiene pendiente `[NO VERIFICADO]` la
+    ejecución real en UC/DBR 17.3 (T-06/T-07).
   - **Estimación:** 2–3 h; diff ~200–300 líneas. **Punto de parada: revisar
     `git log -p` del grupo T-01..T-03.**
 

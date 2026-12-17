@@ -135,11 +135,32 @@ mayúsculas fallan):
      inventario vivo), textos no vacíos, longitudes razonables, ausencia de
      secretos/PII, sin columnas duplicadas, excepciones justificadas, avisos
      claros.
-   - `ddl.py`: calcula diff deseado vs actual y genera sentencias idempotentes:
-     - `COMMENT ON CATALOG ...` / `COMMENT ON SCHEMA ...`
-     - `ALTER TABLE ... COMMENT ...` (o `COMMENT ON TABLE`)
-     - `ALTER TABLE ... ALTER COLUMN ... COMMENT ...`
-     - `ALTER TABLE ... SET TAGS (...)` y tags de columna/esquema/catálogo
+   - `ddl.py`: calcula diff deseado (metadata) vs actual (inventario del
+     catálogo/entorno elegido) y genera sentencias SQL idempotentes (solo lo
+     que cambia; si no hay cambios, lista vacía y contador 0). Sintaxis de
+     Databricks confirmada en la documentación el 2026-12-17 para DBR 17.3
+     (ejecución real pendiente en T-06):
+     - Catálogo: `COMMENT ON CATALOG <cat> IS '...'` y
+       `ALTER CATALOG <cat> SET TAGS ('k' = 'v', ...)`.
+     - Esquema: `COMMENT ON SCHEMA <cat>.<schema> IS '...'` y
+       `ALTER SCHEMA <cat>.<schema> SET TAGS (...)`.
+     - Tabla: `COMMENT ON TABLE <cat>.<schema>.<tabla> IS '...'` (el
+       `ALTER TABLE ... COMMENT` de tabla no está documentado en DBR 17.3) y
+       `ALTER TABLE <cat>.<schema>.<tabla> SET TAGS (...)`.
+     - Columna: `ALTER TABLE <cat>.<schema>.<tabla> ALTER COLUMN <col> COMMENT '...'`
+       y `ALTER TABLE <cat>.<schema>.<tabla> ALTER COLUMN <col> SET TAGS (...)`.
+     - Identificadores entre backticks (backtick interno duplicado); literales
+       con comillas simples escapando `\`, `'`, `\n`, `\r`, `\t` y `$`; se
+       rechazan caracteres de control.
+     - Tags: solo se emite `SET TAGS` con las claves declaradas ausentes o con
+       valor distinto; no se emite `UNSET TAGS` ni se borran tags presentes no
+       declarados (tags ajenos intactos; si se retira una clave de la metadata,
+       su tag previo en UC no se elimina en la fase 1). PK/FK no se aplican.
+     - Antes de generar el diff ejecuta la validación completa (forma,
+       privacidad, cobertura estricta y excepciones de entorno) y exige que el
+       catálogo y los 4 esquemas existan en el inventario actual; cualquier
+       error devuelve `ok=false`, lista de sentencias vacía y 0 cambios (sin
+       aplicación parcial).
    - `cli.py`: T-02 fija `validate --metadata-dir <dir> [--inventory <json>]
      [--catalog <nombre>]` (por defecto usa
      `<metadata-dir>/inventory_reference.json` y el catálogo de referencia;
@@ -147,8 +168,12 @@ mayúsculas fallan):
      `convergence --check <convergence.md> [--require-green]` (13 filas
      RF-1..RF-13; comando siempre obligatorio, evidencia obligatoria en
      `En curso`/`Verde`/`Desviación aprobada`; `--require-green` exige todas
-     las filas en `Verde` o `Desviación aprobada`). T-03 añade `ddl --dry-run`.
-     Los subcomandos se usan en T-06/T-07/T-09.
+     las filas en `Verde` o `Desviación aprobada`). T-03 añade
+     `ddl --dry-run --metadata-dir <dir> [--inventory <json>] [--catalog <nombre>] [--json]`
+     (salida 0 sin errores —incluido `0 changes`—, 1 errores de validación y
+     2 error de lectura; por defecto imprime las sentencias SQL y `0 changes`,
+     con `--json` el informe estructurado; la CLI es offline y `--dry-run` es
+     obligatorio). Los subcomandos se usan en T-06/T-07/T-09.
    - Tests offline con pytest y fixtures; sin Spark ni red en el módulo puro.
 2. **Wrapper de ejecución** (notebook del bundle, p. ej.
    `databricks_notebooks/catalog_metadata_apply.ipynb`)
