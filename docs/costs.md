@@ -525,8 +525,21 @@ al menos un despertar.
   0,0147 €/min (referencia 16,31 min ~0,24 €); todos los clústeres TERMINATED.
   Detalle en `specs/013-Governed-AI-Extraction/evidence/t08-dev-run.txt`.
 - **T-09..T-11:** 0 € (desarrollo offline, sin runs ni SQL).
-- **T-12 (pendiente):** run programado ordinario; tokens ≤1 €/mes con hard
-  stop y refresh de Power BI con warehouse `STOPPED`.
+- **T-12 run de producción manual autorizado (2026-12-16): 0,200318 € estimados
+  de tokens + ~0,31 € estimados de clúster ordinario de producción; 0 € de
+  desarrollo; factura real `[NO VERIFICADO]`.** Run `488862236403509` (job
+  `916863262593632`, trigger `ONE_TIME` autorizado por la persona como
+  adelanto del programado del 2026-12-20): 10/10 tareas SUCCESS, 21 min 0,92 s,
+  317.700/38.329 tokens, coste de tokens 0,200318 € estimado dentro del cap de
+  0,25 €/run y del techo de 1 €/mes (`ai_extraction_status` ok, degraded con
+  warning visible, reconciliación ok; 64 ok + 9 error + 1 skipped + 31.493 en
+  cola). Clúster ordinario de producción: 21,015 min a 0,0147 €/min ≈ 0,31 €
+  estimados. Refresh completo de Power BI ejecutado el 2026-12-17 por la persona
+  con el warehouse `STOPPED` (`num_clusters=0`) y 0 consultas en el historial
+  SQL (0 € adicionales); el dashboard se publica tras el merge en `main` y el
+  `workflow_dispatch` desde `main` (pendiente; la protección del entorno
+  `github-pages` rechazó la rama). Detalle en
+  `specs/013-Governed-AI-Extraction/evidence/t12-prod-run.txt`.
 
 ## Pendiente
 

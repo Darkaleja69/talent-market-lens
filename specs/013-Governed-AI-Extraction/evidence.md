@@ -49,6 +49,7 @@
 | 2026-12-16 | T-09 | Auditoría, muestra determinista de revisión (`ops.ai_review`/`gold.v_ai_review_sample`), check `ai_extraction_status` en `Publish_Run_Summary` y `cli.py metrics --last` | 16 tests passed (`test_ai_metrics.py`), 77 `test_run_metrics.py` passed; `cli.py metrics --last` exit 0 sobre run real `178250095234395` (6 ofertas, 83 filas, sin PII) y exit 1 con `--cap-run-eur 0.05` (cap real del run); snapshot regenerable con `evidence/make_t09_snapshot.py`; verificación APTA CON CAMBIOS (0 BLOQUEANTE de código; higiene de staging); 0 € (sin run nuevo; escritura Delta de `ops.ai_review` y muestra 10–20 verificadas en T-12) | `t09-metrics.txt`, `t09-review-sample.md`, `make_t09_snapshot.py`, `verifier-T-09.md` | 0 € |
 | 2026-12-16 | T-10 | Seguridad adversaria y hard stop de coste: presupuesto por intento con reintentos y liquidación única (`RunBudget`), uso/coste contabilizado antes de parsear el contenido, `month_to_date_eur` cableado en el notebook y tests adversarios | 43 tests `test_ai_security.py`/`test_ai_cost.py` (19 + 24) + 47 runner/idempotencia/storage = 90 passed; `test_ai_docs.py` 12 passed; `month_to_date_cost` sin warehouse; `contract --check` 0; `convergence --check` 14/14 RF 0; correcciones de revisión y verificación: sin doble `settle`, tokens/coste/reintentos en JSON inválido/truncado (`finish_reason=length`), límite 0 bloquea estimaciones positivas, cap efectivo también con estimación `cost_zero`, `hard_stop`/`hard_stop_reason` en corte de reintento (`budget_exhausted`, `run_cap`/`month_cap`), precisión de límites con concurrencia y test del stub `metrics --last` actualizado al contrato real de T-09; sin BLOQUEANTE de seguridad; 0 € | `t10-cost.md`, `t03-security.md`, `verifier-T-10.md` | 0 € |
 | 2026-12-16 | T-11 | Protocolo de agentes, convergencia y `AGENTS.md`: checklist y plantilla de verificador cerradas, matriz al día (14 RF e historial T-03..T-11) y `AGENTS.md` aplicado tras aprobación de la persona con política de push sin consentimiento previo y merge/tag/borrado de la rama con petición explícita | `verification-checklist.md` y `verifier-template.md` cerrados; `convergence.md` actualizado y `convergence --check` rc 0 (14/14 RF); `AGENTS.md` modificado y alineado con la política aprobada; `verifier-T-11.md` APTA CON CAMBIOS (0 BLOQUEANTE, 0 MAYOR; 1 MENOR documental e INFO corregidos en cierre); `tasks.md` T-11 `[x]`; `test_ai_docs.py` 12 passed; commit de T-11 pendiente de ejecutar por el orquestador; 0 € | `t11-protocol.md`, `verifier-T-11.md` | 0 € |
+| 2026-12-16 | T-12 | Run de producción manual autorizado `488862236403509` + verificación Delta/exports sin SQL + `metrics --last` + `eval` test congelado | 10/10 tareas SUCCESS 21 min 0,92 s; IA `degraded` fail-soft 64 ok + 9 error + 1 skipped + 31.493 en cola (reconciliación ok); 317.700/38.329 tokens, 0,200318 € estimados (cap 0,25 €/run); `version_id` `fc9f1338c5387b36` determinista; `ops.ai_review` 180 filas / 12 ofertas (10–20), 0 PII en contenido, 175/180 con valor+evidencia+confianza; `gold.v_ai_review_sample` VIEW ok; `ops.run_metrics` con `checks.ai_extraction_status` ok/degraded/warning; exports PBI 38.886 x 50 y web 38.886; `metrics --last` exit 0 (12 ofertas/180 filas); `eval` 60 muestras, 10/13 umbrales, 3 fallos esperados (exit 1); refresh Power BI confirmado por la persona 2026-12-17 (warehouse STOPPED, 0 consultas en historial); dashboard pendiente de dispatch desde main tras merge (protección github-pages rechazó la rama; se publica post-merge, no declarado publicado); run programado 2026-12-20 pendiente ordinario; verificación independiente `verifier-T-12.md` APTA CON CAMBIOS (0 BLOQUEANTE, 0 MAYOR, 2 MENOR corregidos en cierre; 1 INFO); 28 tests; T-12 `[x]` | `t12-prod-run.txt`, `t12-review-sample.md`, `t09-last-run.json`, `verifier-T-12.md` | 0,200318 € estimados de tokens + ~0,31 € clúster ordinario de producción (facturas `[NO VERIFICADO]`); 0 € de desarrollo |
 
 ## T-01 — Factibilidad, corpus y línea base
 
@@ -445,8 +446,67 @@ irst_seen_at preservado) y
 
 ## T-12 — Comprobación real
 
-- Pendiente. Ver `evidence/t12-prod-run.txt`; incluye refresh de Power BI y
-  warehouse `STOPPED`.
+- **Run de producción manual autorizado (2026-12-16), `run_id` 488862236403509**
+  (job `916863262593632`, trigger `ONE_TIME` como desviación autorizada por la
+  persona del run programado del 2026-12-20): 10/10 tareas SUCCESS, 21 min
+  0,92 s (≤ 25 min); `AI_Description_Extraction` `degraded` fail-soft: 64 ok +
+  9 error + 1 skipped + 31.493 en cola (reconciliación 31.567 = 64+9+1+31.493;
+  ofertas 42.251 = 8.811+33.440), 317.700/38.329 tokens, coste 0,200318 €
+  estimado (cap 0,25 €/run; factura real `[NO VERIFICADO]`), `version_id`
+  `fc9f1338c5387b36` (prompt v6/schema v1/70B, determinista verificado contra
+  `ops.ai_extraction_versions`), latencias p50/p95 7.470/15.124 ms,
+  `sample_review_count=12`.
+- Verificación Delta sin SQL (AzCopy+pyarrow): `ops.ai_extraction_runs` 1 fila
+  sin duplicados y reconciliación ok; `silver.ai_description_extraction` 74
+  filas (64 ok / 9 error / 1 skipped) con tokens y coste que suman la fila del
+  run; `silver.ai_offer_extraction` 8.811 ofertas únicas (0 duplicados por
+  fuente+job_id); `ops.ai_review` 180 filas / 12 ofertas (10–20), 175/180 con
+  valor+evidencia+confianza (las 5 restantes son `contract.schedule` default
+  `full_time` sin evidencia), `review_status=pending`, 0 PII en columnas de
+  contenido (34 falsos positivos del regex de teléfono en hashes hex);
+  `gold.v_ai_review_sample` existe (VIEW, `SELECT` de 17 columnas
+  `FROM job_offers.ops.ai_review`, columnas idénticas a la tabla);
+  `ops.run_metrics` del run con `checks.ai_extraction_status` (ok, degraded,
+  warning, coste dentro de cap, reconciliación ok) y resto de checks ok.
+- Exports: `gold/pbi_export` data_date 2026-12-16, mode full, 6 Parquet;
+  `fact_offers` 38.886 x 50 columnas (`description_clean` + 19 `ai_*`; 62
+  ofertas con `ai_model`/`ai_prompt_version=v6`, 61 con `ai_confidence`);
+  `gold/web_export` data_date 2026-12-16, 5 ficheros (4 Parquet + `meta.json`),
+  `fact_offers` 38.886 x 20 sin `description_clean`.
+- `make_t09_snapshot.py` regeneró `evidence/t09-last-run.json` (12 ofertas /
+  180 filas, idéntico en contenido a `ops.ai_review`); `cli.py metrics --last`
+  exit 0 (run 488862236403509, `sample_review_count=12`, check `ok=true`,
+  `warning=true`, sin PII); muestra en `evidence/t12-review-sample.md`.
+- `cli.py eval` sobre el split `test` congelado (el lote de producción no tiene
+  etiquetas): 60 muestras, 10/13 umbrales, 3 fallos (`evidence_valid_rate`,
+  `hallucination_rate`, `languages_f1`), exit 1 esperado; no se inventan
+  métricas de calidad sobre producción.
+- **Refresh completo de Power BI (2026-12-17, confirmado por la persona):**
+  ejecutado por la persona con el warehouse `53d8e3e91af6749c` `STOPPED`
+  (`num_clusters=0`) y 0 consultas en el historial SQL
+  (`{"has_next_page": false}`), sin SQL; 0 € adicionales. Evidencia =
+  confirmación de la persona + API gratis de warehouse/historial; sin captura.
+- **Verificación independiente y cierre documental (2026-12-17):**
+  `verifier-T-12.md` **APTA CON CAMBIOS** (0 BLOQUEANTE, 0 MAYOR, 2 MENOR
+  corregidos en este cierre — recuento de ficheros del export PBI en
+  `t12-prod-run.txt` y actualización de `convergence.md` —; 1 INFO); 28 tests
+  (`test_ai_metrics.py` 16 + `test_ai_docs.py` 12), `metrics --last` exit 0 (12
+  ofertas / 180 filas), `eval` sobre `test` congelado exit 1 esperado (10/13
+  umbrales, mismos 3 fallos aceptados), sin PII ni secretos en el diff. T-12 se
+  marca `[x]` con los pendientes declarados.
+- **Pendientes (no declarados verdes):** dashboard público pendiente de
+  `workflow_dispatch` desde `main` tras el merge: el intento desde la rama
+  `spec/013-governed-ai-extraction` fue rechazado el 2026-12-17 por la
+  protección del entorno `github-pages` (solo permite `main`; el meta público
+  sigue en data_date 2026-12-12). Instrucción de la persona (2026-12-17): tras
+  verificar T-12/T-13 se hará merge a `main` y lo primero será el
+  `workflow_dispatch` del dashboard desde `main`; se publica post-merge y no se
+  declara publicado. Siguiente run programado (2026-12-20) pendiente ordinario;
+  facturas reales `[NO VERIFICADO]`. Warehouse `53d8e3e91af6749c` `STOPPED`
+  antes y después. Coste: 0,200318 € estimados de tokens + ~0,31 € estimados de
+  clúster ordinario de producción (facturas reales `[NO VERIFICADO]`), 0 € de
+  desarrollo y 0 € adicionales de refresh. Detalle en
+  `evidence/t12-prod-run.txt`.
 
 ## T-13 — Documentación
 
@@ -461,7 +521,7 @@ irst_seen_at preservado) y
 | T-03–T-05 | ≤ 0,10 € | 0,045570 € (T-04 smoke real; factura [NO VERIFICADO]) |
 | T-06-T-08 | ~0,30 € | ~0,75 € estimados (T-08; factura real `[NO VERIFICADO]`) |
 | T-09-T-11 | 0 € | 0 € |
-| T-12 | run ordinario + tokens + refresh | 0 € |
+| T-12 | run ordinario + tokens + refresh | 0,200318 € estimados de tokens + ~0,31 € estimados de clúster ordinario de producción (facturas `[NO VERIFICADO]`); 0 € de desarrollo; refresh Power BI confirmado por la persona 2026-12-17, 0 € adicionales |
 | **Total desarrollo** | **~3,4 €** | **~3,62 €** estimados (sin smokes históricos; ~3,64 € con ellos) |
 
 Con el bake-off completo (0,592934 €), la pasada nueva `v5/70b` (0,296362 €),

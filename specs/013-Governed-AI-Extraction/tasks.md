@@ -595,7 +595,7 @@
 
 ## 5. Cierre
 
-- [ ] **T-12 — Comprobación real y cierre**
+- [x] **T-12 — Comprobación real y cierre**
   - **Objetivo:** demostrar que la extracción funciona en el run programado y no
     rompe nada.
   - **Comprobaciones:** run programado con la tarea; `cli.py eval` sobre el lote
@@ -615,6 +615,26 @@
     merge; si falla, se corrige en esta spec y se repite.
   - **Evidencia:** `evidence/t12-prod-run.txt`. **Coste: run ordinario de
     producción + tokens ≤ 1 €/mes + refresh ordinario.**
+  - **Cierre 2026-12-17:** run de producción manual autorizado `488862236403509`
+    SUCCESS 10/10 tareas en 21 min 0,92 s; IA `degraded` fail-soft 64 ok / 9
+    error / 1 skipped / 31.493 en cola con reconciliación ok; 0,200318 €
+    estimados dentro del cap de 0,25 € (factura `[NO VERIFICADO]`);
+    verificación Delta de `ops.ai_review`/`gold.v_ai_review_sample` (180 filas /
+    12 ofertas, 0 PII), `ops.run_metrics` con `ai_extraction_status`, exports
+    PBI 38.886 x 50, `metrics --last` exit 0 y `eval` sobre `test` congelado
+    exit 1 esperado (los mismos 3 fallos aceptados). Refresh completo de Power
+    BI confirmado por la persona el 2026-12-17 con warehouse `STOPPED` y 0
+    consultas en el historial SQL. **Quedan pendientes** el run programado del
+    2026-12-20 (ordinario) y el dashboard público, que se publica post-merge:
+    el `workflow_dispatch` desde la rama fue rechazado por la protección
+    `github-pages` (solo permite `main`) y, según instrucción de la persona
+    (2026-12-17), se hará merge a `main` y se despachará desde `main` tras el
+    merge; no se declara publicado. Verificación independiente
+    `verifier-T-12.md` **APTA CON CAMBIOS** (0 BLOQUEANTE, 0 MAYOR, 2 MENOR
+    corregidos en este cierre; 1 INFO). Evidencia `t12-prod-run.txt`,
+    `t12-review-sample.md` y `t09-last-run.json`. Coste T-12: 0,200318 €
+    estimados de tokens + ~0,31 € estimados de clúster ordinario de producción
+    (facturas `[NO VERIFICADO]`), 0 € de desarrollo.
   - **Estimación:** 2–3 h; diff ~100–200 líneas.
 
 - [ ] **T-13 — Documentación, aprendizaje y roadmap**
