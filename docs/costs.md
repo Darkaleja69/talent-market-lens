@@ -540,6 +540,14 @@ al menos un despertar.
   `workflow_dispatch` desde `main` (pendiente; la protección del entorno
   `github-pages` rechazó la rama). Detalle en
   `specs/013-Governed-AI-Extraction/evidence/t12-prod-run.txt`.
+- **T-13 (2026-12-17): 0 €.** Solo documentación (`docs/ai/governance.md`,
+  `docs/RUNBOOK.md`, `docs/es/ROADMAP.md`, `docs/databricks-de/roadmap.md`,
+  `docs/costs.md`, `specs/013-Governed-AI-Extraction/evidence/t13-docs.md` y
+  `specs/013-Governed-AI-Extraction/evidence.md`), sin red, sin clúster y sin
+  SQL; el diff de `AGENTS.md` fue presentado y aprobado por la persona el
+  2026-12-17 y aplicado en la rama. Las comprobaciones locales (`cli.py docs --check`,
+  `test_ai_docs.py` y `convergence --check`) son a coste 0 €. Las facturas
+  reales de tokens, clúster, refresh y OpenCode Go siguen `[NO VERIFICADO]`.
 
 ## Pendiente
 

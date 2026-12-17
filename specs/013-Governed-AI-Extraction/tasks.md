@@ -637,7 +637,7 @@
     (facturas `[NO VERIFICADO]`), 0 € de desarrollo.
   - **Estimación:** 2–3 h; diff ~100–200 líneas.
 
-- [ ] **T-13 — Documentación, aprendizaje y roadmap**
+- [x] **T-13 — Documentación, aprendizaje y roadmap**
   - **Objetivo:** que otra persona pueda mantener y repetir el proceso.
   - **Entregable:** `docs/ai/governance.md` con contrato, coste, evaluación,
     errores reales y protocolo; actualización de `docs/databricks-de/roadmap.md`
@@ -650,6 +650,19 @@
     cuesta, cómo se mide y qué se haría si falla; no hay secretos ni PII.
   - **Hecho cuando:** la documentación está publicada y enlazada desde la spec.
   - **Evidencia:** `evidence/t13-docs.md`. **Coste: 0 €.**
+  - **Cierre 2026-12-17:** entregables `docs/ai/governance.md`,
+    `docs/databricks-de/roadmap.md`, `docs/es/ROADMAP.md`, `docs/RUNBOOK.md`
+    (50 columnas, 6 Parquet + `meta.json` y 10 tareas), `docs/costs.md`
+    (T-13 0 €), `AGENTS.md` (diff presentado, aprobado por la persona el
+    2026-12-17 y aplicado en la rama) y `evidence/t13-docs.md`; comprobaciones
+    `cli.py docs --check` exit 0 (6/6), `test_ai_docs.py` 12 passed y
+    `convergence --check` exit 0 (14/14; RF-13 `Verde`); 40 enlaces relativos
+    verificados y 0 secretos/PII; verificación independiente
+    `verifier-T-13.md` **APTA CON CAMBIOS** (0 BLOQUEANTE, 0 MAYOR, 3 MENOR
+    documentales corregidos en este cierre; 1 INFO). **Coste: 0 €.** Quedan
+    pendientes `[NO VERIFICADO]` el dashboard público post-merge + dispatch, el
+    run programado del 2026-12-20, las facturas reales, la calidad absoluta y
+    nombres propios, y la medición de `prompt_v6`.
   - **Estimación:** 3–4 h; diff documental ~250–350 líneas. **Punto de parada y
     revisión final del grupo.**
 

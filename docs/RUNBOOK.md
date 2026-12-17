@@ -189,9 +189,10 @@ and connect the model to the `job_offers.gold.*` tables. The model uses
 
 ## 9. ELT as code: Databricks Asset Bundle, CI/CD and cutover
 
-The production ELT job —**one job with 9 tasks**: Bronze → 4 Silver (parallel) →
-Gold → web export + report export, plus the closing task — is **versioned as code**
-in the repository and deployed with the Databricks CLI. `databricks.yml` holds the
+The production ELT job —**one job with 10 tasks**: Bronze → 4 Silver (parallel) →
+AI extraction (`AI_Description_Extraction`, spec 013) → Gold → web export + report
+export, plus the closing task — is **versioned as code** in the repository and
+deployed with the Databricks CLI. `databricks.yml` holds the
 bundle, its targets and the
 schedule (the `prod` target overrides it); `resources/elt.job.yml` holds the job
 definition (tasks, `depends_on`, compute, timeout and notifications). Notebooks
@@ -264,8 +265,13 @@ merge and deploy.
 ### 9.5 Report export and Power BI
 
 The `Build_Report_Export` task writes `gold/pbi_export` (6 Parquet + `meta.json`,
-`mode: full`, `audience: pbi`, 31 columns in `fact_offers`) as a sibling of the
-web export; it depends only on Gold and does not block the public dashboard.
+`mode: full`, `audience: pbi`, **50 columns** in `fact_offers`: the 31 existing
+columns, including `description_clean`, plus the 19 nullable `ai_*` scalars from
+spec 013) as a sibling of the web export; it depends only on Gold and does not
+block the public dashboard. Per spec 013 (T-07/T-12) the 4 AI bridge tables stay
+in `gold` and are **not** exported; `description_clean` is kept in the report
+export, while the public/web export is untouched (20 columns, excludes
+`description_clean`).
 
 The `Job_Offers_Dashboard.pbip` model reads those Parquet files with
 `AzureStorage.DataLake` + `Parquet.Document`; the URL in the model has **no
@@ -341,8 +347,9 @@ window before a Sunday, never a manual full run outside the schedule.
 **Deployed in dev on 2026-11-03 and in prod on 2026-11-04**: the duration health rule
 (`RUN_DURATION_SECONDS > 1500`), the ninth task `Publish_Run_Summary` —which
 records its `checks` in `ops.run_metrics`— and the **four** closing checks
-(`bronze_summary`, `bronze_sources`, `freshness` and `pending_files`). Both jobs
-now have **9 tasks** (dev `320947022571947`, prod `916863262593632`), and
+(`bronze_summary`, `bronze_sources`, `freshness` and `pending_files`). At that
+deployment both jobs had **9 tasks** (dev `320947022571947`, prod
+`916863262593632`; **10 tasks since spec 013**, §9.9), and
 `ops.run_metrics` exists in `job_offers_dev` and `job_offers` with the **13
 columns** of the contract. Two surfaces were already
 active before: the failure email (`on_failure` in `resources/elt.job.yml`) and the
@@ -415,7 +422,8 @@ grouping by them would split one run into several rows, so they are aggregated
 with `max_by(…, period_end_time)`. The
 `setup/queue/execution/run/cleanup_duration_seconds` columns are only filled for
 **single-task jobs created with the legacy APIs**; this job is `MULTI_TASK`
-(9 tasks). That the run-level `*_duration_seconds` read `0` is the **T-06** check
+(9 tasks at the time of the check; 10 tasks since spec 013). That the run-level
+`*_duration_seconds` read `0` is the **T-06** check
 (`evidence.md`, 2026-11-03); what the T-07 session supports is the other half: in a
 run of **8 tasks** the **per-task durations are non-zero** (query 2). Duration is
 therefore summed over the run's periods. The table **lags behind reality**: on
@@ -511,8 +519,102 @@ join resolves with `pricing.default` (the list price; the table also carries
   Preview** and the closing task already fails on pending files.
 - **Scheduled SQL alerts**: each evaluation **wakes the warehouse** (~0.43 €) and
   is recurrent. The job's own alerts (`on_failure`; the duration rule and the
-  closing task's `checks`, deployed in dev on 2026-11-03 and in prod on 2026-11-04) cover the same ground for
+  closing task's `checks`, deployed in dev on 2026-11-03 and in prod on 2026-11-04, and extended by spec 013 in §9.9) cover the same ground for
   free.
+
+### 9.9 AI extraction (spec 013)
+
+The weekly job has **10 tasks** since spec 013: `AI_Description_Extraction` runs
+after the 4 Silver tasks (timeout 600 s, parameters `ai_max_workers=4` and
+`ai_cap_run_eur=0.25`), and `Gold_Complete_Catalog` depends on it with
+`run_if: ALL_DONE` so a failure or degradation of the AI never blocks Gold, the
+exports or the dashboard. Its fail-soft status is `ok`, `degraded` (row/endpoint
+errors isolated; last valid extraction kept) or `error` (configuration problem).
+
+- **Versioned contract:** active `prompt_v6` (derived from the historical
+  `prompt_v5`), `schema_v1`, model `databricks-meta-llama-3-3-70b-instruct`
+  (`llama-3.3-70b`), `MAX_TOKENS=5000`, strict JSON Schema output and
+  `version_id = sha256(prompt_version|schema_version|model|prompt_hash|schema_hash)[:16]`.
+  The `version_id` is computed once per run and `ops.ai_extraction_versions` is
+  `MERGE`d on that triple (same triple → same `version_id`, never one version
+  per run; a new hash inserts a new version and requires explicit
+  re-extraction). The default `contract.schedule=full_time` is inferred by
+  normalization when `contract.schedule="unknown"` (no declaration or signal);
+  explicit schedules and a declared `contract.type` require valid evidence.
+- **Tables and exports:** `silver.ai_description_extraction` (content cache,
+  key `(description_hash, version_id)` with FK to the version),
+  `silver.ai_offer_extraction` (offer→description map, key
+  `(source_scraper, job_id)`), `ops.ai_extraction_runs` (one row per run: state,
+  counts, queue, tokens, cost, latency, `version_id`, `sample_review_count`).
+  In `gold`: 19 nullable `ai_*` scalar columns in `fact_offers`, 4 bridge tables
+  (`fact_offer_skills_ai`, `fact_offer_languages`, `fact_offer_certifications`,
+  `fact_offer_benefits`) and the view `v_fact_offer_skills_all` (regex + LLM
+  skills, column `source`). `gold/pbi_export` has 50 columns in `fact_offers`
+  (31 existing including `description_clean` + 19 `ai_*`), 6 Parquet +
+  `meta.json`, no bridge tables; the web export is unchanged (20 columns).
+- **Cost:** marginal token budget **≤ 1 €/month** with a **0.25 €/run** cap and
+  `month_to_date` read from `ops.ai_extraction_runs` without SQL;
+  `month_to_date` + per-attempt `RunBudget` hard stop, content dedupe by hash +
+  version, retries counted against the cap, invalid/truncated JSON still keeps
+  tokens/cost, and the remainder stays visible as `queued`
+  (`descripciones_pendientes = ok + error + omitidas + en_cola`;
+  `ofertas_pendientes = mapeadas + en_cola`). Measured production run
+  `488862236403509` (2026-12-16): 317,700 input / 38,329 output tokens estimated
+  by length (`ai_query` does not expose `usage`), **0.200318 € estimated** inside
+  the 0.25 € cap; ordinary production cluster ~0.31 € estimated; real invoices
+  `[NO VERIFICADO]`. Fallback to the OpenCode Go key in a secret scope would
+  require explicit approval; Azure OpenAI is **not approved**.
+- **Observability and human review:** the closing task `Publish_Run_Summary`
+  writes the `ai_extraction_status` check in `ops.run_metrics` (`ok` for
+  `ok`/`degraded` within cap and reconciled; `warning` for `degraded` or error
+  rate > 20 %; fails on a missing row, `error`, cost over cap or broken
+  reconciliation without blocking business tasks). The deterministic hash
+  sample lives in `ops.ai_review` and the view `gold.v_ai_review_sample`
+  (12 offers by default, range 10–20); `ai_review.ipynb` is the human review
+  notebook for value, evidence and confidence. Email/phone PII is rejected;
+  reliable detection of proper names is `[NO VERIFICADO]` and covered by human
+  review.
+- **Evaluation:** 150-offer gold set (120 LinkedIn + 30 Multi-site; 90 `dev` /
+  60 `test`) with silver labels from DeepSeek V4 Pro (`labeler="model:deepseek-v4-pro"`,
+  `draft=true`), human spot-check of 12 `dev` offers (117/120 blocks OK, 3
+  `Revisar` = 2.5 %), and provisional thresholds in
+  `databricks_notebooks/ai_extraction/thresholds_v1.json`. The single `test` pass
+  (2026-12-15) gave `passed=false` with 3 failures (`evidence_valid_rate`
+  97.64 % < 98 %, `hallucination_rate` 2.36 % > 2 %, `languages_f1` 30.00 %
+  < 40 %; 10/13 thresholds met, schema 95.00 % at the limit, 2 truncations),
+  explicitly accepted by the person as an **approved deviation**; thresholds
+  are unchanged and absolute quality remains `[NO VERIFICADO]`. `eval` needs
+  gold labels, so no quality metrics are invented for production batches.
+- **CLI (no SQL warehouse needed):** from the repository root:
+
+  ```powershell
+  python databricks_notebooks/ai_extraction/cli.py contract --check
+  python databricks_notebooks/ai_extraction/cli.py validate --input <jsonl> --report <out>
+  python databricks_notebooks/ai_extraction/cli.py eval --gold <gold.jsonl> --predictions <pred.jsonl> --split test --thresholds databricks_notebooks/ai_extraction/thresholds_v1.json --report <out>
+  python databricks_notebooks/ai_extraction/cli.py cost --pending <n> --input-tokens <i> --output-tokens <o> --model <m> --cap-run-eur 0.25 --cap-month-eur 1.00 --month-to-date-eur <spent>
+  python databricks_notebooks/ai_extraction/cli.py metrics --last
+  python databricks_notebooks/ai_extraction/cli.py convergence --check specs/013-Governed-AI-Extraction/convergence.md
+  python databricks_notebooks/ai_extraction/cli.py docs --check
+  ```
+
+- **Verification without SQL:** use `databricks jobs get-run <run_id>`,
+  `databricks jobs get-run-output <task_run_id>` and `databricks tables get`
+  (free API), and for Delta counts/exports download with **AzCopy** (SAS from
+  the environment/local config, never in the repo) and read with `pyarrow`
+  from `_delta_log`. Keep the SQL warehouse `STOPPED` before and after; the
+  Power BI report validation is a full refresh with the warehouse `STOPPED` and
+  0 queries in the SQL history (`/api/2.0/sql/history/queries`). The production
+  run `488862236403509` (10/10 tasks SUCCESS, 21 min 0.92 s, `degraded` with 64
+  `ok` + 9 `error` + 1 `skipped` + 31,493 queued, reconciliation ok, 0 PII)
+  and the Power BI refresh confirmed by the person on 2026-12-17 are in
+  `specs/013-Governed-AI-Extraction/evidence/t12-prod-run.txt`; the public
+  dashboard is pending merge to `main` and `workflow_dispatch` from `main`, and
+  the scheduled run of 2026-12-20 is pending.
+
+See [`ai/governance.md`](ai/governance.md) for the governance note (contract,
+cost, evaluation, real errors and agent protocol) and
+[`specs/013-Governed-AI-Extraction/`](../specs/013-Governed-AI-Extraction/)
+for the spec, plan, tasks, convergence matrix and evidence.
 
 ## 10. Local scrapers pipeline: quarantine and the config clone
 

@@ -50,6 +50,7 @@
 | 2026-12-16 | T-10 | Seguridad adversaria y hard stop de coste: presupuesto por intento con reintentos y liquidación única (`RunBudget`), uso/coste contabilizado antes de parsear el contenido, `month_to_date_eur` cableado en el notebook y tests adversarios | 43 tests `test_ai_security.py`/`test_ai_cost.py` (19 + 24) + 47 runner/idempotencia/storage = 90 passed; `test_ai_docs.py` 12 passed; `month_to_date_cost` sin warehouse; `contract --check` 0; `convergence --check` 14/14 RF 0; correcciones de revisión y verificación: sin doble `settle`, tokens/coste/reintentos en JSON inválido/truncado (`finish_reason=length`), límite 0 bloquea estimaciones positivas, cap efectivo también con estimación `cost_zero`, `hard_stop`/`hard_stop_reason` en corte de reintento (`budget_exhausted`, `run_cap`/`month_cap`), precisión de límites con concurrencia y test del stub `metrics --last` actualizado al contrato real de T-09; sin BLOQUEANTE de seguridad; 0 € | `t10-cost.md`, `t03-security.md`, `verifier-T-10.md` | 0 € |
 | 2026-12-16 | T-11 | Protocolo de agentes, convergencia y `AGENTS.md`: checklist y plantilla de verificador cerradas, matriz al día (14 RF e historial T-03..T-11) y `AGENTS.md` aplicado tras aprobación de la persona con política de push sin consentimiento previo y merge/tag/borrado de la rama con petición explícita | `verification-checklist.md` y `verifier-template.md` cerrados; `convergence.md` actualizado y `convergence --check` rc 0 (14/14 RF); `AGENTS.md` modificado y alineado con la política aprobada; `verifier-T-11.md` APTA CON CAMBIOS (0 BLOQUEANTE, 0 MAYOR; 1 MENOR documental e INFO corregidos en cierre); `tasks.md` T-11 `[x]`; `test_ai_docs.py` 12 passed; commit de T-11 pendiente de ejecutar por el orquestador; 0 € | `t11-protocol.md`, `verifier-T-11.md` | 0 € |
 | 2026-12-16 | T-12 | Run de producción manual autorizado `488862236403509` + verificación Delta/exports sin SQL + `metrics --last` + `eval` test congelado | 10/10 tareas SUCCESS 21 min 0,92 s; IA `degraded` fail-soft 64 ok + 9 error + 1 skipped + 31.493 en cola (reconciliación ok); 317.700/38.329 tokens, 0,200318 € estimados (cap 0,25 €/run); `version_id` `fc9f1338c5387b36` determinista; `ops.ai_review` 180 filas / 12 ofertas (10–20), 0 PII en contenido, 175/180 con valor+evidencia+confianza; `gold.v_ai_review_sample` VIEW ok; `ops.run_metrics` con `checks.ai_extraction_status` ok/degraded/warning; exports PBI 38.886 x 50 y web 38.886; `metrics --last` exit 0 (12 ofertas/180 filas); `eval` 60 muestras, 10/13 umbrales, 3 fallos esperados (exit 1); refresh Power BI confirmado por la persona 2026-12-17 (warehouse STOPPED, 0 consultas en historial); dashboard pendiente de dispatch desde main tras merge (protección github-pages rechazó la rama; se publica post-merge, no declarado publicado); run programado 2026-12-20 pendiente ordinario; verificación independiente `verifier-T-12.md` APTA CON CAMBIOS (0 BLOQUEANTE, 0 MAYOR, 2 MENOR corregidos en cierre; 1 INFO); 28 tests; T-12 `[x]` | `t12-prod-run.txt`, `t12-review-sample.md`, `t09-last-run.json`, `verifier-T-12.md` | 0,200318 € estimados de tokens + ~0,31 € clúster ordinario de producción (facturas `[NO VERIFICADO]`); 0 € de desarrollo |
+| 2026-12-17 | T-13 | Cierre documental de T-13: nota de gobierno, RUNBOOK §9.9, roadmaps, costes, evidencia y `AGENTS.md` aprobado y aplicado | `docs/ai/governance.md` (contrato, decisiones, coste, evaluación, errores reales y protocolo) y `docs/RUNBOOK.md` §9.9 (inglés; 10 tareas, 50 columnas, 6 Parquet + `meta.json`, fail-soft, cap 0,25 €/run y 1 €/mes, CLI, verificación sin SQL y revisión humana); `docs/es/ROADMAP.md` y `docs/databricks-de/roadmap.md` al día (spec 013 verificada en rama, pendiente merge/dispatch; sin declarar dashboard publicado); `docs/costs.md` con T-13 0 € y T-12 verificado; `AGENTS.md` con diff presentado, aprobado por la persona el 2026-12-17 y aplicado en la rama; `cli.py docs --check` exit 0 (6/6 `ok`), `test_ai_docs.py` 12 passed, `convergence --check` exit 0 (14/14; 7 En curso, 5 Verde, 2 Desviación aprobada, 0 Pendiente), 40 enlaces relativos verificados, `git diff --check` exit 0; `verifier-T-13.md` **APTA CON CAMBIOS** (0 BLOQUEANTE, 0 MAYOR, 3 MENOR documentales corregidos en cierre; 1 INFO); `tasks.md` T-13 `[x]` y `convergence.md` RF-13 `Verde` con historial de verificación; 0 secretos/PII; 0 € | `t13-docs.md`, `verifier-T-13.md` | 0 € |
 
 ## T-01 — Factibilidad, corpus y línea base
 
@@ -510,7 +511,47 @@ irst_seen_at preservado) y
 
 ## T-13 — Documentación
 
-- Pendiente. Ver `evidence/t13-docs.md`.
+- **Entregables (2026-12-17, 0 €):** `docs/ai/governance.md` (contrato
+  versionado y determinista, tablas y export PBI de 50 columnas, decisión de
+  modelo/prompt con bake-off y desviación aprobada, coste y hard stop,
+  evaluación con 13 umbrales provisionales, errores reales, operación y
+  protocolo de 7 pasos, con enlaces a `evidence/` y `docs/RUNBOOK.md`);
+  `docs/RUNBOOK.md` en inglés con §9 a 10 tareas, §9.5 a 50 columnas (6 Parquet
+  + `meta.json`, sin puentes, `description_clean` conservada; web de 20
+  columnas) y nueva §9.9 (contrato, fail-soft `degraded`, cap 0,25 €/run y
+  1 €/mes, CLI, verificación sin SQL con AzCopy/`tables get`, revisión humana y
+  enlaces); `docs/es/ROADMAP.md` (sección de iteraciones con la spec 013) y
+  `docs/databricks-de/roadmap.md` (backlog y calendario: verificada en rama,
+  pendiente de merge y de publicar el dashboard desde `main`, sin declarar
+  publicado ni etiquetado); `docs/costs.md` con T-13 0 € y T-12 verificado.
+- **`AGENTS.md`:** diff de 2 líneas presentado a la persona, aprobado
+  explícitamente el 2026-12-17 y aplicado en la rama (50 columnas = 31 actuales
+  + 19 `ai_*`, 6 Parquet + `meta.json`; línea de extracción IA con
+  `AI_Description_Extraction`, `prompt_v6`/`schema_v1`/`llama-3.3-70b`,
+  `MAX_TOKENS=5000`, cap 0,25 €/run y 1 €/mes, fail-soft `degraded`, CLI y
+  `docs/ai/governance.md`); sin commit ni push. `tasks.md` y `convergence.md`
+  actualizados en este cierre (T-13 `[x]`, RF-13 `Verde` e historial de
+  verificación).
+- **Comprobaciones:** `python databricks_notebooks/ai_extraction/cli.py docs
+  --check` → exit 0 (6/6 documentos `ok`); `python -m pytest
+  databricks_notebooks/tests/test_ai_docs.py -q` → 12 passed; `python
+  databricks_notebooks/ai_extraction/cli.py convergence --check
+  specs/013-Governed-AI-Extraction/convergence.md` → exit 0 (14/14 RF,
+  `ok=true`; 7 `En curso`, 5 `Verde`, 2 `Desviación aprobada`, 0 `Pendiente`);
+  40 enlaces relativos verificados; `git diff --check` → exit 0.
+- **Verificación independiente y cierre documental (2026-12-17):**
+  `verifier-T-13.md` **APTA CON CAMBIOS** (0 BLOQUEANTE, 0 MAYOR, 3 MENOR
+  documentales corregidos en este cierre — menciones obsoletas de `AGENTS.md`
+  en `docs/costs.md` y `evidence.md`, y estado `Pendiente` de RF-13 / T-13 `[ ]`
+  —; 1 INFO); `docs --check` exit 0 (6/6), `test_ai_docs.py` 12 passed, 40
+  enlaces relativos verificados, 0 secretos/PII; T-13 se marca `[x]` y RF-13
+  pasa a `Verde` con la fila de historial de verificación en `convergence.md`.
+- **Límites `[NO VERIFICADO]`:** dashboard público pendiente de merge a `main` y
+  `workflow_dispatch` desde `main` (sitio aún en `data_date=2026-12-12`), run
+  programado 2026-12-20 pendiente, facturas reales (tokens/clúster/refresh/
+  OpenCode Go), calidad absoluta y detección fiable de nombres propios;
+  `prompt_v6` sin medición nueva. Sin secretos/PII. **Coste: 0 €.** Detalle en
+  `evidence/t13-docs.md`.
 
 ## Coste acumulado
 
@@ -522,6 +563,7 @@ irst_seen_at preservado) y
 | T-06-T-08 | ~0,30 € | ~0,75 € estimados (T-08; factura real `[NO VERIFICADO]`) |
 | T-09-T-11 | 0 € | 0 € |
 | T-12 | run ordinario + tokens + refresh | 0,200318 € estimados de tokens + ~0,31 € estimados de clúster ordinario de producción (facturas `[NO VERIFICADO]`); 0 € de desarrollo; refresh Power BI confirmado por la persona 2026-12-17, 0 € adicionales |
+| T-13 | 0 € | 0 € (solo documentación, sin red/clúster/SQL; diff de `AGENTS.md` presentado, aprobado por la persona el 2026-12-17 y aplicado en la rama) |
 | **Total desarrollo** | **~3,4 €** | **~3,62 €** estimados (sin smokes históricos; ~3,64 € con ellos) |
 
 Con el bake-off completo (0,592934 €), la pasada nueva `v5/70b` (0,296362 €),
