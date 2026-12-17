@@ -1,5 +1,5 @@
 T-12 - Comprobacion real del run de produccion (RF-14)
-Fecha de verificacion: 2026-12-16; actualizado 2026-12-17 (refresh Power BI confirmado, dashboard pendiente post-merge)
+Fecha de verificacion: 2026-12-16; actualizado 2026-12-17 (refresh Power BI confirmado, dashboard publicado desde main)
 Rama: spec/013-governed-ai-extraction
 HEAD (checkpoint previo, sin commit de T-12): 8f26a28
 Perfil CLI: vs_code (workspace adb-7405619889654446)
@@ -266,21 +266,36 @@ EVAL (split test congelado)
   los 3 fallos y el resto de metricas de umbral no cambian y los umbrales no se
   tocan.
 
-DASHBOARD PUBLICO (pendiente de publicar desde main)
-- GET https://darkaleja69.github.io/talent-market-lens/data/meta.json (sin
-  credenciales, 2026-12-16): data_date=2026-12-12,
-  generated_at=2026-12-13T22:15:47Z, fact_offers=37017. NO esta actualizado al
+DASHBOARD PUBLICO (publicado 2026-12-17 desde main)
+- Situacion previa: GET https://darkaleja69.github.io/talent-market-lens/data/meta.json
+  (sin credenciales, 2026-12-16): data_date=2026-12-12,
+  generated_at=2026-12-13T22:15:47Z, fact_offers=37017. NO estaba actualizado al
   2026-12-16.
 - 2026-12-17: el workflow_dispatch de .github/workflows/dashboard.yml ejecutado
   desde la rama spec/013-governed-ai-extraction fue rechazado por la proteccion
   del entorno github-pages de GitHub: "Branch
   \"spec/013-governed-ai-extraction\" is not allowed to deploy to github-pages
-  due to environment protection rules." (el entorno solo permite main). El
-  sitio publico sigue mostrando data_date=2026-12-12.
-- Decision/instruccion de la persona (2026-12-17): cuando T-12 y T-13 esten
-  verificadas se hara merge a main y lo primero sera ejecutar el
-  workflow_dispatch del dashboard desde main. Hasta entonces queda pendiente; no
-  se afirma que el dashboard este publicado ni actualizado.
+  due to environment protection rules." (el entorno solo permite main).
+- Resolucion: merge a main `cc31eb1`
+  ("merge: spec 013 extraccion gobernada con IA (checkpoint)") subido a
+  origin/main y workflow_dispatch del dashboard ejecutado desde main:
+  GitHub Actions run `50001572731`, workflow `Dashboard (GitHub Pages)`, event
+  `workflow_dispatch`, head_branch `main`, status `completed`, conclusion
+  `success`, creado 2026-12-17T07:32:10Z (tambien existio un run previo
+  `49994080769` success en main).
+- Verificacion publica (2026-12-17): GET
+  https://darkaleja69.github.io/talent-market-lens/data/meta.json devuelve:
+  data_date="2026-12-16", export_version=1, mode="full",
+  generated_at="2026-12-16T22:13:22Z",
+  previous_generated_at="2026-12-13T22:15:47Z", size_bytes=5376468.
+  4 Parquet listados (dim_calendar.parquet 31520, dim_skill_list.parquet 2415,
+  fact_offer_skills.parquet 549034, fact_offers.parquet 4793499) + meta.json
+  (5 ficheros). tables: dim_calendar 2987, dim_skill_list 95,
+  fact_offer_skills 63657, fact_offers 38886. sources incluyen Indeed 3720,
+  Linkedin 15360, devitjobs 184, glassdoor 7819, infojobs 3650, irishjobs 1912,
+  jobs_ch 3985, nvb 2066, stepstone_nl 190. El sitio ya no muestra
+  data_date 2026-12-12. El contenido coincide con el meta.json del export web
+  generado por el run 488862236403509 (Build_for_Web-Dashboard output).
 
 REFRESH COMPLETO DE POWER BI (confirmado por la persona, 2026-12-17)
 - La persona confirma que ejecuto el refresh completo de Power BI el 2026-12-17.
@@ -305,23 +320,26 @@ COSTE
 LIMITES Y PENDIENTES
 - El run fue manual ONE_TIME autorizado por la persona como desviacion del run
   programado del 2026-12-20; el siguiente run programado (2026-12-20) sigue
-  pendiente de ejecutarse y verificarse y es la comprobacion real de RF-14 que
-  falta cerrar.
+  pendiente de ejecutarse y verificarse (ordinario).
 - Run status=degraded: 9 errores de validacion de fila (12,33 % de las 73
   descripciones intentadas, por debajo del 20 %); 64 ok (63 ok + 1 abstained),
   1 skipped (descripcion vacia), 31493 en cola por el hard stop/cap del run.
 - Refresh completo de Power BI: HECHO y confirmado por la persona el 2026-12-17
   (warehouse STOPPED, 0 consultas en el historial SQL, 0 EUR adicionales).
-- Dashboard publico: PENDIENTE de merge a main y workflow_dispatch desde main
-  (la proteccion del entorno github-pages rechazo la rama
-  spec/013-governed-ai-extraction el 2026-12-17; el sitio sigue en
-  data_date=2026-12-12).
-- Run programado del 2026-12-20: pendiente.
+- Dashboard publico: PUBLICADO el 2026-12-17 desde main (merge `cc31eb1`) con
+  workflow_dispatch run `50001572731` success; meta publico con
+  data_date=2026-12-16 y fact_offers=38886 (el rechazo historico de la rama por
+  la proteccion del entorno github-pages se resolvio con el merge y el dispatch
+  desde main).
+- Run programado del 2026-12-20: pendiente (ordinario).
 - Facturas reales (tokens, clúster, refresh): [NO VERIFICADO].
-- Tokens/coste estimados por longitud (ai_query no expone usage); deteccion
-  fiable de nombres propios [NO VERIFICADO] (revision humana pendiente:
-  review_status=pending en las 180 filas de ops.ai_review).
+- Limites de calidad: calidad absoluta de la extraccion y deteccion fiable de
+  nombres propios [NO VERIFICADO] (revision humana pendiente:
+  review_status=pending en las 180 filas de ops.ai_review); tokens/coste
+  estimados por longitud (ai_query no expone usage); medicion de `prompt_v6`
+  en el gold set pendiente de aprobacion y presupuesto.
 - Cierre documental (2026-12-17): T-12 se marca [x] con la verificacion
-  independiente APTA CON CAMBIOS (2 MENOR corregidos en cierre); siguen
-  pendientes el merge humano, el dashboard publico post-merge y el run
-  programado del 2026-12-20; facturas reales [NO VERIFICADO].
+  independiente APTA CON CAMBIOS (2 MENOR corregidos en cierre); merge `cc31eb1`
+  en main y dashboard publicado desde main; siguen pendientes el run programado
+  del 2026-12-20 (ordinario), las facturas reales [NO VERIFICADO] y los limites
+  de calidad absoluta/nombres propios/medicion v6.

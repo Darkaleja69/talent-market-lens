@@ -536,9 +536,10 @@ al menos un despertar.
   cola). Clúster ordinario de producción: 21,015 min a 0,0147 €/min ≈ 0,31 €
   estimados. Refresh completo de Power BI ejecutado el 2026-12-17 por la persona
   con el warehouse `STOPPED` (`num_clusters=0`) y 0 consultas en el historial
-  SQL (0 € adicionales); el dashboard se publica tras el merge en `main` y el
-  `workflow_dispatch` desde `main` (pendiente; la protección del entorno
-  `github-pages` rechazó la rama). Detalle en
+  SQL (0 € adicionales); el dashboard se publicó el 2026-12-17 desde `main` tras
+  el merge `cc31eb1` (`workflow_dispatch` run `50001572731`, `data_date=2026-12-16`,
+  `fact_offers` 38.886; la protección del entorno `github-pages` había rechazado
+  la rama), 0 € adicionales y sin pendiente. Detalle en
   `specs/013-Governed-AI-Extraction/evidence/t12-prod-run.txt`.
 - **T-13 (2026-12-17): 0 €.** Solo documentación (`docs/ai/governance.md`,
   `docs/RUNBOOK.md`, `docs/es/ROADMAP.md`, `docs/databricks-de/roadmap.md`,

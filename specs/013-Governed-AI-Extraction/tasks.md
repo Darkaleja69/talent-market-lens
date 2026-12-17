@@ -624,12 +624,12 @@
     PBI 38.886 x 50, `metrics --last` exit 0 y `eval` sobre `test` congelado
     exit 1 esperado (los mismos 3 fallos aceptados). Refresh completo de Power
     BI confirmado por la persona el 2026-12-17 con warehouse `STOPPED` y 0
-    consultas en el historial SQL. **Quedan pendientes** el run programado del
-    2026-12-20 (ordinario) y el dashboard público, que se publica post-merge:
-    el `workflow_dispatch` desde la rama fue rechazado por la protección
-    `github-pages` (solo permite `main`) y, según instrucción de la persona
-    (2026-12-17), se hará merge a `main` y se despachará desde `main` tras el
-    merge; no se declara publicado. Verificación independiente
+    consultas en el historial SQL. Dashboard publicado 2026-12-17 desde `main`
+    (`workflow_dispatch` run `50001572731` success, meta público
+    `data_date=2026-12-16`, `fact_offers` 38.886; el rechazo histórico de la
+    rama por la protección `github-pages` se resolvió con el merge y el dispatch
+    desde `main`); merge `cc31eb1` en `main`; run programado del 2026-12-20
+    pendiente ordinario. Verificación independiente
     `verifier-T-12.md` **APTA CON CAMBIOS** (0 BLOQUEANTE, 0 MAYOR, 2 MENOR
     corregidos en este cierre; 1 INFO). Evidencia `t12-prod-run.txt`,
     `t12-review-sample.md` y `t09-last-run.json`. Coste T-12: 0,200318 €

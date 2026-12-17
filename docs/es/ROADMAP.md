@@ -25,9 +25,10 @@ La plataforma seguirá evolucionando en iteraciones pequeñas y documentadas.
 
 ## Iteraciones
 
-- **IA gobernada sobre `description_clean` (spec 013)** — verificada en la rama
-  `spec/013-governed-ai-extraction`, pendiente de merge a `main` y de publicar el
-  dashboard desde `main`: resultado único de un contrato de extracción con IA
+- **IA gobernada sobre `description_clean` (spec 013)** — fusionada en `main`
+  (`cc31eb1`) con el dashboard publicado el 2026-12-17 desde `main`
+  (`workflow_dispatch` run `50001572731`, `data_date=2026-12-16`, `fact_offers`
+  38.886): resultado único de un contrato de extracción con IA
   versionado y determinista (`prompt_v6`/`schema_v1`/`llama-3.3-70b`,
   `MAX_TOKENS=5000`, `version_id`), 19 escalares `ai_*` en `gold.fact_offers` y
   50 columnas en el export de Power BI (6 Parquet + `meta.json`, sin tablas
