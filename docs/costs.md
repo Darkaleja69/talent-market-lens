@@ -595,3 +595,24 @@ job de Databricks ni el informe; el primer run nocturno con el flag
   vivo dev saneado y `validate`/`ddl --dry-run` offline con cobertura 28/28
   tablas, 458/458 columnas, 100 % de comentarios y tags, 0 cambios;
   `evidence/t06-dev-run.md` y `evidence/t06-dev-live-inventory.json`.
+- **T-07 — run manual de producción (2026-12-17, aprobación explícita de la
+  persona, job `catalog_metadata` prod id `264370933419799`, sin schedule):**
+  - `bundle validate -t prod` rc=0; `bundle deploy -t prod` rc=0 (job creado,
+    94 ficheros subidos, 4 recursos sin cambios; el job semanal `elt` no se
+    ejecutó).
+  - **Run `641644177354150`** (tarea `38232469078925`), 14:57:44–15:15:43
+    +01:00: **SUCCESS**, duración total **1.079,188 s (17 min 59 s)** = setup
+    382 s + ejecución 696 s; **1066/1066 sentencias aplicadas** en
+    `job_offers` (catálogo 1 comentario + 1 tags; 4 esquemas × comentario +
+    tags; 31 tablas × comentario + tags; 497 columnas × comentario + tags).
+    Coste estimado: 1.079,188 s × 0,75 €/h = **~0,225 € ≈ 0,22 €**.
+  - **Acumulado T-06 + T-07:** 0,374 + 0,225 = **~0,599 € ≈ 0,60 €** de los
+    **1 € de techo operativo**; remanente ~0,40 €. La factura real
+    DBU/VM/disco sigue **`[NO VERIFICADO]`** (Account Console/Azure).
+  - **Verificación asociada (0 €, CLI/API de solo lectura):** inventario vivo
+    prod saneado (`evidence/t07-prod-live-inventory.json`, 31 tablas / 497
+    columnas, 100 % con comentario y tags), `validate` offline rc=0 (31/497
+    vivas, 31/497 descritas, 3 excepciones `dev` no aplicadas, 0 exclusiones)
+    y `ddl --dry-run` offline **0 changes** (idempotencia en prod sin segundo
+    run); SQL warehouse `STOPPED` antes y después (0 sesiones);
+    `evidence/t07-prod-run.md`.

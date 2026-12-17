@@ -197,7 +197,7 @@
     real, `UNSET TAG ON COLUMN` en vivo, suite completa y prod (T-07).
   - **Estimación:** 2–3 h.
 
-- [ ] **T-07 — Aplicación en prod y verificación**
+- [x] **T-07 — Aplicación en prod y verificación**
   - **Objetivo:** deploy prod con aprobación de la persona y ejecución manual
     del job; verificación por CLI de solo lectura de catálogo, esquemas, tablas
     y columnas; idempotencia; evidencia; warehouse `STOPPED` y coste anotado.
@@ -208,6 +208,23 @@
     `databricks warehouses list --profile vs_code -o json`; evidencia en
     `evidence/t07-prod-run.md`.
   - **Coste:** DBU del run de prod (medir).
+  - **Cierre 2026-12-17:** con aprobación explícita de la persona,
+    `bundle validate -t prod` OK y `bundle deploy -t prod` rc=0 (job
+    `catalog_metadata` prod sin schedule; `elt`/`oneoff` intactos y no
+    ejecutados). Run manual `641644177354150` **SUCCESS** (1.079,188 s =
+    17 min 59 s; 1066/1066 sentencias: catálogo 1/1, esquemas 4/4, tablas
+    31/31, columnas 497/497). Verificación CLI/API de solo lectura: inventario
+    vivo prod saneado 31/31 tablas y 497/497 columnas con comentario y tags
+    (bronze 4/149, silver 11/164, gold 12/122, ops 4/62), catálogo y 4
+    esquemas correctos; `cli.py validate` contra inventario vivo rc=0
+    (`tables_live=31`, `columns_live=497`, `tables_excluded=0`,
+    `environment_exceptions=3`, `applied=0`) y `cli.py ddl --dry-run`
+    **0 changes** (idempotencia sin segundo run pagado). Warehouse `STOPPED`
+    (`num_clusters=0`) antes y después; 0 sesiones SQL. Coste estimado T-07
+    ~0,22 €; acumulado T-06+T-07 ~0,60 € de 1 € (remanente ~0,40 €).
+    Verificación `verifier-T-07.md` **APTA** (0 BLOQUEANTE/MAYOR/MENOR).
+    Pendientes `[NO VERIFICADO]` factura real DBU/Azure, `UNSET TAG ON COLUMN`
+    en vivo y suite completa.
   - **Estimación:** 1–2 h. **Punto de parada: revisar `git log -p` del grupo
     T-06..T-07.**
 
