@@ -1,0 +1,3879 @@
+{
+  "schema_version": "1.0",
+  "generated_at": "2026-12-17",
+  "source": "Databricks CLI v1.21.0 read-only GET commands (profile vs_code)",
+  "catalog": {
+    "name": "job_offers",
+    "comment": "Pipeline de ofertas desde scrapers",
+    "tags": {},
+    "comment_present": true
+  },
+  "ignored_schemas": [
+    {
+      "name": "default",
+      "comment": "Default schema (auto-created)"
+    },
+    {
+      "name": "information_schema",
+      "comment": "Information schema (auto-created)"
+    }
+  ],
+  "summary": {
+    "table_count": 31,
+    "column_count": 497,
+    "tables_with_comment": 0,
+    "columns_with_comment": 0,
+    "tables_with_tags": 0,
+    "columns_with_tags": 0,
+    "schemas_with_comment": 3,
+    "table_comment_coverage_pct": 0.0,
+    "column_comment_coverage_pct": 0.0
+  },
+  "schemas": {
+    "bronze": {
+      "comment": "Capa bronze: una tabla Delta por scraper",
+      "tags": {},
+      "table_count": 4,
+      "column_count": 149,
+      "tables_with_comment": 0,
+      "columns_with_comment": 0,
+      "tables_with_tags": 0,
+      "columns_with_tags": 0,
+      "table_comment_coverage_pct": 0.0,
+      "column_comment_coverage_pct": 0.0,
+      "tables": {
+        "indeed": {
+          "table_type": "MANAGED",
+          "comment": null,
+          "tags": {},
+          "column_count": 37,
+          "commented_columns": 0,
+          "tagged_columns": 0,
+          "columns": [
+            {
+              "name": "job_key",
+              "type": "string",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "title",
+              "type": "string",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "company",
+              "type": "string",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "location",
+              "type": "string",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "city",
+              "type": "string",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "state",
+              "type": "string",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "country",
+              "type": "string",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "salary_text",
+              "type": "string",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "salary_min",
+              "type": "bigint",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "salary_max",
+              "type": "bigint",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "salary_type",
+              "type": "string",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "is_remote",
+              "type": "boolean",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "job_type",
+              "type": "string",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "workplace_type",
+              "type": "string",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "contract_type",
+              "type": "string",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "schedule",
+              "type": "string",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "benefits",
+              "type": "string",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "posted_date",
+              "type": "timestamp",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "posted_relative",
+              "type": "string",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "company_rating",
+              "type": "double",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "company_review_count",
+              "type": "bigint",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "snippet",
+              "type": "string",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "description_text",
+              "type": "string",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "description_html",
+              "type": "string",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "viewjob_url",
+              "type": "string",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "apply_url",
+              "type": "string",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "company_overview_link",
+              "type": "string",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "company_id_encrypted",
+              "type": "string",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "is_sponsored",
+              "type": "boolean",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "search_term",
+              "type": "string",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "city_query",
+              "type": "string",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "page",
+              "type": "bigint",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "scraped_at",
+              "type": "timestamp",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "dia",
+              "type": "date",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "_rescued_data",
+              "type": "string",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "_ingest_date",
+              "type": "date",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "_source_file",
+              "type": "string",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            }
+          ]
+        },
+        "infojobs": {
+          "table_type": "MANAGED",
+          "comment": null,
+          "tags": {},
+          "column_count": 28,
+          "commented_columns": 0,
+          "tagged_columns": 0,
+          "columns": [
+            {
+              "name": "id_oferta",
+              "type": "string",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "titulo",
+              "type": "string",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "empresa",
+              "type": "string",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "ciudad",
+              "type": "string",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "provincia",
+              "type": "string",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "pais",
+              "type": "string",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "fecha_publicacion",
+              "type": "string",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "categoria",
+              "type": "string",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "salario_raw",
+              "type": "string",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "salario_min",
+              "type": "double",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "salario_max",
+              "type": "double",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "moneda",
+              "type": "string",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "periodo",
+              "type": "string",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "jornada",
+              "type": "string",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "tipo_contrato",
+              "type": "string",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "experiencia_min",
+              "type": "string",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "modalidad",
+              "type": "string",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "descripcion_snippet",
+              "type": "string",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "url_oferta",
+              "type": "string",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "fecha_scraped",
+              "type": "timestamp_ntz",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "fuente",
+              "type": "string",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "ciudad_buscada",
+              "type": "string",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "keyword_buscada",
+              "type": "string",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "pagina",
+              "type": "bigint",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "dia",
+              "type": "date",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "_rescued_data",
+              "type": "string",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "_ingest_date",
+              "type": "date",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "_source_file",
+              "type": "string",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            }
+          ]
+        },
+        "linkedin": {
+          "table_type": "MANAGED",
+          "comment": null,
+          "tags": {},
+          "column_count": 38,
+          "commented_columns": 0,
+          "tagged_columns": 0,
+          "columns": [
+            {
+              "name": "job_id",
+              "type": "string",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "job_url",
+              "type": "string",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "title",
+              "type": "string",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "company_name",
+              "type": "string",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "location_raw",
+              "type": "string",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "location_city",
+              "type": "string",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "location_region",
+              "type": "string",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "location_country",
+              "type": "string",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "posted_datetime",
+              "type": "string",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "posted_relative",
+              "type": "string",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "is_new",
+              "type": "boolean",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "company_url",
+              "type": "string",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "company_industry",
+              "type": "string",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "company_size",
+              "type": "string",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "work_mode",
+              "type": "string",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "employment_type",
+              "type": "string",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "experience_level",
+              "type": "string",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "salary_raw",
+              "type": "string",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "salary_min",
+              "type": "double",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "salary_max",
+              "type": "double",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "salary_currency",
+              "type": "string",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "salary_period",
+              "type": "string",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "num_applicants",
+              "type": "bigint",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "description_full",
+              "type": "string",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "role_summary",
+              "type": "string",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "company_description",
+              "type": "string",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "responsibilities",
+              "type": "string",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "requirements",
+              "type": "string",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "benefits",
+              "type": "string",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "skills",
+              "type": "array<string>",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "search_role",
+              "type": "string",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "search_city",
+              "type": "string",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "source",
+              "type": "string",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "scraped_at",
+              "type": "string",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "dia",
+              "type": "date",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "_rescued_data",
+              "type": "string",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "_ingest_date",
+              "type": "date",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "_source_file",
+              "type": "string",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            }
+          ]
+        },
+        "multi_site": {
+          "table_type": "MANAGED",
+          "comment": null,
+          "tags": {},
+          "column_count": 46,
+          "commented_columns": 0,
+          "tagged_columns": 0,
+          "columns": [
+            {
+              "name": "job_id",
+              "type": "string",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "job_url",
+              "type": "string",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "title",
+              "type": "string",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "company_name",
+              "type": "string",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "location_raw",
+              "type": "string",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "location_city",
+              "type": "string",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "location_region",
+              "type": "string",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "location_country",
+              "type": "string",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "posted_datetime",
+              "type": "string",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "posted_relative",
+              "type": "string",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "is_new",
+              "type": "boolean",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "company_url",
+              "type": "string",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "company_industry",
+              "type": "string",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "company_size",
+              "type": "string",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "work_mode",
+              "type": "string",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "employment_type",
+              "type": "string",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "experience_level",
+              "type": "string",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "salary_raw",
+              "type": "string",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "salary_min",
+              "type": "double",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "salary_max",
+              "type": "double",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "salary_currency",
+              "type": "string",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "salary_period",
+              "type": "string",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "num_applicants",
+              "type": "double",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "description_full",
+              "type": "string",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "description_snippet",
+              "type": "string",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "role_summary",
+              "type": "string",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "company_description",
+              "type": "string",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "responsibilities",
+              "type": "string",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "requirements",
+              "type": "string",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "benefits",
+              "type": "string",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "skills",
+              "type": "string",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "site",
+              "type": "string",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "country",
+              "type": "string",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "workload_pct",
+              "type": "string",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "salary_disclosed",
+              "type": "boolean",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "search_role",
+              "type": "string",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "search_city",
+              "type": "string",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "source",
+              "type": "string",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "scraped_at",
+              "type": "string",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "dia",
+              "type": "date",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "_rescued_data",
+              "type": "string",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "_ingest_date",
+              "type": "date",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "_source_file",
+              "type": "string",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "salary_source",
+              "type": "string",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "salary_is_estimated",
+              "type": "string",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "salary_raw_original",
+              "type": "string",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            }
+          ]
+        }
+      }
+    },
+    "silver": {
+      "comment": "Capa silver: ofertas unificadas y deduplicadas",
+      "tags": {},
+      "table_count": 11,
+      "column_count": 164,
+      "tables_with_comment": 0,
+      "columns_with_comment": 0,
+      "tables_with_tags": 0,
+      "columns_with_tags": 0,
+      "table_comment_coverage_pct": 0.0,
+      "column_comment_coverage_pct": 0.0,
+      "tables": {
+        "ai_description_extraction": {
+          "table_type": "MANAGED",
+          "comment": null,
+          "tags": {},
+          "column_count": 14,
+          "commented_columns": 0,
+          "tagged_columns": 0,
+          "columns": [
+            {
+              "name": "description_hash",
+              "type": "string",
+              "nullable": false,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "version_id",
+              "type": "string",
+              "nullable": false,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "status",
+              "type": "string",
+              "nullable": false,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "validation_status",
+              "type": "string",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "extraction_json",
+              "type": "string",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "normalized_json",
+              "type": "string",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "error",
+              "type": "string",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "attempts",
+              "type": "int",
+              "nullable": false,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "input_tokens",
+              "type": "bigint",
+              "nullable": false,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "output_tokens",
+              "type": "bigint",
+              "nullable": false,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "cost_estimate_eur",
+              "type": "double",
+              "nullable": false,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "latency_ms",
+              "type": "double",
+              "nullable": false,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "cache_hit",
+              "type": "boolean",
+              "nullable": false,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "extracted_at",
+              "type": "timestamp",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            }
+          ]
+        },
+        "ai_offer_extraction": {
+          "table_type": "MANAGED",
+          "comment": null,
+          "tags": {},
+          "column_count": 6,
+          "commented_columns": 0,
+          "tagged_columns": 0,
+          "columns": [
+            {
+              "name": "source_scraper",
+              "type": "string",
+              "nullable": false,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "job_id",
+              "type": "string",
+              "nullable": false,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "description_hash",
+              "type": "string",
+              "nullable": false,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "version_id",
+              "type": "string",
+              "nullable": false,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "first_seen_at",
+              "type": "timestamp",
+              "nullable": false,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "last_seen_at",
+              "type": "timestamp",
+              "nullable": false,
+              "comment": null,
+              "tags": {}
+            }
+          ]
+        },
+        "companies_indeed": {
+          "table_type": "MANAGED",
+          "comment": null,
+          "tags": {},
+          "column_count": 3,
+          "commented_columns": 0,
+          "tagged_columns": 0,
+          "columns": [
+            {
+              "name": "company_name",
+              "type": "string",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "company_review_count",
+              "type": "bigint",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "company_rating",
+              "type": "double",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            }
+          ]
+        },
+        "companies_infojobs": {
+          "table_type": "MANAGED",
+          "comment": null,
+          "tags": {},
+          "column_count": 1,
+          "commented_columns": 0,
+          "tagged_columns": 0,
+          "columns": [
+            {
+              "name": "company_name",
+              "type": "string",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            }
+          ]
+        },
+        "companies_linkedin": {
+          "table_type": "MANAGED",
+          "comment": null,
+          "tags": {},
+          "column_count": 4,
+          "commented_columns": 0,
+          "tagged_columns": 0,
+          "columns": [
+            {
+              "name": "company_name",
+              "type": "string",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "company_industry",
+              "type": "string",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "company_description",
+              "type": "string",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "company_size",
+              "type": "string",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            }
+          ]
+        },
+        "companies_multi_site": {
+          "table_type": "MANAGED",
+          "comment": null,
+          "tags": {},
+          "column_count": 1,
+          "commented_columns": 0,
+          "tagged_columns": 0,
+          "columns": [
+            {
+              "name": "company_name",
+              "type": "string",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            }
+          ]
+        },
+        "linkedin_companies": {
+          "table_type": "MANAGED",
+          "comment": null,
+          "tags": {},
+          "column_count": 5,
+          "commented_columns": 0,
+          "tagged_columns": 0,
+          "columns": [
+            {
+              "name": "company_name",
+              "type": "string",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "company_size",
+              "type": "string",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "company_industry",
+              "type": "string",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "company_description",
+              "type": "string",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "company_size_clean",
+              "type": "string",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            }
+          ]
+        },
+        "offers_indeed": {
+          "table_type": "MANAGED",
+          "comment": null,
+          "tags": {},
+          "column_count": 31,
+          "commented_columns": 0,
+          "tagged_columns": 0,
+          "columns": [
+            {
+              "name": "company_name",
+              "type": "string",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "job_id",
+              "type": "string",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "job_url",
+              "type": "string",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "title",
+              "type": "string",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "location_city",
+              "type": "string",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "location_region",
+              "type": "string",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "location_country",
+              "type": "string",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "posted_date",
+              "type": "date",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "is_salary_available",
+              "type": "boolean",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "salary_currency",
+              "type": "string",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "salary_raw",
+              "type": "string",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "experience_level",
+              "type": "string",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "description_clean",
+              "type": "string",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "skills",
+              "type": "array<string>",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "source_scraper",
+              "type": "string",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "search_role",
+              "type": "string",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "_ingest_date",
+              "type": "date",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "skills_source",
+              "type": "string",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "experience_level_source",
+              "type": "string",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "employment_type",
+              "type": "string",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "role_category",
+              "type": "string",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "salary_source",
+              "type": "string",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "salary_min_annual",
+              "type": "double",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "salary_max_annual",
+              "type": "double",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "salary_quality",
+              "type": "string",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "salary_period",
+              "type": "string",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "work_mode",
+              "type": "string",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "work_mode_source",
+              "type": "string",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "posted_date_raw",
+              "type": "date",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "scraped_date",
+              "type": "date",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "posted_date_source",
+              "type": "string",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            }
+          ]
+        },
+        "offers_infojobs": {
+          "table_type": "MANAGED",
+          "comment": null,
+          "tags": {},
+          "column_count": 33,
+          "commented_columns": 0,
+          "tagged_columns": 0,
+          "columns": [
+            {
+              "name": "job_id",
+              "type": "string",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "job_url",
+              "type": "string",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "title",
+              "type": "string",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "company_name",
+              "type": "string",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "location_city",
+              "type": "string",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "location_region",
+              "type": "string",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "location_country",
+              "type": "string",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "posted_date",
+              "type": "date",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "is_salary_available",
+              "type": "boolean",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "salary_currency",
+              "type": "string",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "salary_min",
+              "type": "double",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "salary_max",
+              "type": "double",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "salary_raw",
+              "type": "string",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "experience_level",
+              "type": "string",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "description_clean",
+              "type": "string",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "skills",
+              "type": "array<string>",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "source_scraper",
+              "type": "string",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "search_role",
+              "type": "string",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "_ingest_date",
+              "type": "date",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "skills_source",
+              "type": "string",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "experience_level_source",
+              "type": "string",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "employment_type",
+              "type": "string",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "role_category",
+              "type": "string",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "salary_source",
+              "type": "string",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "salary_min_annual",
+              "type": "double",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "salary_max_annual",
+              "type": "double",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "salary_quality",
+              "type": "string",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "salary_period",
+              "type": "string",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "work_mode",
+              "type": "string",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "work_mode_source",
+              "type": "string",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "posted_date_raw",
+              "type": "date",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "scraped_date",
+              "type": "date",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "posted_date_source",
+              "type": "string",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            }
+          ]
+        },
+        "offers_linkedin": {
+          "table_type": "MANAGED",
+          "comment": null,
+          "tags": {},
+          "column_count": 33,
+          "commented_columns": 0,
+          "tagged_columns": 0,
+          "columns": [
+            {
+              "name": "company_name",
+              "type": "string",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "job_id",
+              "type": "string",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "job_url",
+              "type": "string",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "title",
+              "type": "string",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "location_city",
+              "type": "string",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "location_region",
+              "type": "string",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "location_country",
+              "type": "string",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "posted_date",
+              "type": "date",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "is_salary_available",
+              "type": "boolean",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "salary_currency",
+              "type": "string",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "salary_min",
+              "type": "double",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "salary_max",
+              "type": "double",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "salary_raw",
+              "type": "string",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "experience_level",
+              "type": "string",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "description_clean",
+              "type": "string",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "skills",
+              "type": "array<string>",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "source_scraper",
+              "type": "string",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "search_role",
+              "type": "string",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "_ingest_date",
+              "type": "date",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "skills_source",
+              "type": "string",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "experience_level_source",
+              "type": "string",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "employment_type",
+              "type": "string",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "role_category",
+              "type": "string",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "salary_source",
+              "type": "string",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "salary_min_annual",
+              "type": "double",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "salary_max_annual",
+              "type": "double",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "salary_quality",
+              "type": "string",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "salary_period",
+              "type": "string",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "work_mode",
+              "type": "string",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "work_mode_source",
+              "type": "string",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "posted_date_raw",
+              "type": "date",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "scraped_date",
+              "type": "date",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "posted_date_source",
+              "type": "string",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            }
+          ]
+        },
+        "offers_multi_site": {
+          "table_type": "MANAGED",
+          "comment": null,
+          "tags": {},
+          "column_count": 33,
+          "commented_columns": 0,
+          "tagged_columns": 0,
+          "columns": [
+            {
+              "name": "company_name",
+              "type": "string",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "job_id",
+              "type": "string",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "job_url",
+              "type": "string",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "title",
+              "type": "string",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "location_city",
+              "type": "string",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "location_region",
+              "type": "string",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "location_country",
+              "type": "string",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "posted_date",
+              "type": "date",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "is_salary_available",
+              "type": "boolean",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "salary_currency",
+              "type": "string",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "salary_min",
+              "type": "double",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "salary_max",
+              "type": "double",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "salary_raw",
+              "type": "string",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "experience_level",
+              "type": "string",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "description_clean",
+              "type": "string",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "skills",
+              "type": "array<string>",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "source_scraper",
+              "type": "string",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "search_role",
+              "type": "string",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "_ingest_date",
+              "type": "date",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "skills_source",
+              "type": "string",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "experience_level_source",
+              "type": "string",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "employment_type",
+              "type": "string",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "role_category",
+              "type": "string",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "salary_source",
+              "type": "string",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "salary_min_annual",
+              "type": "double",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "salary_max_annual",
+              "type": "double",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "salary_quality",
+              "type": "string",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "salary_period",
+              "type": "string",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "work_mode",
+              "type": "string",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "work_mode_source",
+              "type": "string",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "posted_date_raw",
+              "type": "date",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "scraped_date",
+              "type": "date",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "posted_date_source",
+              "type": "string",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            }
+          ]
+        }
+      }
+    },
+    "gold": {
+      "comment": "Capa gold: agregados y KPIs",
+      "tags": {},
+      "table_count": 12,
+      "column_count": 122,
+      "tables_with_comment": 0,
+      "columns_with_comment": 0,
+      "tables_with_tags": 0,
+      "columns_with_tags": 0,
+      "table_comment_coverage_pct": 0.0,
+      "column_comment_coverage_pct": 0.0,
+      "tables": {
+        "companies_complete_catalog": {
+          "table_type": "MANAGED",
+          "comment": null,
+          "tags": {},
+          "column_count": 7,
+          "commented_columns": 0,
+          "tagged_columns": 0,
+          "columns": [
+            {
+              "name": "company_name",
+              "type": "string",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "company_industry",
+              "type": "string",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "company_description",
+              "type": "string",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "company_size",
+              "type": "string",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "source",
+              "type": "string",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "company_rating",
+              "type": "double",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "company_review_count",
+              "type": "bigint",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            }
+          ]
+        },
+        "dim_calendar": {
+          "table_type": "MANAGED",
+          "comment": null,
+          "tags": {},
+          "column_count": 14,
+          "commented_columns": 0,
+          "tagged_columns": 0,
+          "columns": [
+            {
+              "name": "Date",
+              "type": "date",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "DateKey",
+              "type": "int",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "Year",
+              "type": "int",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "MonthNumber",
+              "type": "int",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "MonthName",
+              "type": "string",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "ShortMonth",
+              "type": "string",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "YearMonth",
+              "type": "string",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "Quarter",
+              "type": "int",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "YearQuarter",
+              "type": "string",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "WeekISO",
+              "type": "int",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "Day",
+              "type": "int",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "WeekDay",
+              "type": "int",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "DayName",
+              "type": "string",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "IsWeekend",
+              "type": "boolean",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            }
+          ]
+        },
+        "dim_currency": {
+          "table_type": "MANAGED",
+          "comment": null,
+          "tags": {},
+          "column_count": 5,
+          "commented_columns": 0,
+          "tagged_columns": 0,
+          "columns": [
+            {
+              "name": "CurrencyCode",
+              "type": "string",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "CurrencyName",
+              "type": "string",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "AltCode",
+              "type": "string",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "UnitsPerEUR",
+              "type": "double",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "FXSnapshotDate",
+              "type": "string",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            }
+          ]
+        },
+        "dim_skill_list": {
+          "table_type": "MANAGED",
+          "comment": null,
+          "tags": {},
+          "column_count": 2,
+          "commented_columns": 0,
+          "tagged_columns": 0,
+          "columns": [
+            {
+              "name": "SkillName",
+              "type": "string",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "SkillCategory",
+              "type": "string",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            }
+          ]
+        },
+        "fact_offer_benefits": {
+          "table_type": "MANAGED",
+          "comment": null,
+          "tags": {},
+          "column_count": 4,
+          "commented_columns": 0,
+          "tagged_columns": 0,
+          "columns": [
+            {
+              "name": "JobID",
+              "type": "string",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "Benefit",
+              "type": "string",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "Evidence",
+              "type": "string",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "Confidence",
+              "type": "string",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            }
+          ]
+        },
+        "fact_offer_certifications": {
+          "table_type": "MANAGED",
+          "comment": null,
+          "tags": {},
+          "column_count": 4,
+          "commented_columns": 0,
+          "tagged_columns": 0,
+          "columns": [
+            {
+              "name": "JobID",
+              "type": "string",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "Certification",
+              "type": "string",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "Evidence",
+              "type": "string",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "Confidence",
+              "type": "string",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            }
+          ]
+        },
+        "fact_offer_languages": {
+          "table_type": "MANAGED",
+          "comment": null,
+          "tags": {},
+          "column_count": 5,
+          "commented_columns": 0,
+          "tagged_columns": 0,
+          "columns": [
+            {
+              "name": "JobID",
+              "type": "string",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "Language",
+              "type": "string",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "Level",
+              "type": "string",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "Evidence",
+              "type": "string",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "Confidence",
+              "type": "string",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            }
+          ]
+        },
+        "fact_offer_skills": {
+          "table_type": "MANAGED",
+          "comment": null,
+          "tags": {},
+          "column_count": 2,
+          "commented_columns": 0,
+          "tagged_columns": 0,
+          "columns": [
+            {
+              "name": "JobID",
+              "type": "string",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "Skill",
+              "type": "string",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            }
+          ]
+        },
+        "fact_offer_skills_ai": {
+          "table_type": "MANAGED",
+          "comment": null,
+          "tags": {},
+          "column_count": 8,
+          "commented_columns": 0,
+          "tagged_columns": 0,
+          "columns": [
+            {
+              "name": "JobID",
+              "type": "string",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "Skill",
+              "type": "string",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "MustHave",
+              "type": "boolean",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "Evidence",
+              "type": "string",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "Confidence",
+              "type": "string",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "PromptVersion",
+              "type": "string",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "Model",
+              "type": "string",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "ExtractedAt",
+              "type": "timestamp",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            }
+          ]
+        },
+        "fact_offers": {
+          "table_type": "MANAGED",
+          "comment": null,
+          "tags": {},
+          "column_count": 48,
+          "commented_columns": 0,
+          "tagged_columns": 0,
+          "columns": [
+            {
+              "name": "job_id",
+              "type": "string",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "job_url",
+              "type": "string",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "title",
+              "type": "string",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "company_name",
+              "type": "string",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "location_city",
+              "type": "string",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "location_region",
+              "type": "string",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "location_country",
+              "type": "string",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "posted_date",
+              "type": "date",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "posted_date_raw",
+              "type": "date",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "posted_date_source",
+              "type": "string",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "PostedYearMonth",
+              "type": "string",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "IsValidPostingDate",
+              "type": "boolean",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "work_mode",
+              "type": "string",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "WorkModeBucket",
+              "type": "string",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "is_salary_available",
+              "type": "boolean",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "salary_currency",
+              "type": "string",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "salary_period",
+              "type": "string",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "SalaryMinAnnual_EUR",
+              "type": "double",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "SalaryMaxAnnual_EUR",
+              "type": "double",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "SalaryMidAnnual_EUR",
+              "type": "double",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "salary_quality",
+              "type": "string",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "experience_level",
+              "type": "string",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "experience_level_source",
+              "type": "string",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "employment_type",
+              "type": "string",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "role_category",
+              "type": "string",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "description_clean",
+              "type": "string",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "skills",
+              "type": "array<string>",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "skills_source",
+              "type": "string",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "source_scraper",
+              "type": "string",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "ai_seniority",
+              "type": "string",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "ai_years_min",
+              "type": "int",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "ai_years_max",
+              "type": "int",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "ai_education_level",
+              "type": "string",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "ai_education_field",
+              "type": "string",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "ai_contract_type",
+              "type": "string",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "ai_contract_schedule",
+              "type": "string",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "ai_usage_type",
+              "type": "string",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "ai_uses_ai",
+              "type": "boolean",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "ai_salary_mentioned",
+              "type": "boolean",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "ai_salary_raw",
+              "type": "string",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "ai_salary_min",
+              "type": "double",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "ai_salary_max",
+              "type": "double",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "ai_salary_currency",
+              "type": "string",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "ai_salary_period",
+              "type": "string",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "ai_confidence",
+              "type": "string",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "ai_prompt_version",
+              "type": "string",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "ai_model",
+              "type": "string",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "ai_extracted_at",
+              "type": "timestamp",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            }
+          ]
+        },
+        "v_ai_review_sample": {
+          "table_type": "VIEW",
+          "comment": null,
+          "tags": {},
+          "column_count": 17,
+          "commented_columns": 0,
+          "tagged_columns": 0,
+          "columns": [
+            {
+              "name": "review_id",
+              "type": "string",
+              "nullable": false,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "sample_key",
+              "type": "string",
+              "nullable": false,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "run_id",
+              "type": "string",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "source_scraper",
+              "type": "string",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "job_id",
+              "type": "string",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "description_hash",
+              "type": "string",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "version_id",
+              "type": "string",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "field",
+              "type": "string",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "item",
+              "type": "string",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "value",
+              "type": "string",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "evidence",
+              "type": "string",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "confidence",
+              "type": "string",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "must_have",
+              "type": "boolean",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "review_status",
+              "type": "string",
+              "nullable": false,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "review_notes",
+              "type": "string",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "reviewed_at",
+              "type": "timestamp",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "selected_at",
+              "type": "timestamp",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            }
+          ]
+        },
+        "v_fact_offer_skills_all": {
+          "table_type": "VIEW",
+          "comment": null,
+          "tags": {},
+          "column_count": 6,
+          "commented_columns": 0,
+          "tagged_columns": 0,
+          "columns": [
+            {
+              "name": "JobID",
+              "type": "string",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "Skill",
+              "type": "string",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "MustHave",
+              "type": "boolean",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "Evidence",
+              "type": "string",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "Confidence",
+              "type": "string",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "source",
+              "type": "string",
+              "nullable": false,
+              "comment": null,
+              "tags": {}
+            }
+          ]
+        }
+      }
+    },
+    "ops": {
+      "comment": null,
+      "tags": {},
+      "table_count": 4,
+      "column_count": 62,
+      "tables_with_comment": 0,
+      "columns_with_comment": 0,
+      "tables_with_tags": 0,
+      "columns_with_tags": 0,
+      "table_comment_coverage_pct": 0.0,
+      "column_comment_coverage_pct": 0.0,
+      "tables": {
+        "ai_extraction_runs": {
+          "table_type": "MANAGED",
+          "comment": null,
+          "tags": {},
+          "column_count": 25,
+          "commented_columns": 0,
+          "tagged_columns": 0,
+          "columns": [
+            {
+              "name": "run_id",
+              "type": "string",
+              "nullable": false,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "job_id",
+              "type": "string",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "task_key",
+              "type": "string",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "started_at",
+              "type": "timestamp",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "finished_at",
+              "type": "timestamp",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "status",
+              "type": "string",
+              "nullable": false,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "version_id",
+              "type": "string",
+              "nullable": false,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "endpoint",
+              "type": "string",
+              "nullable": false,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "offers_pending",
+              "type": "bigint",
+              "nullable": false,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "offers_mapped",
+              "type": "bigint",
+              "nullable": false,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "offers_queued",
+              "type": "bigint",
+              "nullable": false,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "descriptions_pending",
+              "type": "bigint",
+              "nullable": false,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "descriptions_ok",
+              "type": "bigint",
+              "nullable": false,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "descriptions_error",
+              "type": "bigint",
+              "nullable": false,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "descriptions_skipped",
+              "type": "bigint",
+              "nullable": false,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "descriptions_queued",
+              "type": "bigint",
+              "nullable": false,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "input_tokens",
+              "type": "bigint",
+              "nullable": false,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "output_tokens",
+              "type": "bigint",
+              "nullable": false,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "cost_estimate_usd",
+              "type": "double",
+              "nullable": false,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "cost_estimate_eur",
+              "type": "double",
+              "nullable": false,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "latency_p50_ms",
+              "type": "double",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "latency_p95_ms",
+              "type": "double",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "cache_hits",
+              "type": "bigint",
+              "nullable": false,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "error_summary",
+              "type": "string",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "sample_review_count",
+              "type": "int",
+              "nullable": false,
+              "comment": null,
+              "tags": {}
+            }
+          ]
+        },
+        "ai_extraction_versions": {
+          "table_type": "MANAGED",
+          "comment": null,
+          "tags": {},
+          "column_count": 7,
+          "commented_columns": 0,
+          "tagged_columns": 0,
+          "columns": [
+            {
+              "name": "version_id",
+              "type": "string",
+              "nullable": false,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "prompt_version",
+              "type": "string",
+              "nullable": false,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "schema_version",
+              "type": "string",
+              "nullable": false,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "model",
+              "type": "string",
+              "nullable": false,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "prompt_hash",
+              "type": "string",
+              "nullable": false,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "schema_hash",
+              "type": "string",
+              "nullable": false,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "created_at",
+              "type": "timestamp",
+              "nullable": false,
+              "comment": null,
+              "tags": {}
+            }
+          ]
+        },
+        "ai_review": {
+          "table_type": "MANAGED",
+          "comment": null,
+          "tags": {},
+          "column_count": 17,
+          "commented_columns": 0,
+          "tagged_columns": 0,
+          "columns": [
+            {
+              "name": "review_id",
+              "type": "string",
+              "nullable": false,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "sample_key",
+              "type": "string",
+              "nullable": false,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "run_id",
+              "type": "string",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "source_scraper",
+              "type": "string",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "job_id",
+              "type": "string",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "description_hash",
+              "type": "string",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "version_id",
+              "type": "string",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "field",
+              "type": "string",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "item",
+              "type": "string",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "value",
+              "type": "string",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "evidence",
+              "type": "string",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "confidence",
+              "type": "string",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "must_have",
+              "type": "boolean",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "review_status",
+              "type": "string",
+              "nullable": false,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "review_notes",
+              "type": "string",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "reviewed_at",
+              "type": "timestamp",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "selected_at",
+              "type": "timestamp",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            }
+          ]
+        },
+        "run_metrics": {
+          "table_type": "MANAGED",
+          "comment": null,
+          "tags": {},
+          "column_count": 13,
+          "commented_columns": 0,
+          "tagged_columns": 0,
+          "columns": [
+            {
+              "name": "run_id",
+              "type": "string",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "job_id",
+              "type": "string",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "started_at",
+              "type": "timestamp",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "finished_at",
+              "type": "timestamp",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "duration_s",
+              "type": "double",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "bronze_rows",
+              "type": "bigint",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "quarantine_rows",
+              "type": "bigint",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "data_date",
+              "type": "date",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "data_age_days",
+              "type": "int",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "status",
+              "type": "string",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "checks",
+              "type": "string",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "metrics",
+              "type": "string",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            },
+            {
+              "name": "recorded_at",
+              "type": "timestamp",
+              "nullable": true,
+              "comment": null,
+              "tags": {}
+            }
+          ]
+        }
+      }
+    }
+  }
+}

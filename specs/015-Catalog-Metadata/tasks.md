@@ -46,7 +46,7 @@
 
 ## 1. Investigación, diseño y módulo puro
 
-- [ ] **T-01 — Investigación y línea base (coste 0 €)**
+- [x] **T-01 — Investigación y línea base (coste 0 €)**
   - **Objetivo:** refrescar la línea base real tras fusionar la 013 y dejar
     registrados los pendientes que dependen de la persona.
   - **Comprobaciones (solo lecturas CLI, sin SQL):**
@@ -68,6 +68,12 @@
     `sync.paths` y descubrimiento por Genie Code.
   - **Entregable:** `evidence/t01-baseline.md`, inventario y fila en
     `evidence.md`; sin tokens, SAS, correos ni IDs de cuenta.
+  - **Cierre 2026-12-17:** línea base refrescada: prod 31 tablas / 497
+    columnas y dev 28 / 458, 0 comentarios de tabla/columna y 0 tags en ambos,
+    warehouse `STOPPED` antes y después; `inventory_reference.json` provisional
+    creado; pendientes de la persona y spike de `AGENTS.md` (T-08) documentados
+    como `[NO VERIFICADO]`. Verificación `verifier-T-01.md` **APTA** (0
+    BLOQUEANTE; MAYOR/MENOR de la 1ª ronda corregidos).
   - **Estimación:** 1 h; diff documental.
 
 - [ ] **T-02 — Diseño del fichero de metadata y validador puro (+ tests)**
