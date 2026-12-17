@@ -59,9 +59,10 @@ una spec planificada se anota aquí y se encaja al planificar la siguiente.
   negocio por oferta con localización y ventana temporal), no se corrige en la
   008.
 - **Extracción gobernada con IA sobre `description_clean` (spec 013).**
-  Verificada en la rama `spec/013-governed-ai-extraction` (pendiente de merge a
-  `main` y del `workflow_dispatch` del dashboard desde `main`; run programado
-  del 2026-12-20 pendiente): contrato versionado y determinista
+  Fusionada en `main` (`cc31eb1`) con el dashboard publicado el 2026-12-17 desde
+  `main` (`workflow_dispatch` run `50001572731`, `data_date=2026-12-16`,
+  `fact_offers` 38.886); run programado del 2026-12-20 pendiente (ordinario):
+  contrato versionado y determinista
   (`prompt_v6`/`schema_v1`/`llama-3.3-70b`, `MAX_TOKENS=5000`, `version_id`),
   bake-off 2×2 con split `dev`/`test`, etiquetas silver con spot-check humano
   (12 ofertas `dev`), umbrales provisionales recalibrados y 3 fallos de `test`
@@ -84,7 +85,7 @@ una spec planificada se anota aquí y se encaja al planificar la siguiente.
 | 8 | 30 nov – 6 dic | **Spec 011:** streaming y observabilidad | **cerrada el 9-nov 2026**: run programado 9/9, dashboard publicado y tag `spec-011` |
 | 9 | 7–13 dic | **Spec 012:** seguridad y gobernanza | **cerrada el 9-nov 2026**: run programado 9/9, dashboard publicado y tag `spec-012` |
 | 10–11 | 14–27 dic | Simulacros, repaso final y **examen** | pendiente |
-| 10–11 (paralelo) | 14–27 dic | **Spec 013:** IA gobernada sobre `description_clean` | verificada en la rama `spec/013-governed-ai-extraction`; pendiente de merge a `main`, de publicar el dashboard desde `main` y del run programado del 2026-12-20 |
+| 10–11 (paralelo) | 14–27 dic | **Spec 013:** IA gobernada sobre `description_clean` | fusionada en `main` (`cc31eb1`); dashboard publicado el 2026-12-17 desde `main` (`50001572731`, `data_date` 2026-12-16); run programado del 2026-12-20 pendiente (ordinario) |
 
 Contingencias:
 
