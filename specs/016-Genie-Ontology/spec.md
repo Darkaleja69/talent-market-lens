@@ -123,12 +123,18 @@ actualiza `convergence.md` manteniendo la prueba equivalente.
   metric views, certificación y (si está disponible) dominios/Pages a
   `${var.catalog}` desde el mismo origen, mediante un job propio del bundle
   `genie_ontology` sin schedule y con clúster de job (nunca SQL warehouse),
-  aplicando solo lo que cambie y fallando sin aplicar cambios si la validación
-  falla o un objeto declarado no existe. La segunda ejecución debe terminar con
-  **0 cambios**. *Verificable con:*
+  aplicando solo lo que cambie. Los objetos gestionados ausentes (metric views,
+  dominios, Pages) se crearán en el diff (los Genie Agents se configuran aparte
+  en T-06/T-08); si la validación falla o falta un objeto fuente o referenciado
+  (catálogo, esquema, tabla o columna de `gold` declarada, metric view
+  referenciada por la certificación o por el agente que no esté declarada en la
+  configuración —referencia rota—), el job fallará sin aplicar cambios
+  parciales. En dev, la segunda
+  ejecución debe terminar con **0 cambios**; en prod, tras el run, el
+  `ddl --dry-run` debe devolver 0 cambios. *Verificable con:*
   `databricks bundle validate -t dev --profile vs_code`,
   doble `databricks bundle run genie_ontology -t dev --profile vs_code` y
-  `python databricks_notebooks/genie_ontology/cli.py ddl --dry-run --config-dir databricks_notebooks/genie_ontology --catalog job_offers`.
+  `python databricks_notebooks/genie_ontology/cli.py ddl --dry-run --config-dir databricks_notebooks/genie_ontology --catalog job_offers_dev`.
 
 - **RF-5 — Certificación oficial.** Las tablas de `gold` expuestas a los
   agentes y **todas** las metric views deberán llevar el tag gobernado
@@ -142,7 +148,8 @@ actualiza `convergence.md` manteniendo la prueba equivalente.
 
 - **RF-6 — Genie Agent de dev.** El sistema deberá configurar un Genie Agent
   sobre `job_offers_dev.gold` y sus metric views certificadas (hasta el límite
-  de 50 objetos del producto) con instrucciones, preguntas de ejemplo, joins
+  del producto, asumido 50 objetos y confirmado en T-01) con instrucciones,
+  preguntas de ejemplo, joins
   declarados y sinónimos ES/EN; la configuración se versionará en el repo si el
   spike de T-01 lo permite y, si no, se guardará un export saneado más los pasos
   de UI en el RUNBOOK. *Verificable con:*
@@ -152,7 +159,9 @@ actualiza `convergence.md` manteniendo la prueba equivalente.
 - **RF-7 — Genie Agent de prod.** El agente de prod deberá construirse desde el
   mismo origen que el de dev sobre `job_offers.gold` y sus metric views
   certificadas, y será el usado por el benchmark y el vídeo. *Verificable con:*
-  export/evidencia del agente y verificación de objetos en
+  `python -m pytest databricks_notebooks/tests/test_genie_ontology_agents.py -q -k prod`
+  y export/evidencia de objetos del agente (solo gold certificadas + metric
+  views, ≤ límite confirmado en T-01, instrucciones/ejemplos/joins) en
   `evidence/t08-prod-agent.md`.
 
 - **RF-8 — Dominios y Pages de Unity Catalog.** El repo deberá declarar los
@@ -193,8 +202,10 @@ actualiza `convergence.md` manteniendo la prueba equivalente.
   deberá superar **2 €** (DBU de jobs + ventanas de SQL warehouse, máximo **3
   despertares**); el warehouse deberá estar `STOPPED` antes y después de cada
   ventana; cada gasto se anotará en `docs/costs.md` con motivo, identificador y
-  coste; si el techo o las ventanas se agotan, se para y se pide aprobación a la
-  persona. *Verificable con:*
+  coste; cualquier cargo observado propio de Genie Agent distinto del SQL
+  warehouse se anotará también y contará contra el techo de 2 €; si el techo o
+  las ventanas se agotan o se amenaza el techo, se para y se pide aprobación a
+  la persona. *Verificable con:*
   `databricks warehouses list --profile vs_code -o json` antes y después,
   `python -m pytest databricks_notebooks/tests/test_genie_ontology_docs.py -q -k costs`
   y revisión de `docs/costs.md`.
@@ -205,8 +216,11 @@ actualiza `convergence.md` manteniendo la prueba equivalente.
   grabación y la evidencia de la grabación realizada por la persona (enlace o
   ruta, duración, prompts y valor observado, sin PII); el valor de la respuesta
   de Genie de prod deberá coincidir con el del dashboard. *Verificable con:*
-  revisión de `evidence/t10-video.md`, contraste del valor con la paridad de
-  RF-3 y lista de comprobación de la persona.
+  `python -m pytest databricks_notebooks/tests/test_genie_ontology_docs.py -q -k video`
+  (valida los campos de `evidence/t10-video.md`: guion en inglés, prompts,
+  duración 60–90 s, valor esperado y observado, ubicación y checklist, y que el
+  valor observado coincide con `benchmark/parity.json`) y revisión de la
+  grabación por la persona.
 
 - **RF-14 — Documentación y cierre.** `docs/RUNBOOK.md` (paso manual tras
   cambios de metric views/agente), `AGENTS.md` (propuesta a la persona antes de
@@ -224,13 +238,15 @@ actualiza `convergence.md` manteniendo la prueba equivalente.
    instrucciones/ejemplos/joins del agente, benchmark) y los tests offline
    pasan.
 2. El job `genie_ontology` se aplica en dev y en prod con éxito e idempotencia
-   comprobada (segunda ejecución: 0 cambios), sin despertar el SQL warehouse.
+   comprobada (dev: segunda ejecución con 0 cambios; prod: run + `ddl --dry-run`
+   con 0 cambios), falla sin cambios parciales si falta un objeto
+   fuente/referenciado o la validación falla, y sin despertar el SQL warehouse.
 3. Las metric views reproduyen las cifras del dashboard dentro de la tolerancia
    declarada y las tablas gold expuestas + metric views están certificadas con
    `system.certification_status = certified`.
 4. Los Genie Agents de dev y prod existen, están alineados desde el mismo
-   origen y usan solo objetos `gold` certificados y metric views (≤ 50
-   objetos).
+   origen y usan solo objetos `gold` certificados y metric views (≤ límite del
+   producto, asumido 50 y confirmado en T-01).
 5. El benchmark de 15–20 preguntas queda en Verde (o con desviación aprobada
    por la persona), en ES y EN.
 6. El vídeo en inglés de 60–90 s está grabado por la persona y la respuesta de
@@ -251,8 +267,12 @@ actualiza `convergence.md` manteniendo la prueba equivalente.
   código (spike T-01).
 - Disponibilidad, sintaxis y permisos de **dominios** y **Pages** de Unity
   Catalog en este workspace (spike T-01).
-- Que el validador de la 015 admita o requiera extensión para tags `system.*`
-  (`system.certification_status`).
+- Compatibilidad del validador de la 015 con tags `system.*`: el análisis
+  offline inicial (`catalog_metadata/model.py`: `ALLOWED_TAG_KEYS` no admite
+  `system.*`) indica que la certificación debe vivir en `certification.json`
+  aplicada por el job `genie_ontology`, sin extender el validador de la 015; el
+  DDL de la 015 no emite `UNSET TAGS` y no borra tags ajenos. Se confirma en
+  T-01/T-02.
 - Lista exacta de medidas y filtros del informe `Job_Offers_Dashboard.pbip` y
   valores de referencia del export `gold/pbi_export` (se inventarían en T-01).
 - Candidatos de dato concreto para el vídeo y sus valores exactos (T-01).

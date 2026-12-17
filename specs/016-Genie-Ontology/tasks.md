@@ -14,7 +14,7 @@
 ## Convención de commits y evidencia
 
 - Un commit atómico por tarea al pasar su comprobación
-  (p. ej. `docs(genie): T-01 linea base`, `feat(genie): T-02 validador`).
+  (p. ej. `docs(genie): T-01 línea base`, `feat(genie): T-02 validador`).
 - Suites: `python -m pytest databricks_notebooks/tests -q` y, si se toca el
   pipeline local, `python -m pytest scrapers-pipeline/tests -q`. Tests nuevos
   de esta spec: `test_genie_ontology_*.py` en `databricks_notebooks/tests/`.
@@ -50,16 +50,17 @@
 | T-05 | RF-3, RF-4, RF-5 | Doble run dev (0 cambios), paridad en job, tags certificados; warehouse `STOPPED` | `bundle run genie_ontology -t dev` ×2 + CLI lectura |
 | T-06 | RF-6, RF-8, RF-9, RF-11, RF-12 | Agente dev configurado/versionado, dominios/Pages dev, humo ES/EN en ventana #1 | `pytest test_genie_ontology_agents.py` + ventana SQL #1 |
 | T-07 | RF-3, RF-4, RF-5, RF-12 | Aplicación prod con aprobación, paridad, idempotencia, coste | `bundle validate/deploy/run -t prod` + CLI lectura |
-| T-08 | RF-7, RF-8, RF-11 | Agente prod y dominios/Pages prod; `AGENTS.md` aprobado | export/evidencia + ventana UI/CLI |
+| T-08 | RF-7, RF-8, RF-11, RF-14 | Agente prod y dominios/Pages prod; `AGENTS.md` aprobado | `pytest test_genie_ontology_agents.py -q -k prod` + export/evidencia |
 | T-09 | RF-9, RF-10, RF-11, RF-12 | Benchmark 15–20 preguntas ES/EN en prod (ventana #2); correcciones | `pytest test_genie_ontology_benchmark.py` + `evidence/t09-benchmark.md` |
-| T-10 | RF-12, RF-13 | Guion en inglés, dato elegido por la persona, contraste y grabación (ventana #3) | `evidence/t10-video.md` + lista de comprobación |
+| T-10 | RF-11, RF-12, RF-13 | Guion en inglés, dato elegido por la persona, contraste y grabación (ventana #3) | `pytest test_genie_ontology_docs.py -q -k video` + `evidence/t10-video.md` |
 | T-11 | RF-12, RF-14 | RUNBOOK, coste, docs, tests docs, convergencia | `pytest test_genie_ontology_docs.py` + `cli.py convergence --check --require-green` |
 
 ## 1. Investigación, diseño y contenido
 
 - [ ] **T-01 — Investigación, línea base y spikes (coste 0 €)**
   - **Objetivo:** refrescar la línea base real y resolver los `[NO VERIFICADO]`
-    de la spec antes de diseñar el contrato.
+    de la spec antes de diseñar el contrato; crear `evidence.md` y `evidence/`
+    (no existen al abrir).
   - **Comprobaciones (solo lecturas CLI/API, sin SQL):**
     - `databricks warehouses list --profile vs_code -o json` → `STOPPED`.
     - Inventario de `gold` en `job_offers` y `job_offers_dev` (tablas, columnas,
@@ -69,7 +70,9 @@
     - Inventario de medidas, dimensiones y filtros de
       `Job_Offers_Dashboard.pbip` y valores de referencia del export
       `gold/pbi_export` (y `gold/pbi_export_dev`) para los KPIs candidatos;
-      documentar definiciones y filtros (sin volcar datos sensibles).
+      documentar definiciones y filtros (sin volcar datos sensibles) y crear
+      `benchmark/parity.json` con esos valores medidos (lo finaliza T-03 al
+      fijar las medidas).
     - **3 candidatos de dato concreto para el vídeo** (estables, presentes en el
       dashboard público y contrastables), con su valor exacto y su definición
       SQL/filtro, para que la persona elija antes de T-10.
@@ -84,12 +87,15 @@
     - Spike disponibilidad, sintaxis y permisos de dominios y Pages de Unity
       Catalog en el workspace.
     - Comprobar si el validador de la 015 admite tags `system.*` o requiere
-      extensión.
+      extensión (análisis offline previo: `catalog_metadata/model.py` no admite
+      `system.*`; la certificación va en `certification.json` con el job
+      `genie_ontology` y no necesita extender el validador de la 015).
     - Pendientes de la persona: permiso `ASSIGN`/administración si falta, elección
       del dato del vídeo tras los 3 candidatos.
-  - **Entregable:** `evidence/t01-baseline.md`, `evidence.md` (fila T-01),
-    `benchmark/parity.json` provisional si T-02 no lo difiere, y ajustes
-    documentados en `plan.md`/`convergence.md` si los spikes cambian el diseño.
+  - **Entregable:** `evidence.md` y `evidence/` (crear; no existen al abrir),
+    `evidence/t01-baseline.md` (fila T-01), `benchmark/parity.json` con los
+    valores de referencia medidos del export, y ajustes documentados en
+    `plan.md`/`convergence.md` si los spikes cambian el diseño.
   - **Coste: 0 €.** **Estimación:** 2–3 h.
 
 - [ ] **T-02 — Contrato de ontología, validador puro y CLI (+ tests)**
@@ -122,9 +128,9 @@
     reflejen los KPIs principales del dashboard (p. ej. ofertas totales,
     empresas, ofertas con salario/calidad de salario, salario mediano/medio,
     top skills, adopción de IA, evolución mensual), con `display_name`,
-    sinónimos ES/EN, formato, dimensiones, medidas y filtros; y fijar
-    `benchmark/parity.json` con los valores de referencia del dashboard/export
-    y la tolerancia declarada.
+    sinónimos ES/EN, formato, dimensiones, medidas y filtros; y finalizar
+    `benchmark/parity.json` (creado en T-01) con los valores de referencia del
+    dashboard/export y la tolerancia declarada.
   - **Comprobación:**
     `python -m pytest databricks_notebooks/tests/test_genie_ontology_validate.py -q -k "metric_view or synonyms or parity"`
     y `cli.py validate --config-dir databricks_notebooks/genie_ontology` rc=0;
@@ -140,11 +146,17 @@
 - [ ] **T-04 — Generador de DDL/aplicación, certificación y job del bundle**
   - **Objetivo:** implementar el diff/DDL idempotente (metric views, tag
     `system.certification_status = certified`, dominios/Pages si T-01 lo
-    confirma; sin borrar tags ajenos; error sin aplicación parcial si un objeto
-    declarado no existe), el wrapper `genie_ontology_apply.ipynb` (lee estado
-    vivo en clúster de job y calcula paridad), el recurso
+    confirma; sin borrar tags ajenos; distinguir objetos gestionados ausentes
+    que se crean —metric views, dominios, Pages— de objetos fuente/referenciados
+    ausentes —catálogo, esquema, tabla/columna de gold declarada, metric view
+    referenciada por certificación o agente que no esté declarada en la
+    configuración (referencia rota)— que hacen fallar sin aplicación parcial), el
+    wrapper `genie_ontology_apply.ipynb` (lee estado vivo en
+    clúster de job y calcula paridad), el recurso
     `resources/genie_ontology.job.yml` (sin schedule, clúster de job
-    single-node, sin SQL warehouse) y los tests offline.
+    single-node, sin SQL warehouse) y crear
+    `databricks_notebooks/tests/test_genie_ontology_ddl.py` con los tests
+    offline (incluidos los dos casos de error anteriores).
   - **Comprobación:** `python -m pytest databricks_notebooks/tests/test_genie_ontology_ddl.py -q`
     y `databricks bundle validate -t dev --profile vs_code`.
   - **Evidencia:** `evidence/t04-ddl.md`. **Coste: 0 €** (sin runs todavía).
@@ -161,7 +173,8 @@
     --catalog job_offers_dev` 0 cambios, `databricks tables get … --profile vs_code -o json`,
     `databricks warehouses list --profile vs_code -o json`; evidencia en
     `evidence/t05-dev-run.md`.
-  - **Coste:** DBU de 2–3 runs cortos del job (medir; techo parcial 0,30 €).
+  - **Coste:** DBU de 2–3 runs cortos del job (base 0,75 €/h; medir; techo
+    parcial **0,40 €**).
   - **Estimación:** 1–2 h.
 
 - [ ] **T-06 — Dominios/Pages dev y Genie Agent dev + humo (ventana SQL #1)**
@@ -175,8 +188,8 @@
   - **Comprobación:** `python -m pytest databricks_notebooks/tests/test_genie_ontology_agents.py -q`,
     export/evidencia del agente, `warehouses list` antes/después y anotación de
     coste en `docs/costs.md`; evidencia en `evidence/t06-dev-agent.md`.
-  - **Coste:** ventana SQL #1 (~0,43 €) + DBU mínimo si toca; techo parcial
-    0,75 € acumulado en la spec hasta aquí (con T-05).
+  - **Coste:** ventana SQL #1 (~0,43 €); techo parcial acumulado hasta aquí
+    **≤ 0,83 €** (T-05 ≤ 0,40 € + T-06 ~0,43 €).
   - **Estimación:** 2–3 h. **Punto de parada: revisar `git log -p` del grupo
     T-04..T-06.**
 
@@ -185,39 +198,48 @@
 - [ ] **T-07 — Aplicación en prod (aprobación explícita) y verificación**
   - **Objetivo:** con aprobación explícita de la persona, `bundle validate -t prod`,
     deploy prod y ejecución manual de `genie_ontology`; verificar metric views,
-    certificación y paridad en `job_offers`; `ddl --dry-run` con 0 cambios;
+    certificación y paridad en `job_offers`; `ddl --dry-run --catalog job_offers`
+    con 0 cambios (sin segundo run de pago en prod; idempotencia de dev en T-05);
     warehouse `STOPPED`; coste anotado.
   - **Comprobación:** `databricks bundle validate -t prod --profile vs_code`,
     `databricks bundle deploy -t prod --profile vs_code`,
     `databricks bundle run genie_ontology -t prod --profile vs_code`,
     CLI de solo lectura de tags/objetos y `warehouses list`;
     `evidence/t07-prod-run.md`.
-  - **Coste:** DBU de 1 run de prod (medir; techo parcial 0,20 €).
+  - **Coste:** DBU de 1 run de prod (base 0,75 €/h; medir; techo parcial
+    **0,25 €**; techo acumulado hasta aquí ≤ 1,08 €).
   - **Estimación:** 1–2 h.
 
 - [ ] **T-08 — Dominios/Pages prod, Genie Agent prod y `AGENTS.md`**
   - **Objetivo:** aplicar/verificar dominios y Pages en prod; crear/alinear el
     Genie Agent de prod desde el mismo origen sobre `job_offers.gold` y metric
-    views certificadas (≤ 50 objetos); proponer a la persona el diff de
-    `AGENTS.md` (bloque breve: métricas canónicas, agente, frescura y reglas) y
-    aplicarlo tras aprobación; actualizar `docs/RUNBOOK.md` con el paso manual
-    si la configuración no es 100 % como código.
-  - **Comprobación:** evidencia del agente (export/API/UI saneada), diff aprobado
-    de `AGENTS.md`, recuento de objetos ≤ 50; `evidence/t08-prod-agent.md`.
+    views certificadas (≤ límite del producto confirmado en T-01, asumido 50);
+    proponer a la persona el diff de `AGENTS.md` (bloque breve: métricas
+    canónicas, agente, frescura y reglas) y aplicarlo tras aprobación; actualizar
+    `docs/RUNBOOK.md` con el paso manual si la configuración no es 100 % como
+    código; añadir a `databricks_notebooks/tests/test_genie_ontology_agents.py`
+    el test `-k prod` (RF-7) que valida configuración/objetos del agente de prod
+    y los campos de la evidencia.
+  - **Comprobación:** `python -m pytest databricks_notebooks/tests/test_genie_ontology_agents.py -q -k prod`,
+    evidencia del agente (export/API/UI saneada), diff aprobado de `AGENTS.md`,
+    recuento de objetos ≤ límite confirmado; `evidence/t08-prod-agent.md`.
   - **Coste: 0 €** (sin SQL; configuración por API/CLI/UI). **Estimación:** 2–3 h.
 
 - [ ] **T-09 — Benchmark de aceptación en prod (ventana SQL #2)**
   - **Objetivo:** fijar el benchmark de **15–20 preguntas en 5 categorías**
     (enrutado, ofertas/empresas, salario, skills, IA/tendencia), bilingüe ES/EN,
-    con `expected`, fuente de referencia y tolerancia; ejecutarlo contra el
-    agente de prod en la **ventana #2**; si alguna pregunta falla, corregir
-    instrucciones/metric views/agente y repetir dentro de la misma ventana; si
-    se agota, parar y pedir aprobación; registrar por pregunta el resultado
-    saneado y el SQL/razonamiento observado; cerrar warehouse; anotar coste.
+    con `expected`, fuente de referencia y tolerancia; crear
+    `databricks_notebooks/tests/test_genie_ontology_benchmark.py` (estructura,
+    cobertura de 5 categorías, bilingüe, `expected`/tolerancia, privacidad);
+    ejecutarlo contra el agente de prod en la **ventana #2**; si alguna pregunta
+    falla, corregir instrucciones/metric views/agente y repetir dentro de la
+    misma ventana; si se agota, parar y pedir aprobación; registrar por pregunta
+    el resultado saneado y el SQL/razonamiento observado; cerrar warehouse;
+    anotar coste.
   - **Comprobación:** `python -m pytest databricks_notebooks/tests/test_genie_ontology_benchmark.py -q`,
     `evidence/t09-benchmark.md` con todas las preguntas en Verde (o desviación
     aprobada por la persona) y `warehouses list` antes/después.
-  - **Coste:** ventana SQL #2 (~0,43 €; techo parcial acumulado ≤ 1,60 €).
+  - **Coste:** ventana SQL #2 (~0,43 €; techo parcial acumulado ≤ 1,51 €).
   - **Estimación:** 2–3 h. **Punto de parada: revisar `git log -p` del grupo
     T-07..T-09.**
 
@@ -227,25 +249,29 @@
   - **Objetivo:** con el dato concreto elegido por la persona entre los 3
     candidatos de T-01, preparar el **guion en inglés de 60–90 s** (prompts
     exactos, valor esperado contrastado con el dashboard y con la paridad de
-    T-03/T-07, orden de la demo, checklist de privacidad y de grabación); en la
-    **ventana #3**, ejecutar el/los prompt(s) en el agente de prod y que la
-    persona grabe la pantalla; registrar en evidencia el enlace/ubicación del
-    fichero, duración, prompts, valor observado y conformidad con el dashboard,
-    sin PII; si la persona decide guardar el vídeo fuera del repo, anotar la
-    decisión.
-  - **Comprobación:** revisión de `evidence/t10-video.md` y de la lista de
-    comprobación; contraste del valor con `benchmark/parity.json`/dashboard;
-    `warehouses list` antes/después; coste anotado en `docs/costs.md`.
-  - **Coste:** ventana SQL #3 (~0,43 €; techo parcial acumulado ≤ 2 €, sin
-    nuevas ventanas sin aprobación).
+    T-03/T-07, orden de la demo, checklist de privacidad y de grabación); crear
+    en `databricks_notebooks/tests/test_genie_ontology_docs.py` el test
+    `-k video` (RF-13: campos de `evidence/t10-video.md` y coincidencia del
+    valor observado con `benchmark/parity.json`); en la **ventana #3**,
+    ejecutar el/los prompt(s) en el agente de prod y que la persona grabe la
+    pantalla; registrar en evidencia el enlace/ubicación del fichero, duración,
+    prompts, valor observado y conformidad con el dashboard, sin PII; si la
+    persona decide guardar el vídeo fuera del repo, anotar la decisión.
+  - **Comprobación:** `python -m pytest databricks_notebooks/tests/test_genie_ontology_docs.py -q -k video`,
+    revisión de `evidence/t10-video.md` y de la lista de comprobación; contraste
+    del valor con `benchmark/parity.json`/dashboard; `warehouses list`
+    antes/después; coste anotado en `docs/costs.md`.
+  - **Coste:** ventana SQL #3 (~0,43 €; techo parcial acumulado **≤ 1,94 €**,
+    sin margen para ventanas extra sin aprobación).
   - **Estimación:** 1–2 h.
 
 - [ ] **T-11 — Documentación, coste, convergencia y cierre**
   - **Objetivo:** actualizar `docs/RUNBOOK.md` (paso manual tras cambio de
     metric views/agente/dominios; operativa de ventanas SQL y presupuesto),
     `docs/DATA_SOURCES.md` (o documento equivalente), `docs/costs.md` con el
-    cierre real y `[NO VERIFICADO]` de factura; crear/actualizar
-    `databricks_notebooks/tests/test_genie_ontology_docs.py`; cerrar
+    cierre real y `[NO VERIFICADO]` de factura; ampliar
+    `databricks_notebooks/tests/test_genie_ontology_docs.py` (creado en T-10 si
+    no existe) con los tests de documentación, coste y convergencia; cerrar
     `convergence.md` con la matriz `RF → comando → evidencia → estado` y la
     comprobación real; revisión final de la persona.
   - **Comprobación:** `python -m pytest databricks_notebooks/tests/test_genie_ontology_docs.py -q`,
@@ -273,13 +299,16 @@ T-01 → T-02 → T-03 → T-04 → T-05 → T-06 → T-07 → T-08 → T-09 →
 | Fase | Coste esperado | Techo |
 |---|---|---|
 | T-01–T-04 | 0 € (desarrollo local y CLI de lectura; sin runs ni SQL) | 0 € |
-| T-05–T-08 | DBU de 2–3 runs dev + 1 run prod (≤ 0,50 €) + ventana SQL #1 (~0,43 €) | 0,95 € |
+| T-05–T-08 | DBU dev ≤ 0,40 € + DBU prod ≤ 0,25 € + ventana SQL #1 (~0,43 €) | 1,08 € |
 | T-09–T-10 | ventana SQL #2 benchmark + #3 grabación (2 × ~0,43 €) | 0,86 € |
 | T-11 | 0 € | 0 € |
-| **Total** | **~1,2–1,8 €** | **≤ 2 €** |
+| **Total** | **~1,4–1,6 €** | **≤ 2 € (1,94 € de techo)** |
 
 El techo operativo de esta spec es **2 €** para el conjunto (jobs + SQL
-warehouse) y **máximo 3 ventanas SQL**. Si un run o ventana supera lo previsto
-o el techo se agota antes de cerrar, se para y se pide aprobación a la persona
-antes de seguir. Todo gasto se anota en `docs/costs.md` con motivo,
+warehouse) y **máximo 3 ventanas SQL**; la base de cálculo es 0,75 €/h de
+clúster clásico y ~0,43 € por despertar del warehouse. Cualquier cargo propio
+observado de Genie Agent cuenta contra el techo y se registra en
+`docs/costs.md`. Si un run o ventana supera lo previsto, se amenaza el techo o
+se agotan las ventanas antes de cerrar, se para y se pide aprobación a la
+persona antes de seguir. Todo gasto se anota en `docs/costs.md` con motivo,
 identificador y coste.
