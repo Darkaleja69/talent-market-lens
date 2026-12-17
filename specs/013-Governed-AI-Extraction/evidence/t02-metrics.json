@@ -1,0 +1,660 @@
+{
+  "generated_at": "2026-12-14T17:37:22+00:00",
+  "labels": "C:\\Users\\aleja\\Documents\\talent-market-lens-013-local-data\\t02-labels-dev.jsonl",
+  "samples": 90,
+  "prompts": [
+    "v1",
+    "v4"
+  ],
+  "models": [
+    "20b",
+    "70b"
+  ],
+  "profile": "vs_code",
+  "dry_run": false,
+  "results": [
+    {
+      "split": "dev",
+      "samples": 90,
+      "predictions_matched": 85,
+      "predictions_missing": [
+        "linkedin-4461703438",
+        "linkedin-4463252261",
+        "linkedin-4467242715",
+        "linkedin-4467773732",
+        "linkedin-4468148458"
+      ],
+      "predictions_duplicated_ids": 0,
+      "predictions_unmatched": 0,
+      "evidence_check": "substring",
+      "unverified_metrics": [],
+      "values_extracted": 978,
+      "values_with_invalid_evidence": 86,
+      "values_accepted": 892,
+      "metrics": {
+        "schema_valid_rate": 0.7555555555555555,
+        "evidence_valid_rate": 0.9120654396728016,
+        "hallucination_rate": 0.08793456032719836,
+        "seniority_accuracy": 0.5222222222222223,
+        "years_within_1_accuracy": 0.6956521739130435,
+        "education_accuracy": 0.6222222222222222,
+        "contract_accuracy": 0.32222222222222224,
+        "ai_usage_accuracy": 0.14444444444444443,
+        "salary_accuracy": 0.7444444444444445,
+        "coverage": 0.7555555555555555,
+        "abstention_rate": 0.0,
+        "skills_f1": 0.2394436164927968,
+        "skills_precision": 0.4365942028985507,
+        "skills_recall": 0.16495550992470911,
+        "skills_must_f1": 0.20319303338171268,
+        "skills_must_precision": 0.35989717223650386,
+        "skills_must_recall": 0.14155712841253792,
+        "languages_f1": 0.5436893203883495,
+        "languages_precision": 0.5833333333333334,
+        "languages_recall": 0.509090909090909,
+        "benefits_f1": 0.5599999999999999,
+        "benefits_precision": 0.7711864406779662,
+        "benefits_recall": 0.4396135265700483,
+        "latency_p50_ms": 3427.587499994843,
+        "latency_p95_ms": 5474.134899995988,
+        "cost_per_1000_eur": 0.489263834422658
+      },
+      "thresholds": {
+        "schema_valid_rate": 0.99,
+        "evidence_valid_rate": 0.98,
+        "hallucination_rate": 0.02,
+        "skills_f1": 0.8,
+        "skills_must_f1": 0.75,
+        "seniority_accuracy": 0.85,
+        "years_within_1_accuracy": 0.8,
+        "education_accuracy": 0.85,
+        "languages_f1": 0.8,
+        "benefits_f1": 0.75,
+        "ai_usage_accuracy": 0.85,
+        "salary_accuracy": 0.9,
+        "coverage": 0.7
+      },
+      "failures": [
+        {
+          "metric": "schema_valid_rate",
+          "value": 0.7555555555555555,
+          "threshold": 0.99,
+          "reason": "expected >= 0.99"
+        },
+        {
+          "metric": "evidence_valid_rate",
+          "value": 0.9120654396728016,
+          "threshold": 0.98,
+          "reason": "expected >= 0.98"
+        },
+        {
+          "metric": "hallucination_rate",
+          "value": 0.08793456032719836,
+          "threshold": 0.02,
+          "reason": "expected <= 0.02"
+        },
+        {
+          "metric": "skills_f1",
+          "value": 0.2394436164927968,
+          "threshold": 0.8,
+          "reason": "expected >= 0.8"
+        },
+        {
+          "metric": "skills_must_f1",
+          "value": 0.20319303338171268,
+          "threshold": 0.75,
+          "reason": "expected >= 0.75"
+        },
+        {
+          "metric": "seniority_accuracy",
+          "value": 0.5222222222222223,
+          "threshold": 0.85,
+          "reason": "expected >= 0.85"
+        },
+        {
+          "metric": "years_within_1_accuracy",
+          "value": 0.6956521739130435,
+          "threshold": 0.8,
+          "reason": "expected >= 0.8"
+        },
+        {
+          "metric": "education_accuracy",
+          "value": 0.6222222222222222,
+          "threshold": 0.85,
+          "reason": "expected >= 0.85"
+        },
+        {
+          "metric": "languages_f1",
+          "value": 0.5436893203883495,
+          "threshold": 0.8,
+          "reason": "expected >= 0.8"
+        },
+        {
+          "metric": "benefits_f1",
+          "value": 0.5599999999999999,
+          "threshold": 0.75,
+          "reason": "expected >= 0.75"
+        },
+        {
+          "metric": "ai_usage_accuracy",
+          "value": 0.14444444444444443,
+          "threshold": 0.85,
+          "reason": "expected >= 0.85"
+        },
+        {
+          "metric": "salary_accuracy",
+          "value": 0.7444444444444445,
+          "threshold": 0.9,
+          "reason": "expected >= 0.9"
+        }
+      ],
+      "passed": false,
+      "prompt": "v1",
+      "model": "20b",
+      "combo": "v1/20b"
+    },
+    {
+      "split": "dev",
+      "samples": 90,
+      "predictions_matched": 88,
+      "predictions_missing": [
+        "linkedin-4479501629",
+        "linkedin-4484203067"
+      ],
+      "predictions_duplicated_ids": 0,
+      "predictions_unmatched": 0,
+      "evidence_check": "substring",
+      "unverified_metrics": [],
+      "values_extracted": 1091,
+      "values_with_invalid_evidence": 70,
+      "values_accepted": 1017,
+      "metrics": {
+        "schema_valid_rate": 0.9555555555555556,
+        "evidence_valid_rate": 0.9358386801099908,
+        "hallucination_rate": 0.06416131989000917,
+        "seniority_accuracy": 0.6333333333333333,
+        "years_within_1_accuracy": 0.9347826086956522,
+        "education_accuracy": 0.7111111111111111,
+        "contract_accuracy": 0.17777777777777778,
+        "ai_usage_accuracy": 0.7333333333333333,
+        "salary_accuracy": 0.9111111111111111,
+        "coverage": 0.9555555555555556,
+        "abstention_rate": 0.0,
+        "skills_f1": 0.31908237747653806,
+        "skills_precision": 0.6695842450765864,
+        "skills_recall": 0.20944558521560575,
+        "skills_must_f1": 0.2782348541510845,
+        "skills_must_precision": 0.5344827586206896,
+        "skills_must_recall": 0.18806875631951467,
+        "languages_f1": 0.6065573770491803,
+        "languages_precision": 0.5522388059701493,
+        "languages_recall": 0.6727272727272727,
+        "benefits_f1": 0.5681293302540416,
+        "benefits_precision": 0.5442477876106194,
+        "benefits_recall": 0.5942028985507246,
+        "latency_p50_ms": 13829.53620000626,
+        "latency_p95_ms": 60323.66170000023,
+        "cost_per_1000_eur": 2.774105639730639
+      },
+      "thresholds": {
+        "schema_valid_rate": 0.99,
+        "evidence_valid_rate": 0.98,
+        "hallucination_rate": 0.02,
+        "skills_f1": 0.8,
+        "skills_must_f1": 0.75,
+        "seniority_accuracy": 0.85,
+        "years_within_1_accuracy": 0.8,
+        "education_accuracy": 0.85,
+        "languages_f1": 0.8,
+        "benefits_f1": 0.75,
+        "ai_usage_accuracy": 0.85,
+        "salary_accuracy": 0.9,
+        "coverage": 0.7
+      },
+      "failures": [
+        {
+          "metric": "schema_valid_rate",
+          "value": 0.9555555555555556,
+          "threshold": 0.99,
+          "reason": "expected >= 0.99"
+        },
+        {
+          "metric": "evidence_valid_rate",
+          "value": 0.9358386801099908,
+          "threshold": 0.98,
+          "reason": "expected >= 0.98"
+        },
+        {
+          "metric": "hallucination_rate",
+          "value": 0.06416131989000917,
+          "threshold": 0.02,
+          "reason": "expected <= 0.02"
+        },
+        {
+          "metric": "skills_f1",
+          "value": 0.31908237747653806,
+          "threshold": 0.8,
+          "reason": "expected >= 0.8"
+        },
+        {
+          "metric": "skills_must_f1",
+          "value": 0.2782348541510845,
+          "threshold": 0.75,
+          "reason": "expected >= 0.75"
+        },
+        {
+          "metric": "seniority_accuracy",
+          "value": 0.6333333333333333,
+          "threshold": 0.85,
+          "reason": "expected >= 0.85"
+        },
+        {
+          "metric": "education_accuracy",
+          "value": 0.7111111111111111,
+          "threshold": 0.85,
+          "reason": "expected >= 0.85"
+        },
+        {
+          "metric": "languages_f1",
+          "value": 0.6065573770491803,
+          "threshold": 0.8,
+          "reason": "expected >= 0.8"
+        },
+        {
+          "metric": "benefits_f1",
+          "value": 0.5681293302540416,
+          "threshold": 0.75,
+          "reason": "expected >= 0.75"
+        },
+        {
+          "metric": "ai_usage_accuracy",
+          "value": 0.7333333333333333,
+          "threshold": 0.85,
+          "reason": "expected >= 0.85"
+        }
+      ],
+      "passed": false,
+      "prompt": "v1",
+      "model": "70b",
+      "combo": "v1/70b"
+    },
+    {
+      "split": "dev",
+      "samples": 90,
+      "predictions_matched": 80,
+      "predictions_missing": [
+        "linkedin-4457590083",
+        "linkedin-4460339734",
+        "linkedin-4461703438",
+        "linkedin-4462963674",
+        "linkedin-4467242715",
+        "linkedin-4467709971",
+        "linkedin-4467773732",
+        "linkedin-4468646612",
+        "linkedin-4469135298",
+        "linkedin-4469879067"
+      ],
+      "predictions_duplicated_ids": 0,
+      "predictions_unmatched": 0,
+      "evidence_check": "substring",
+      "unverified_metrics": [],
+      "values_extracted": 628,
+      "values_with_invalid_evidence": 33,
+      "values_accepted": 591,
+      "metrics": {
+        "schema_valid_rate": 0.6,
+        "evidence_valid_rate": 0.947452229299363,
+        "hallucination_rate": 0.052547770700636945,
+        "seniority_accuracy": 0.4,
+        "years_within_1_accuracy": 0.5,
+        "education_accuracy": 0.4222222222222222,
+        "contract_accuracy": 0.4888888888888889,
+        "ai_usage_accuracy": 0.5111111111111111,
+        "salary_accuracy": 0.5888888888888889,
+        "coverage": 0.6,
+        "abstention_rate": 0.0,
+        "skills_f1": 0.2052980132450331,
+        "skills_precision": 0.5299145299145299,
+        "skills_recall": 0.1273100616016427,
+        "skills_must_f1": 0.16814874696847212,
+        "skills_must_precision": 0.41935483870967744,
+        "skills_must_recall": 0.1051567239635996,
+        "languages_f1": 0.6382978723404256,
+        "languages_precision": 0.7692307692307693,
+        "languages_recall": 0.5454545454545454,
+        "benefits_f1": 0.48630136986301375,
+        "benefits_precision": 0.8352941176470589,
+        "benefits_recall": 0.34299516908212563,
+        "latency_p50_ms": 3295.380000003206,
+        "latency_p95_ms": 4306.070599996019,
+        "cost_per_1000_eur": 0.5086324074074074
+      },
+      "thresholds": {
+        "schema_valid_rate": 0.99,
+        "evidence_valid_rate": 0.98,
+        "hallucination_rate": 0.02,
+        "skills_f1": 0.8,
+        "skills_must_f1": 0.75,
+        "seniority_accuracy": 0.85,
+        "years_within_1_accuracy": 0.8,
+        "education_accuracy": 0.85,
+        "languages_f1": 0.8,
+        "benefits_f1": 0.75,
+        "ai_usage_accuracy": 0.85,
+        "salary_accuracy": 0.9,
+        "coverage": 0.7
+      },
+      "failures": [
+        {
+          "metric": "schema_valid_rate",
+          "value": 0.6,
+          "threshold": 0.99,
+          "reason": "expected >= 0.99"
+        },
+        {
+          "metric": "evidence_valid_rate",
+          "value": 0.947452229299363,
+          "threshold": 0.98,
+          "reason": "expected >= 0.98"
+        },
+        {
+          "metric": "hallucination_rate",
+          "value": 0.052547770700636945,
+          "threshold": 0.02,
+          "reason": "expected <= 0.02"
+        },
+        {
+          "metric": "skills_f1",
+          "value": 0.2052980132450331,
+          "threshold": 0.8,
+          "reason": "expected >= 0.8"
+        },
+        {
+          "metric": "skills_must_f1",
+          "value": 0.16814874696847212,
+          "threshold": 0.75,
+          "reason": "expected >= 0.75"
+        },
+        {
+          "metric": "seniority_accuracy",
+          "value": 0.4,
+          "threshold": 0.85,
+          "reason": "expected >= 0.85"
+        },
+        {
+          "metric": "years_within_1_accuracy",
+          "value": 0.5,
+          "threshold": 0.8,
+          "reason": "expected >= 0.8"
+        },
+        {
+          "metric": "education_accuracy",
+          "value": 0.4222222222222222,
+          "threshold": 0.85,
+          "reason": "expected >= 0.85"
+        },
+        {
+          "metric": "languages_f1",
+          "value": 0.6382978723404256,
+          "threshold": 0.8,
+          "reason": "expected >= 0.8"
+        },
+        {
+          "metric": "benefits_f1",
+          "value": 0.48630136986301375,
+          "threshold": 0.75,
+          "reason": "expected >= 0.75"
+        },
+        {
+          "metric": "ai_usage_accuracy",
+          "value": 0.5111111111111111,
+          "threshold": 0.85,
+          "reason": "expected >= 0.85"
+        },
+        {
+          "metric": "salary_accuracy",
+          "value": 0.5888888888888889,
+          "threshold": 0.9,
+          "reason": "expected >= 0.9"
+        },
+        {
+          "metric": "coverage",
+          "value": 0.6,
+          "threshold": 0.7,
+          "reason": "expected >= 0.7"
+        }
+      ],
+      "passed": false,
+      "prompt": "v4",
+      "model": "20b",
+      "combo": "v4/20b"
+    },
+    {
+      "split": "dev",
+      "samples": 90,
+      "predictions_matched": 90,
+      "predictions_missing": [],
+      "predictions_duplicated_ids": 0,
+      "predictions_unmatched": 0,
+      "evidence_check": "substring",
+      "unverified_metrics": [],
+      "values_extracted": 1014,
+      "values_with_invalid_evidence": 73,
+      "values_accepted": 939,
+      "metrics": {
+        "schema_valid_rate": 0.9777777777777777,
+        "evidence_valid_rate": 0.928007889546351,
+        "hallucination_rate": 0.07199211045364892,
+        "seniority_accuracy": 0.6555555555555556,
+        "years_within_1_accuracy": 0.9565217391304348,
+        "education_accuracy": 0.8333333333333334,
+        "contract_accuracy": 0.5,
+        "ai_usage_accuracy": 0.7666666666666667,
+        "salary_accuracy": 0.9444444444444444,
+        "coverage": 0.9777777777777777,
+        "abstention_rate": 0.0,
+        "skills_f1": 0.27961579509071505,
+        "skills_precision": 0.6343825665859564,
+        "skills_recall": 0.17932922655715264,
+        "skills_must_f1": 0.2661654135338346,
+        "skills_must_precision": 0.5190615835777126,
+        "skills_must_recall": 0.1789686552072801,
+        "languages_f1": 0.5,
+        "languages_precision": 0.49122807017543857,
+        "languages_recall": 0.509090909090909,
+        "benefits_f1": 0.5748218527315915,
+        "benefits_precision": 0.5654205607476636,
+        "benefits_recall": 0.5845410628019324,
+        "latency_p50_ms": 12711.192200004007,
+        "latency_p95_ms": 61208.361099998,
+        "cost_per_1000_eur": 2.9614917695473246
+      },
+      "thresholds": {
+        "schema_valid_rate": 0.99,
+        "evidence_valid_rate": 0.98,
+        "hallucination_rate": 0.02,
+        "skills_f1": 0.8,
+        "skills_must_f1": 0.75,
+        "seniority_accuracy": 0.85,
+        "years_within_1_accuracy": 0.8,
+        "education_accuracy": 0.85,
+        "languages_f1": 0.8,
+        "benefits_f1": 0.75,
+        "ai_usage_accuracy": 0.85,
+        "salary_accuracy": 0.9,
+        "coverage": 0.7
+      },
+      "failures": [
+        {
+          "metric": "schema_valid_rate",
+          "value": 0.9777777777777777,
+          "threshold": 0.99,
+          "reason": "expected >= 0.99"
+        },
+        {
+          "metric": "evidence_valid_rate",
+          "value": 0.928007889546351,
+          "threshold": 0.98,
+          "reason": "expected >= 0.98"
+        },
+        {
+          "metric": "hallucination_rate",
+          "value": 0.07199211045364892,
+          "threshold": 0.02,
+          "reason": "expected <= 0.02"
+        },
+        {
+          "metric": "skills_f1",
+          "value": 0.27961579509071505,
+          "threshold": 0.8,
+          "reason": "expected >= 0.8"
+        },
+        {
+          "metric": "skills_must_f1",
+          "value": 0.2661654135338346,
+          "threshold": 0.75,
+          "reason": "expected >= 0.75"
+        },
+        {
+          "metric": "seniority_accuracy",
+          "value": 0.6555555555555556,
+          "threshold": 0.85,
+          "reason": "expected >= 0.85"
+        },
+        {
+          "metric": "education_accuracy",
+          "value": 0.8333333333333334,
+          "threshold": 0.85,
+          "reason": "expected >= 0.85"
+        },
+        {
+          "metric": "languages_f1",
+          "value": 0.5,
+          "threshold": 0.8,
+          "reason": "expected >= 0.8"
+        },
+        {
+          "metric": "benefits_f1",
+          "value": 0.5748218527315915,
+          "threshold": 0.75,
+          "reason": "expected >= 0.75"
+        },
+        {
+          "metric": "ai_usage_accuracy",
+          "value": 0.7666666666666667,
+          "threshold": 0.85,
+          "reason": "expected >= 0.85"
+        }
+      ],
+      "passed": false,
+      "prompt": "v4",
+      "model": "70b",
+      "combo": "v4/70b"
+    }
+  ],
+  "errors": [
+    {
+      "prompt": "v4",
+      "model": "20b",
+      "sample_id": "linkedin-4457590083",
+      "error": "HTTP 429: REQUEST_LIMIT_EXCEEDED: Exceeded workspace output tokens per minute rate limit for databricks-gpt-oss-20b. Please use a provisioned throughput Foundation Model APIs endpoint for a higher rate limit."
+    },
+    {
+      "prompt": "v4",
+      "model": "20b",
+      "sample_id": "linkedin-4460339734",
+      "error": "HTTP 429: REQUEST_LIMIT_EXCEEDED: Exceeded workspace output tokens per minute rate limit for databricks-gpt-oss-20b. Please use a provisioned throughput Foundation Model APIs endpoint for a higher rate limit."
+    },
+    {
+      "prompt": "v1",
+      "model": "20b",
+      "sample_id": "linkedin-4461703438",
+      "error": "HTTP 429: REQUEST_LIMIT_EXCEEDED: Exceeded workspace output tokens per minute rate limit for databricks-gpt-oss-20b. Please use a provisioned throughput Foundation Model APIs endpoint for a higher rate limit."
+    },
+    {
+      "prompt": "v4",
+      "model": "20b",
+      "sample_id": "linkedin-4461703438",
+      "error": "HTTP 429: REQUEST_LIMIT_EXCEEDED: Exceeded workspace output tokens per minute rate limit for databricks-gpt-oss-20b. Please use a provisioned throughput Foundation Model APIs endpoint for a higher rate limit."
+    },
+    {
+      "prompt": "v4",
+      "model": "20b",
+      "sample_id": "linkedin-4462963674",
+      "error": "HTTP 429: REQUEST_LIMIT_EXCEEDED: Exceeded workspace output tokens per minute rate limit for databricks-gpt-oss-20b. Please use a provisioned throughput Foundation Model APIs endpoint for a higher rate limit."
+    },
+    {
+      "prompt": "v1",
+      "model": "20b",
+      "sample_id": "linkedin-4463252261",
+      "error": "HTTP 429: REQUEST_LIMIT_EXCEEDED: Exceeded workspace output tokens per minute rate limit for databricks-gpt-oss-20b. Please use a provisioned throughput Foundation Model APIs endpoint for a higher rate limit."
+    },
+    {
+      "prompt": "v1",
+      "model": "20b",
+      "sample_id": "linkedin-4467242715",
+      "error": "HTTP 429: REQUEST_LIMIT_EXCEEDED: Exceeded workspace output tokens per minute rate limit for databricks-gpt-oss-20b. Please use a provisioned throughput Foundation Model APIs endpoint for a higher rate limit."
+    },
+    {
+      "prompt": "v4",
+      "model": "20b",
+      "sample_id": "linkedin-4467242715",
+      "error": "HTTP 429: REQUEST_LIMIT_EXCEEDED: Exceeded workspace output tokens per minute rate limit for databricks-gpt-oss-20b. Please use a provisioned throughput Foundation Model APIs endpoint for a higher rate limit."
+    },
+    {
+      "prompt": "v4",
+      "model": "20b",
+      "sample_id": "linkedin-4467709971",
+      "error": "HTTP 429: REQUEST_LIMIT_EXCEEDED: Exceeded workspace output tokens per minute rate limit for databricks-gpt-oss-20b. Please use a provisioned throughput Foundation Model APIs endpoint for a higher rate limit."
+    },
+    {
+      "prompt": "v1",
+      "model": "20b",
+      "sample_id": "linkedin-4467773732",
+      "error": "HTTP 429: REQUEST_LIMIT_EXCEEDED: Exceeded workspace output tokens per minute rate limit for databricks-gpt-oss-20b. Please use a provisioned throughput Foundation Model APIs endpoint for a higher rate limit."
+    },
+    {
+      "prompt": "v4",
+      "model": "20b",
+      "sample_id": "linkedin-4467773732",
+      "error": "HTTP 429: REQUEST_LIMIT_EXCEEDED: Exceeded workspace output tokens per minute rate limit for databricks-gpt-oss-20b. Please use a provisioned throughput Foundation Model APIs endpoint for a higher rate limit."
+    },
+    {
+      "prompt": "v1",
+      "model": "20b",
+      "sample_id": "linkedin-4468148458",
+      "error": "HTTP 429: REQUEST_LIMIT_EXCEEDED: Exceeded workspace output tokens per minute rate limit for databricks-gpt-oss-20b. Please use a provisioned throughput Foundation Model APIs endpoint for a higher rate limit."
+    },
+    {
+      "prompt": "v4",
+      "model": "20b",
+      "sample_id": "linkedin-4468646612",
+      "error": "HTTP 429: REQUEST_LIMIT_EXCEEDED: Exceeded workspace output tokens per minute rate limit for databricks-gpt-oss-20b. Please use a provisioned throughput Foundation Model APIs endpoint for a higher rate limit."
+    },
+    {
+      "prompt": "v4",
+      "model": "20b",
+      "sample_id": "linkedin-4469135298",
+      "error": "HTTP 429: REQUEST_LIMIT_EXCEEDED: Exceeded workspace output tokens per minute rate limit for databricks-gpt-oss-20b. Please use a provisioned throughput Foundation Model APIs endpoint for a higher rate limit."
+    },
+    {
+      "prompt": "v4",
+      "model": "20b",
+      "sample_id": "linkedin-4469879067",
+      "error": "HTTP 429: REQUEST_LIMIT_EXCEEDED: Exceeded workspace output tokens per minute rate limit for databricks-gpt-oss-20b. Please use a provisioned throughput Foundation Model APIs endpoint for a higher rate limit."
+    },
+    {
+      "prompt": "v1",
+      "model": "70b",
+      "sample_id": "linkedin-4479501629",
+      "error": "HTTP 0: conexión: TimeoutError"
+    },
+    {
+      "prompt": "v1",
+      "model": "70b",
+      "sample_id": "linkedin-4484203067",
+      "error": "HTTP 0: conexión: TimeoutError"
+    }
+  ],
+  "fallbacks": []
+}

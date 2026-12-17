@@ -1,0 +1,327 @@
+T-12 - Comprobacion real del run de produccion (RF-14)
+Fecha de verificacion: 2026-12-16; actualizado 2026-12-17 (refresh Power BI confirmado, dashboard pendiente post-merge)
+Rama: spec/013-governed-ai-extraction
+HEAD (checkpoint previo, sin commit de T-12): 8f26a28
+Perfil CLI: vs_code (workspace adb-7405619889654446)
+Tablas/export descargados con AzCopy+SAS a un temp local FUERA del repo
+(C:\Users\aleja\AppData\Local\Temp\opencode\t12-488862236403509), leidos con
+pyarrow desde el _delta_log activo (sin SQL y sin despertar el warehouse).
+
+RUN DE PRODUCCION
+- job_id: 916863262593632 ("Git Based ELT")
+- run_id: 488862236403509
+- trigger: ONE_TIME (run manual). DESVIACION AUTORIZADA por la persona: es el
+  run de produccion adelantado en lugar del run programado del 2026-12-20; el
+  siguiente run programado queda pendiente de ejecutarse y de verificarse.
+- Resultado: TERMINATED / SUCCESS; 10/10 tareas SUCCESS.
+- Inicio: 2026-12-16 21:53:26.651 UTC; fin: 22:14:27.571 UTC.
+- Duracion total: 1260920 ms = 21 min 0,92 s <= 25 min (objetivo RF-11).
+- Warehouse Serverless Starter 53d8e3e91af6749c (2X-Small): STOPPED antes
+  (comprobado con `databricks warehouses get`) y STOPPED despues. No se ejecuto
+  SQL en ninguna comprobacion de T-12.
+
+TABLA DE TAREAS (todas SUCCESS; horas UTC)
+| Tarea | task_run_id | Inicio | Fin | Duracion |
+|---|---|---|---|---|
+| Bronze_Ingestion | 372260529712212 | 21:53:26 | 22:02:24 | 538,2 s (setup 382 s + exec 156 s) |
+| Silver_Indeed | 1011509244126294 | 22:02:25 | 22:05:48 | 203,4 s |
+| Silver_Infojobs | 60070232149680 | 22:02:25 | 22:05:28 | 183,7 s |
+| Silver_Linkedin | 455052351064912 | 22:02:25 | 22:05:49 | 204,3 s |
+| Silver_Multi_site | 20650573824966 | 22:02:25 | 22:05:40 | 195,1 s |
+| AI_Description_Extraction | 763735274992023 | 22:05:49 | 22:11:05 | 316,1 s (exec 315 s; timeout 600 s) |
+| Gold_Complete_Catalog | 943857848084541 | 22:11:06 | 22:13:01 | 115,3 s |
+| Build_Report_Export | 530717064509705 | 22:13:01 | 22:13:55 | 54,2 s |
+| Build_for_Web-Dashboard | 534222660419689 | 22:13:01 | 22:13:46 | 45,2 s |
+| Publish_Run_Summary | 53507074372362 | 22:13:56 | 22:14:26 | 30,4 s |
+
+SALIDA DE LA TAREA IA (AI_Description_Extraction, task_run_id 763735274992023)
+- status: degraded (fail-soft; la tarea del job termino SUCCESS).
+- version_id: fc9f1338c5387b36.
+- endpoint: databricks-meta-llama-3-3-70b-instruct.
+- Descripciones: pending=31567, ok=64, error=9, skipped=1, queued=31493.
+  Reconciliacion: 64 + 9 + 1 + 31493 = 31567 (ok=true).
+- Ofertas: pending=42251, mapped=8811, queued=33440.
+  Reconciliacion: 8811 + 33440 = 42251 (ok=true).
+- Tokens: input_tokens=317700, output_tokens=38329 (estimados por longitud en
+  SparkAiQueryModel: ai_query no expone usage; chars/4).
+- Coste estimado: cost_estimate_usd=0.2163435, cost_estimate_eur=0.20031805555555554.
+  Cuadra exactamente con precios de lista 70B (0,50/1,50 USD/M; 1,08 USD/EUR):
+  317700*0,50/1e6 + 38329*1,50/1e6 = 0,2163435 USD / 1,08 =
+  0,2003180556 EUR. Coste dentro del cap de run 0,25 EUR (0,200318 <= 0,25).
+- Latencias: p50=7470,3368 ms; p95=15124,0484 ms.
+- cache_hits: 0.
+- sample_review_count: 12.
+- error_summary (guardado en la fila, truncado a 240 caracteres, 5 entradas;
+  sin PII): invalid_extraction: benefits[3] evidence_not_in_description;
+  contract missing_reason; salary_mentioned salary_without_amount; seniority
+  evidence_not_in_description; ... El detalle real de los 9 errores en silver:
+  seniority evidence_not_in_description (3), contract evidence_not_in_description
+  (2), benefits[3] evidence_not_in_description (1), contract missing_reason (1),
+  salary_mentioned salary_without_amount (1), seniority missing_evidence (1).
+- Error rate: 9/(64+9) = 0,1232876712 (12,33 %) <= 20 % (no supera el umbral
+  de warning). El estado degraded se debe a que hubo errores de fila (9).
+- Ventana de la tarea: 22:06:01.622189 -> 22:10:36.608207 UTC (4 min 35 s de
+  ejecucion del notebook; la tarea incluye setup/teardown hasta 316,1 s).
+
+VERSION DEL CONTRATO (ops.ai_extraction_versions)
+- Tabla presente (MANAGED Delta) con 7 columnas: version_id, prompt_version,
+  schema_version, model, prompt_hash, schema_hash, created_at.
+- 1 fila descargada y leida:
+  version_id=fc9f1338c5387b36, prompt_version=v6, schema_version=v1,
+  model=databricks-meta-llama-3-3-70b-instruct,
+  prompt_hash=71a13b52a3f90f1ab497a6b26d913cc97e103c9403faa9b3c5a07ecc6c49381c,
+  schema_hash=249896cb1a1ba419f151a53f78b57fb445fc07dc2f99074803d6259c24482f68,
+  created_at=2026-12-16 22:05:57.087510.
+- Recalculo offline desde los ficheros del repo (prompt_v6.md, schema_v1.json)
+  con sha256 y runner.compute_version_id(...): hashes identicos y
+  version_id=fc9f1338c5387b36 -> determinismo verificado.
+
+VERIFICACION DE TABLAS DELTA (conteos reales leidos con pyarrow)
+a) job_offers.ops.ai_extraction_runs (25 columnas):
+   - 1 fila total en la tabla de produccion, 1 fila para run_id 488862236403509,
+     0 duplicados de run_id.
+   - Campos: run_id 488862236403509, job_id 916863262593632,
+     task_key AI_Description_Extraction,
+     started_at 2026-12-16 22:06:01.622189, finished_at 2026-12-16 22:10:36.608207,
+     status degraded, version_id fc9f1338c5387b36, endpoint
+     databricks-meta-llama-3-3-70b-instruct, offers_pending 42251,
+     offers_mapped 8811, offers_queued 33440, descriptions_pending 31567,
+     descriptions_ok 64, descriptions_error 9, descriptions_skipped 1,
+     descriptions_queued 31493, input_tokens 317700, output_tokens 38329,
+     cost_estimate_usd 0.2163435, cost_estimate_eur 0.20031805555555554,
+     latency_p50_ms 7470.336793499939, latency_p95_ms 15124.048431099898,
+     cache_hits 0, error_summary (arriba), sample_review_count 12.
+   - Reconciliacion aritmetica de ambas identidades: ok=true.
+   - El coste y los tokens de la fila coinciden con la suma de silver
+     (317700/38329 tokens; 0.200318055556 EUR).
+   - Sin PII en campos de texto de la fila.
+
+b) job_offers.silver.ai_description_extraction (14 columnas: description_hash,
+   version_id, status, validation_status, extraction_json, normalized_json,
+   error, attempts, input_tokens, output_tokens, cost_estimate_eur, latency_ms,
+   cache_hit, extracted_at):
+   - 74 filas totales; 0 duplicados por (description_hash, version_id); todas
+     con version_id=fc9f1338c5387b36.
+   - Por status: ok=64, error=9, skipped=1 (cuadra con la fila del run).
+   - validation_status: ok=63, abstained=1 (las 64 ok), invalid=9 (los 9 error),
+     None=1 (el skipped).
+   - Filas ok: 64/64 con extraction_json y normalized_json JSON valido (dict),
+     evidencia/valores normalizados presentes (seniority, years, education,
+     certifications, languages, skills, benefits, contract, ai_usage,
+     salary_mentioned), attempts 1/2/3 = 59/4/1, extraction_json y
+     normalized_json no nulos 64/64.
+   - Filas error: 9/9 con error no nulo, attempts=3, tokens/coste/latencia no
+     nulos; extraction_json/normalized_json nulos.
+   - Fila skipped: 1, error="empty_description", attempts=0, tokens=0, coste=0,
+     description_hash=e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+     (hash de descripcion vacia).
+   - Totales de silver: input_tokens=317700, output_tokens=38329,
+     cost_estimate_eur=0.200318055556; attempts por descripcion {0:1, 1:59, 2:4,
+     3:10}; latencia presente en 74/74 (min 0, p50 aprox 7396 ms, p95 aprox
+     13391 ms, max 71882,54 ms; la fila del run guarda p50/p95 7470,34/15124,05 ms).
+   - 0 PII en el campo error de silver.
+
+   job_offers.silver.ai_offer_extraction (6 columnas: source_scraper, job_id,
+   description_hash, version_id, first_seen_at, last_seen_at):
+   - 8811 filas; 8811 claves unicas (source_scraper, job_id), 0 duplicados.
+   - Todas con version_id=fc9f1338c5387b36.
+   - 74 description_hash distintas; todas las 8811 filas hacen join con una fila
+     de silver.ai_description_extraction (8811/8811).
+   - Por fuente: Linkedin 2373, glassdoor 2807, Indeed 1953, jobs_ch 1678.
+   - Por estado de la descripcion enlazada: ok 70, error 9, skipped 8732
+     (70 + 9 + 8732 = 8811). El skipped concentra las ofertas con descripcion
+     vacia (hash e3b0c442...), coherente con la observacion de T-08.
+
+c) job_offers.ops.ai_review (17 columnas; mismos nombres que la vista):
+   - 180 filas totales, todas con run_id=488862236403509; 180 review_id unicos;
+     12 sample_key distintas y 12 ofertas distintas (source_scraper, job_id),
+     dentro del rango 10-20 exigido.
+   - Todas las 12 ofertas son Linkedin (orden determinista por hash); filas por
+     oferta: 4489314438 15, 4489730652 18, 4490108978 12, 4490692383 17,
+     4490880091 28, 4490907515 12, 4491092929 14, 4491906508 13, 4491920944 19,
+     4492018226 7, 4492478747 14, 4492584371 11 (total 180).
+   - Campos: review_status=pending en 180/180; review_notes=null en 180/180;
+     reviewed_at=null en 180/180; selected_at no nulo en 180/180.
+   - Valor/evidencia/confianza: value no nulo 180/180, confidence no nulo
+     180/180, evidence no nulo 175/180; 175/180 filas tienen los tres a la vez.
+     Las 5 filas sin evidencia son contract.schedule con value=full_time y
+     confidence=low (default de contrato T-02b, sin evidencia; comportamiento
+     esperado y documentado). Evidencia maxima 119 caracteres (<=120); 0
+     marcadores [redacted] (no hubo PII que redactar).
+   - Por campo: skills 75, benefits 28, languages 18, contract.schedule 12,
+     years 9, education.level 8, ai_usage.uses 7, ai_usage.type 7, seniority 4,
+     education.field 4, contract.type 4, certifications 2, salary_mentioned 2.
+   - Confianza: high 114, medium 39, low 27.
+   - PII: validate.find_pii sobre columnas de contenido (field, item, value,
+     evidence, confidence, review_status, review_notes, source_scraper, job_id)
+     = 0 hallazgos en las 180 filas (tambien 0 en toda la tabla). Los 34 avisos
+     del regex de telefono aparecen solo en identificadores hash SHA-256
+     (sample_key/review_id) por coincidencia de 9 digitos en hex; son falsos
+     positivos, no PII, y no se muestran.
+   - Vista gold.v_ai_review_sample: existe, table_type=VIEW, definicion
+     "SELECT review_id, sample_key, run_id, source_scraper, job_id,
+     description_hash, version_id, field, item, value, evidence, confidence,
+     must_have, review_status, review_notes, reviewed_at, selected_at
+     FROM job_offers.ops.ai_review" (sin SELECT *); sus 17 columnas coinciden
+     exactamente con las 17 columnas de job_offers.ops.ai_review. La muestra
+     reconstruida con make_t09_snapshot.py coincide en contenido (review_id,
+     sample_key, run_id, oferta, campo, item, value, evidence, confidence,
+     must_have) con las 180 filas de ops.ai_review (0 diferencias).
+   - Muestra saneada de 12 ofertas en evidence/t12-review-sample.md.
+
+d) job_offers.ops.run_metrics (13 columnas; 8 filas historicas en la tabla):
+   - 1 fila para run_id 488862236403509, written por Publish_Run_Summary
+     (task_run_id 53507074372362, SUCCESS): status=success, data_date=2026-12-16,
+     data_age_days=0, bronze_rows=6731, quarantine_rows=0,
+     duration_s=1250.640387, recorded_at=2026-12-16 22:14:17.291387.
+   - checks (JSON parseado) contiene ai_extraction_status:
+     ok=true, status=degraded, degraded=true, warning=true,
+     cost_within_cap=true, cap_run_eur=0.25,
+     cost_estimate_eur=0.20031805555555554,
+     reconciliation_ok=true, descriptions_error=9, descriptions_queued=31493,
+     error_rate=0.1232876712328767, error_rate_above_threshold=false,
+     missing=false.
+   - Resto de checks: bronze_sources=true, bronze_summary=true, freshness=true,
+     pending_files=true. La fila del run y el check confirman que
+     Publish_Run_Summary escribio el check en ops.run_metrics.
+
+EXPORTS DE PRODUCCION (descargados con AzCopy; sin SQL)
+- gold/pbi_export (evidence: meta.json + 6 Parquet):
+  data_date=2026-12-16, mode=full, generated_at=2026-12-16T22:13:24Z;
+  6 ficheros Parquet + meta.json.
+  fact_offers: 38886 filas x 50 columnas (31 actuales incluida
+  description_clean + 19 columnas ai_*), description_clean no vacia en 30872
+  filas. Columnas ai_* presentes (19): ai_seniority, ai_years_min,
+  ai_years_max, ai_education_level, ai_education_field, ai_contract_type,
+  ai_contract_schedule, ai_usage_type, ai_uses_ai, ai_salary_mentioned,
+  ai_salary_raw, ai_salary_min, ai_salary_max, ai_salary_currency,
+  ai_salary_period, ai_confidence, ai_prompt_version, ai_model,
+  ai_extracted_at.
+  Ofertas con IA en el export: ai_model no nulo 62 (todos
+  databricks-meta-llama-3-3-70b-instruct), ai_prompt_version no nulo 62 (todos
+  v6), ai_extracted_at no nulo 62, ai_confidence no nulo 61 (high 4, medium 29,
+  low 28). Explicacion de la diferencia 70->62: 70 ofertas de silver mapean a
+  descripciones ok (todas Linkedin); 8 de esos job_id no estan en
+  gold.fact_offers por el filtrado/deduplicacion previo de gold (fact_offers
+  tiene 38886 filas); las 62 ofertas ok presentes en fact_offers tienen todas
+  ai_*. ai_confidence es null en 1 oferta (4478779254) porque su extraccion ok
+  esta totalmente abstenida y solo tiene el default contract.schedule=full_time
+  (T-02b no cuenta el default como valor para la confianza).
+  Resto de tablas: fact_offer_skills 63657 filas, dim_companies 13071,
+  dim_calendar 2987, dim_skill_list 95, dim_currency 19 (7 ficheros en total:
+  6 Parquet + meta.json).
+- gold/web_export (meta.json + 4 Parquet = 5 ficheros):
+  data_date=2026-12-16, mode=full, generated_at=2026-12-16T22:13:22Z;
+  tables: fact_offers 38886, fact_offer_skills 63657, dim_calendar 2987,
+  dim_skill_list 95. fact_offers: 38886 filas x 20 columnas, SIN
+  description_clean (contrato del export web intacto).
+
+METRICS --LAST (snapshot regenerado desde las tablas reales)
+- Regenerado con:
+  python specs/013-Governed-AI-Extraction/evidence/make_t09_snapshot.py
+    --runs-dir <tmp>/runs --descriptions-dir <tmp>/descriptions
+    --offers-dir <tmp>/offers --run-id 488862236403509
+    --out specs/013-Governed-AI-Extraction/evidence/t09-last-run.json
+  -> {"out": ".../t09-last-run.json", "run_id": "488862236403509",
+      "sample_review_count": 12, "sample_rows": 180} (rc 0).
+- python databricks_notebooks/ai_extraction/cli.py metrics --last -> exit 0.
+  run=488862236403509, status=degraded, version_id=fc9f1338c5387b36,
+  sample_review_count=12 (guardado 12, mismatch=false), sample_rows=180,
+  12 sample_key distintas / 12 ofertas distintas, 0 PII en contenido.
+  check={ok: true, status: degraded, degraded: true, warning: true,
+  cost_within_cap: true, cap_run_eur: 0.25,
+  cost_estimate_eur: 0.20031805555555554, reconciliation_ok: true,
+  descriptions_error: 9, descriptions_queued: 31493,
+  error_rate: 0.1232876712328767, error_rate_above_threshold: false,
+  missing: false}.
+- La muestra del snapshot (evidence/t09-last-run.json) y las 180 filas reales
+  de ops.ai_review coinciden en contenido.
+
+EVAL (split test congelado)
+- El lote de produccion NO tiene etiquetas gold humanas ni silver: no se
+  inventan metricas de calidad sobre produccion. La calidad/schema del lote de
+  produccion se evidencia con los estados de silver (64 ok, 9 error invalid,
+  1 skipped, reconciliation ok) y el check ai_extraction_status del run.
+- Para conservar la evaluacion congelada de T-02 se reconstruyeron las
+  predicciones del split test desde los runs locales
+  (t02-test-v5-70b/runs/v5__70b__*.json) con rescore_bakeoff.load_predictions
+  (60 predicciones, 0 errores crudos; JSONL temporal fuera del repo).
+- Comando:
+  python databricks_notebooks/ai_extraction/cli.py eval
+    --gold ...-local-data\t02-labels-test.jsonl
+    --predictions <tmp>\test-predictions.jsonl --split test
+    --thresholds databricks_notebooks/ai_extraction/thresholds_v1.json
+    --report <tmp>\t12-eval-test.json
+- Codigo de salida: 1 (esperado: passed=false). 60 muestras,
+  evidence_check=substring, 60/60 predicciones emparejadas, 0 ausentes.
+  10/13 umbrales cumplidos; 3 fallos, identicos a T-02 `test`:
+  evidence_valid_rate 0.9764267990 < 0.98;
+  hallucination_rate 0.0235732010 > 0.02;
+  languages_f1 0.30 < 0.40.
+  Otras metricas clave: schema_valid_rate 0.95; skills_f1 0.5839;
+  skills_must_f1 0.5205; coverage 0.95; latencia p50/p95
+  7984,21/19930,66 ms; coste/1.000 3,3847 EUR.
+  Nota: contract_accuracy da 0.5333 con el codigo actual (prompt_v6 normaliza
+  schedule unknown a full_time) frente a 0.4167 del informe historico de T-02;
+  los 3 fallos y el resto de metricas de umbral no cambian y los umbrales no se
+  tocan.
+
+DASHBOARD PUBLICO (pendiente de publicar desde main)
+- GET https://darkaleja69.github.io/talent-market-lens/data/meta.json (sin
+  credenciales, 2026-12-16): data_date=2026-12-12,
+  generated_at=2026-12-13T22:15:47Z, fact_offers=37017. NO esta actualizado al
+  2026-12-16.
+- 2026-12-17: el workflow_dispatch de .github/workflows/dashboard.yml ejecutado
+  desde la rama spec/013-governed-ai-extraction fue rechazado por la proteccion
+  del entorno github-pages de GitHub: "Branch
+  \"spec/013-governed-ai-extraction\" is not allowed to deploy to github-pages
+  due to environment protection rules." (el entorno solo permite main). El
+  sitio publico sigue mostrando data_date=2026-12-12.
+- Decision/instruccion de la persona (2026-12-17): cuando T-12 y T-13 esten
+  verificadas se hara merge a main y lo primero sera ejecutar el
+  workflow_dispatch del dashboard desde main. Hasta entonces queda pendiente; no
+  se afirma que el dashboard este publicado ni actualizado.
+
+REFRESH COMPLETO DE POWER BI (confirmado por la persona, 2026-12-17)
+- La persona confirma que ejecuto el refresh completo de Power BI el 2026-12-17.
+  No hubo SQL ni despertar del warehouse; coste 0 EUR adicionales.
+- Verificacion realizada por el orquestador (API gratis de warehouse/historial,
+  sin SQL y sin despertar el warehouse):
+  - `databricks warehouses get 53d8e3e91af6749c --profile vs_code -o json` ->
+    state=STOPPED, num_clusters=0.
+  - `databricks api get "/api/2.0/sql/history/queries?filter_by.warehouse_id=53d8e3e91af6749c&max_results=5" --profile vs_code -o json`
+    -> {"has_next_page": false} (0 consultas en el historial SQL).
+- Evidencia = confirmacion de la persona + API gratis de warehouse/historial; no
+  se adjunta captura del refresh.
+
+COSTE
+- Tokens: 0,200318 EUR estimados (factura real [NO VERIFICADO]), dentro del
+  cap de 0,25 EUR/run y del techo mensual de 1 EUR (0 EUR de desarrollo en
+  T-12). Run de produccion ordinario: ~0,31 EUR estimados de cluster
+  (21,015 min a 0,0147 EUR/min; factura real [NO VERIFICADO]).
+- Coste de desarrollo acumulado de la spec sin cambios (~3,62 EUR estimados;
+  techo 5 EUR); T-12 no consume techo de desarrollo.
+
+LIMITES Y PENDIENTES
+- El run fue manual ONE_TIME autorizado por la persona como desviacion del run
+  programado del 2026-12-20; el siguiente run programado (2026-12-20) sigue
+  pendiente de ejecutarse y verificarse y es la comprobacion real de RF-14 que
+  falta cerrar.
+- Run status=degraded: 9 errores de validacion de fila (12,33 % de las 73
+  descripciones intentadas, por debajo del 20 %); 64 ok (63 ok + 1 abstained),
+  1 skipped (descripcion vacia), 31493 en cola por el hard stop/cap del run.
+- Refresh completo de Power BI: HECHO y confirmado por la persona el 2026-12-17
+  (warehouse STOPPED, 0 consultas en el historial SQL, 0 EUR adicionales).
+- Dashboard publico: PENDIENTE de merge a main y workflow_dispatch desde main
+  (la proteccion del entorno github-pages rechazo la rama
+  spec/013-governed-ai-extraction el 2026-12-17; el sitio sigue en
+  data_date=2026-12-12).
+- Run programado del 2026-12-20: pendiente.
+- Facturas reales (tokens, clúster, refresh): [NO VERIFICADO].
+- Tokens/coste estimados por longitud (ai_query no expone usage); deteccion
+  fiable de nombres propios [NO VERIFICADO] (revision humana pendiente:
+  review_status=pending en las 180 filas de ops.ai_review).
+- Cierre documental (2026-12-17): T-12 se marca [x] con la verificacion
+  independiente APTA CON CAMBIOS (2 MENOR corregidos en cierre); siguen
+  pendientes el merge humano, el dashboard publico post-merge y el run
+  programado del 2026-12-20; facturas reales [NO VERIFICADO].

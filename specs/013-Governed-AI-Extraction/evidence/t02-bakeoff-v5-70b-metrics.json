@@ -1,0 +1,113 @@
+{
+  "split": "dev",
+  "samples": 90,
+  "predictions_matched": 90,
+  "predictions_missing": [],
+  "predictions_duplicated_ids": 0,
+  "predictions_unmatched": 0,
+  "evidence_check": "substring",
+  "unverified_metrics": [],
+  "values_extracted": 1240,
+  "values_with_invalid_evidence": 24,
+  "values_accepted": 1212,
+  "metrics": {
+    "schema_valid_rate": 0.9444444444444444,
+    "evidence_valid_rate": 0.9806451612903225,
+    "hallucination_rate": 0.01935483870967742,
+    "seniority_accuracy": 0.6333333333333333,
+    "years_within_1_accuracy": 0.8478260869565217,
+    "education_accuracy": 0.8222222222222222,
+    "contract_accuracy": 0.4777777777777778,
+    "ai_usage_accuracy": 0.8,
+    "salary_accuracy": 0.8888888888888888,
+    "coverage": 0.9444444444444444,
+    "abstention_rate": 0.0,
+    "skills_f1": 0.47955902618282037,
+    "skills_precision": 0.729050279329609,
+    "skills_recall": 0.35728952772073924,
+    "skills_must_f1": 0.42838196286472147,
+    "skills_must_precision": 0.6223506743737958,
+    "skills_must_recall": 0.32659251769464104,
+    "languages_f1": 0.4444444444444444,
+    "languages_precision": 0.41935483870967744,
+    "languages_recall": 0.4727272727272727,
+    "benefits_f1": 0.6063569682151588,
+    "benefits_precision": 0.6138613861386139,
+    "benefits_recall": 0.5990338164251208,
+    "latency_p50_ms": 10015.287499998522,
+    "latency_p95_ms": 16474.2946999977,
+    "cost_per_1000_eur": 3.2929115226337458
+  },
+  "thresholds": {
+    "schema_valid_rate": 0.99,
+    "evidence_valid_rate": 0.98,
+    "hallucination_rate": 0.02,
+    "skills_f1": 0.8,
+    "skills_must_f1": 0.75,
+    "seniority_accuracy": 0.85,
+    "years_within_1_accuracy": 0.8,
+    "education_accuracy": 0.85,
+    "languages_f1": 0.8,
+    "benefits_f1": 0.75,
+    "ai_usage_accuracy": 0.85,
+    "salary_accuracy": 0.9,
+    "coverage": 0.7
+  },
+  "failures": [
+    {
+      "metric": "schema_valid_rate",
+      "value": 0.9444444444444444,
+      "threshold": 0.99,
+      "reason": "expected >= 0.99"
+    },
+    {
+      "metric": "skills_f1",
+      "value": 0.47955902618282037,
+      "threshold": 0.8,
+      "reason": "expected >= 0.8"
+    },
+    {
+      "metric": "skills_must_f1",
+      "value": 0.42838196286472147,
+      "threshold": 0.75,
+      "reason": "expected >= 0.75"
+    },
+    {
+      "metric": "seniority_accuracy",
+      "value": 0.6333333333333333,
+      "threshold": 0.85,
+      "reason": "expected >= 0.85"
+    },
+    {
+      "metric": "education_accuracy",
+      "value": 0.8222222222222222,
+      "threshold": 0.85,
+      "reason": "expected >= 0.85"
+    },
+    {
+      "metric": "languages_f1",
+      "value": 0.4444444444444444,
+      "threshold": 0.8,
+      "reason": "expected >= 0.8"
+    },
+    {
+      "metric": "benefits_f1",
+      "value": 0.6063569682151588,
+      "threshold": 0.75,
+      "reason": "expected >= 0.75"
+    },
+    {
+      "metric": "ai_usage_accuracy",
+      "value": 0.8,
+      "threshold": 0.85,
+      "reason": "expected >= 0.85"
+    },
+    {
+      "metric": "salary_accuracy",
+      "value": 0.8888888888888888,
+      "threshold": 0.9,
+      "reason": "expected >= 0.9"
+    }
+  ],
+  "passed": false
+}

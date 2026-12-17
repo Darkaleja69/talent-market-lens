@@ -15,7 +15,8 @@ Talent Market Lens es un proyecto que busca generar una plataforma analítica de
     - CLI de reparaciones: `python -m repair.cli targets|brief|threshold|quality|record`.
 - Bundle (Databricks Asset Bundles): `databricks bundle validate -t dev|prod --profile <perfil>`, `databricks bundle deploy -t dev|prod --profile <perfil>` y `databricks bundle summary -t <target> --profile <perfil>`. El deploy **no ejecuta** el job: solo sube ficheros y actualiza su definición.
 - Job de producción y web: el job se ejecuta **los domingos a las 23:00** (`Europe/Madrid`); el dashboard público se publica **los lunes a las 01:00 UTC** (`.github/workflows/dashboard.yml`) y falla sin desplegar si `meta.json.data_date` tiene más de 8 días.
-- Informe Power BI: lee `gold/pbi_export` (6 Parquet + `meta.json`) en modo Import con una **SAS de solo lectura** en las credenciales del dataset; el SQL warehouse debe estar `STOPPED`. El export lo escribe la tarea `Build_Report_Export` en la misma ejecución del job.
+- Informe Power BI: lee `gold/pbi_export` (6 Parquet + `meta.json`; `fact_offers` con **50 columnas**: 31 actuales, incluida `description_clean`, + 19 `ai_*`; sin tablas puente) en modo Import con una **SAS de solo lectura** en las credenciales del dataset; el SQL warehouse debe estar `STOPPED`. El export lo escribe la tarea `Build_Report_Export` en la misma ejecución del job.
+- Extracción IA (spec 013): tarea `AI_Description_Extraction` tras las 4 silver (timeout 600 s; `Gold_Complete_Catalog` con `run_if: ALL_DONE`; `ai_max_workers=4`, `ai_cap_run_eur=0.25`), contrato `prompt_v6`/`schema_v1`/`llama-3.3-70b` con `MAX_TOKENS=5000` y `version_id` determinista; 19 escalares `ai_*` + 4 puentes + vista `v_fact_offer_skills_all` en gold; export PBI con 50 columnas; cap 0,25 €/run y ≤ 1 €/mes, cola `queued`, fail-soft `degraded`; CLI `python databricks_notebooks/ai_extraction/cli.py` (`contract --check`, `validate`, `eval`, `cost`, `metrics --last`, `convergence --check`, `docs --check`); guía `docs/ai/governance.md` y spec `specs/013-Governed-AI-Extraction/`.
 - Coste: `docs/costs.md` es el registro. Medir con Azure Cost Analysis y la Account Console (gratis); un despertar del warehouse 2X-Small cuesta ~0,43 € (10 min facturables).
 - Tests: No hay tests generales. Cada scraper tiene su propio test, y los notebooks de Databricks tienen el suyo. Los `tests` de los scrapers **no se pueden lanzar en un solo comando**: cada uno es un paquete llamado `tests` y colisionan (`ModuleNotFoundError: No module named 'tests.test_browser'`). Uno por comando, desde la raíz:
     - Tests scrapers: `python -m pytest indeed_jobs_scraper/tests -q`, `python -m pytest infojobs_jobs_scraper/tests -q`, `python -m pytest linkedin_jobs_scraper/tests -q` y `python -m pytest multi_site_job_scraper/tests -q` (497 tests en total)
@@ -37,11 +38,53 @@ Talent Market Lens es un proyecto que busca generar una plataforma analítica de
 - La SAS del informe (`PBI_EXPORT_SAS`) vive en Power BI Desktop; nunca en el repositorio, logs ni capturas.
 - El informe no se valida con SQL: se valida con un refresh completo y el warehouse `STOPPED` antes y después (historial SQL sin consultas en la ventana).
 
+## Specs gobernadas (desde la 013)
+- Cada spec nace con `spec.md` (criterios EARS y comando verificable por RF),
+  `plan.md` (arquitectura, riesgos y presupuesto de coste) y `tasks.md` (cada
+  tarea ligada a un test o una métrica), y sigue el protocolo de 7 pasos:
+  1. `spec.md`: criterios EARS y un comando verificable por requisito.
+  2. `plan.md`: arquitectura, riesgos y presupuesto de coste con escenarios.
+  3. `tasks.md`: cada tarea ligada a un test o una métrica, con comando,
+     evidencia y presupuesto.
+  4. `implementer`: escribe el código y los tests respetando la constitución y
+     puede ejecutar la prueba en vivo; no verifica su propio trabajo.
+  5. `verifier` independiente en contexto fresco: revisa el diff de la tarea
+     contra `spec.md`, `plan.md` y `tasks.md` y emite hallazgos con severidad
+     (`BLOQUEANTE`, `MAYOR`, `MENOR`) y evidencia; no modifica código ni usa
+     red; solo lee, ejecuta tests locales sin red y materializa su informe
+     `verifier-T-XX.md`.
+  6. Convergencia: `convergence.md` de la spec mantiene la matriz
+     `RF → comando → evidencia → estado` y su comando de convergencia
+     declarado sale 0; la spec no se cierra hasta que todas las filas estén en
+     verde o con desviación aprobada. Los RF con comprobación real pendiente
+     quedan `En curso` con nota `[NO VERIFICADO]` hasta su tarea de cierre.
+  7. Merge humano y push: el commit local es el checkpoint; el push de la rama
+     se hace sin petición explícita previa (si durante el desarrollo surge una
+     duda que deba resolver la persona, se le pregunta y, tras su respuesta y
+     aplicarla, se realiza el push); el merge a `main`, el tag y el borrado de
+     la rama solo se hacen con petición explícita de la persona.
+- Antes de cerrar una tarea: criterios EARS en verde, tests en verde, cero
+  hallazgos `BLOQUEANTE` abiertos, revisión del diff por `verifier` en contexto
+  fresco y commit atómico; los hallazgos `MAYOR`/`MENOR` se corrigen o se
+  registran con responsable y tarea posterior.
+- Al cerrar cada grupo de tareas (~5), parar y revisar `git log -p` del grupo
+  contra la spec activa; en los puntos de parada no continuar sin petición
+  explícita de la persona.
+- Si la comprobación real de cierre falla, se corrige dentro de la misma spec y
+  su rama y se repite; no se abre una spec nueva para parchear un objetivo
+  incumplido de otra.
+- Las evidencias y decisiones viven en `specs/NNN-.../` (`evidence.md`,
+  `evidence/`, `verifier-T-XX.md`, `convergence.md`) sin secretos ni PII; los
+  costes reales no verificados se marcan `[NO VERIFICADO]`; la política de push
+  (sin consentimiento previo; dudas a la persona y push tras su respuesta) y de
+  merge a `main`, tag y borrado de la rama (solo con petición explícita) es la
+  del paso 7.
+
 ## Commits
 - Un commit atómico por tarea completada, cuando su comprobación pasa (tests en verde).
 - Mensaje convencional (`feat`/`fix`/`test`/`docs`/`chore`) con la intención y la tarea (p. ej. `feat(verification): T-14 regla de progreso`).
 - Si un commit necesita "y" para describirse, divídelo con `git add -p`.
-- El commit local es un checkpoint; se sube con frecuencia a la rama de la spec (respaldo y visibilidad). Lo que se revisa antes de publicar es el merge a `main`, no cada push.
+- El commit local es un checkpoint; el push de la rama a `origin` se hace sin petición explícita previa (si surge una duda que deba resolver la persona, se le pregunta y se hace el push tras aplicar su respuesta). El merge a `main`, el tag y el borrado de la rama solo se hacen con petición explícita de la persona.
 - Al cerrar cada grupo de tareas (~5), detente y revisa `git log -p` del grupo contra la spec activa.
 
 ## Ramas y flujo de trabajo
@@ -50,7 +93,7 @@ Talent Market Lens es un proyecto que busca generar una plataforma analítica de
 - Antes de crear una spec, comprueba en `specs/` que su número no esté ya en uso: los números de spec no se reutilizan ni se crean duplicados (si existen 001 y 002, la siguiente es 003).
 - Todo el trabajo de una spec (código, tests y actualización de `specs/`) ocurre en su rama.
 - `main` solo recibe merges de ramas de spec o de reparación (`repair/`); no se commitea directamente en `main`.
-- Se hace `git push` de la rama a `origin` con frecuencia para respaldar y dejar historial visible.
+- El push de la rama a `origin` se hace sin petición explícita previa para respaldar y dejar historial visible; si surge una duda que deba resolver la persona, se le pregunta y se hace el push tras aplicar su respuesta. El merge a `main`, el tag y el borrado de la rama solo se hacen con petición explícita de la persona.
 - Fusionar a `main` con las tareas cerradas y los tests en verde (`git switch main`, `git pull`, `git merge --no-ff spec/<...>`) es un **checkpoint**, no el cierre: la rama **no se borra y no se etiqueta** todavía.
 - Una spec se **cierra** (etiquetar `git tag -a spec-NNN -m "spec NNN completada"` y borrar la rama) solo cuando su **comprobación real** funciona, no solo los tests. Si la comprobación real falla, se corrige dentro de la misma spec y su rama, y se repite.
 - El worktree de la spec se elimina (`git worktree remove <ruta>`) al **cerrar** la spec (tag y borrado de rama); el merge a `main` no lo elimina, solo lleva consigo los documentos de `specs/`.

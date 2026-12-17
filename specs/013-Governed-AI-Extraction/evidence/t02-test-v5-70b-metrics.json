@@ -1,0 +1,80 @@
+{
+  "split": "test",
+  "samples": 60,
+  "predictions_matched": 60,
+  "predictions_missing": [],
+  "predictions_duplicated_ids": 0,
+  "predictions_unmatched": 0,
+  "evidence_check": "substring",
+  "unverified_metrics": [],
+  "values_extracted": 806,
+  "values_with_invalid_evidence": 19,
+  "values_accepted": 785,
+  "metrics": {
+    "schema_valid_rate": 0.95,
+    "evidence_valid_rate": 0.9764267990074442,
+    "hallucination_rate": 0.02357320099255583,
+    "seniority_accuracy": 0.75,
+    "years_within_1_accuracy": 0.9117647058823529,
+    "education_accuracy": 0.8833333333333333,
+    "contract_accuracy": 0.4166666666666667,
+    "ai_usage_accuracy": 0.8333333333333334,
+    "salary_accuracy": 0.9,
+    "coverage": 0.95,
+    "abstention_rate": 0.0,
+    "skills_f1": 0.5838926174496645,
+    "skills_precision": 0.7699115044247787,
+    "skills_recall": 0.4702702702702703,
+    "skills_must_f1": 0.5205158264947246,
+    "skills_must_precision": 0.6646706586826348,
+    "skills_must_recall": 0.4277456647398844,
+    "languages_f1": 0.3,
+    "languages_precision": 0.2857142857142857,
+    "languages_recall": 0.3157894736842105,
+    "benefits_f1": 0.7205387205387205,
+    "benefits_precision": 0.7278911564625851,
+    "benefits_recall": 0.7133333333333334,
+    "latency_p50_ms": 7984.210099995835,
+    "latency_p95_ms": 19930.65710000519,
+    "cost_per_1000_eur": 3.3847299382716045
+  },
+  "thresholds": {
+    "schema_valid_rate": 0.95,
+    "evidence_valid_rate": 0.98,
+    "hallucination_rate": 0.02,
+    "skills_f1": 0.45,
+    "skills_must_f1": 0.4,
+    "seniority_accuracy": 0.6,
+    "years_within_1_accuracy": 0.8,
+    "education_accuracy": 0.8,
+    "languages_f1": 0.4,
+    "benefits_f1": 0.55,
+    "ai_usage_accuracy": 0.75,
+    "salary_accuracy": 0.85,
+    "coverage": 0.7
+  },
+  "failures": [
+    {
+      "metric": "evidence_valid_rate",
+      "value": 0.9764267990074442,
+      "threshold": 0.98,
+      "reason": "expected >= 0.98"
+    },
+    {
+      "metric": "hallucination_rate",
+      "value": 0.02357320099255583,
+      "threshold": 0.02,
+      "reason": "expected <= 0.02"
+    },
+    {
+      "metric": "languages_f1",
+      "value": 0.3,
+      "threshold": 0.4,
+      "reason": "expected >= 0.4"
+    }
+  ],
+  "passed": false,
+  "prompt": "v5",
+  "model": "70b",
+  "combo": "v5/70b"
+}

@@ -365,6 +365,190 @@ al menos un despertar.
   sesión SQL** de ~0,43 €, por debajo del techo de 1,3 €.
   El dashboard de GitHub Pages no tiene coste de Databricks.
 
+## Spec 013 — IA gobernada (2026-12-13)
+
+- **T-01 (2026-12-13): ~0,01 €.** Smoke de endpoints (`databricks-gpt-oss-20b`,
+  `gpt-oss-120b`, `llama-3.1-8b`, `llama-3.3-70b`) con descripciones sintéticas:
+  4 llamadas, sin clúster ni SQL. Detalle en
+  `specs/013-Governed-AI-Extraction/evidence/t01-feasibility.md`.
+- **T-02 piloto (2026-12-13): céntimos (estimación).** 12 llamadas a
+  `databricks-gpt-oss-20b` (v1–v4 × 3 ofertas), sin clúster ni SQL; histórico.
+  Detalle en
+  `specs/013-Governed-AI-Extraction/evidence/t02-pilot-metrics.json`.
+- **T-02a etiquetas silver (2026-12-13): 0,019410 USD ≈ 0,018 €.** Smoke real de
+  3 ofertas `dev` con DeepSeek V4 Pro vía OpenCode Go (`variant=high`,
+  concurrencia 1), 3/3 `ok`; 68 evidencias válidas y sin PII de contacto. Es
+  gasto de desarrollo **fuera del techo de producción de Databricks**. La
+  proyección inicial era **~0,8–0,9 €** (aprobado ~0,5 €); el coste real
+  estimado del etiquetado completo se registra abajo. Detalle en
+  `specs/013-Governed-AI-Extraction/evidence/t02-silver-labels.md`.
+- **T-02 etiquetado silver final (2026-12-14): 1,860070 USD ≈ 1,72 €
+  (estimado).** 150 etiquetas (90 `dev` + 60 `test`) validadas 150/150 con
+  `labeling.validate_expected`, todas `ok`, sin PII,
+  `labeler="model:deepseek-v4-pro"`, `draft=true`. Desglose histórico:
+  primera pasada **0,841963 USD**; reintento de 78 ofertas **0,317196 USD**;
+  reintento de 72 ofertas **0,468485 USD**; reintento de 51 ofertas
+  **0,232426 USD**. El manifiesto final suma **0,680310 USD** porque solo
+  conserva la última pasada de cada fila: **no es el libro de costes**. Gasto
+  de desarrollo fuera de producción; la factura real de OpenCode Go queda
+  `[NO VERIFICADO]`.
+- **Techo de T-02 ampliado a 3,0 € (aprobación explícita, 2026-12-14).** La
+  primera ampliación a 2,5 € cubrió las 4 pasadas de etiquetado (~1,72 €
+  estimados, incluidos reintentos y la recuperación de 72) + bake-off de 360
+  llamadas (0.592934 € medidos), con un acumulado de ≈2.31 €. La aprobación
+  explícita de la persona (2026-12-14) para una **pasada nueva `v5/70b`**
+  (0.296362 €) amplía el techo a **3,0 €**. Con el bake-off y la pasada nueva
+  medidos, el acumulado de T-02 es **≈2.61 €** (etiquetas ≈1.72 € + bake-off
+  0.592934 € + v5/70b 0.296362 €), dentro del techo de 3,0 € (remanente
+  ≈0.39 €); el techo global de desarrollo (5 €) no se supera. El split `test`
+  **no se ejecutó** (ninguna combinación cumple los umbrales) y T-02 queda
+  **pendiente de decisión humana** (recalibración de umbrales/fusión, con
+  aprobación). Nota de transparencia: la cifra principal de ≈2.61 € sigue la
+  convención aprobada (etiquetas finales ≈1.72 € + bake-off 0.592934 € + v5/70b
+  0.296362 €); si se suman los smokes históricos (0.018 € de etiquetado +
+  0.007236 € de bake-off + céntimos del piloto), el total ronda **≈2.64 €**,
+  aún dentro del techo de 3.0 €.
+- **T-02b smoke del bake-off (2026-12-13): 0,007236 €.** 4 llamadas reales
+  (1 oferta `dev` × `v1`/`v4` × 20B/70B), 4/4 `ok`, sin errores ni fallbacks.
+  Gasto de desarrollo fuera de producción; la factura real de Databricks queda
+  `[NO VERIFICADO]`. Detalle en
+  `specs/013-Governed-AI-Extraction/evidence/t02-bakeoff-status.md`.
+- **T-02 bake-off completo (2026-12-14): 0.592934 € (medido en `usage`, factura
+  real `[NO VERIFICADO]`).** 90 `dev` × 2 prompts (`prompt_v1`, `prompt_v4`) ×
+  2 modelos (`databricks-gpt-oss-20b`, `databricks-meta-llama-3-3-70b-instruct`),
+  360 llamadas con concurrencia 4, perfil `vs_code`, modo real y sin `test`:
+  **343/360 `ok` y 17 errores** (15 HTTP 429 de tokens de salida/minuto en
+  GPT-OSS-20B: 5 en `v1` y 10 en `v4`; 2 `TimeoutError` en `v1`/70B), 0
+  fallbacks. **Ninguna combinación cumple los umbrales provisionales** (schema
+  ≥ 99 %, evidencia ≥ 98 % y resto); sin ganador, `test` no ejecutado, sin
+  congelar prompt/esquema/modelo y `thresholds_v1.json` sin cambios; T-02 queda
+  pendiente de decisión humana. El coste es la suma de `usage` de las 343
+  llamadas `ok` (precios de lista, 1,08 USD/EUR): 20B ~0,49–0,51 €/1.000 y 70B
+  ~2,77–2,96 €/1.000. Un eventual reintento de los 17 errores costaría ~0,015 €
+  (no ejecutado; pendiente de decisión). Detalle en
+  `specs/013-Governed-AI-Extraction/evidence/t02-bakeoff.md` y
+  `t02-metrics.json`.
+- **T-02 pasada nueva `v5/70b` (2026-12-14): 0.296362 € (medido en `usage`,
+  factura real `[NO VERIFICADO]`).** Pasada nueva con aprobación explícita de
+  la persona (2026-12-14): `prompt_v5` × `llama-3.3-70b` sobre las 90 `dev`,
+  `max_tokens=2400`, primera tanda con concurrencia 4 (72 `ok` + 18 HTTP 429:
+  10 QPS + 8 tokens de salida/minuto) y reintento de los 18 con concurrencia 1
+  (18/18 `ok`) → **90/90 `ok`, 0 errores, 0 fallbacks**. Desglose: **72 primeras
+  `ok` 0.234493 € + 18 reintentos 0.061869 € = 0.296362 €**. Re-puntuación
+  offline con el código corregido (90/90 emparejadas): schema 94.44 %,
+  evidencia 98.06 %, alucinación 1.94 %, skills F1 47.96 %, must F1 42.84 %,
+  seniority 63.33 %, years 84.78 %, education 82.22 %, contract 47.78 %,
+  ai_usage 80.00 %, salary 88.89 %, languages F1 44.44 %, benefits F1 60.64 %,
+  cobertura 94.44 %, abstención 0.00 %, latencia p50/p95 10015/16474 ms,
+  3.2929 €/1.000; `passed=false` con 9 umbrales incumplidos (pasan evidencia,
+  alucinación, years y cobertura). Sin ganador; `test` no ejecutado;
+  `thresholds_v1.json` sin cambios; pendiente de decisión de
+  recalibración/fusión. Detalle en
+  `specs/013-Governed-AI-Extraction/evidence/t02-bakeoff-v5.md` y
+  `t02-bakeoff-v5-70b-metrics.json`.
+- **T-02 retry `dev` a 4000 tokens (2026-12-15): 0,008153 € (medido en `usage`,
+  factura real `[NO VERIFICADO]`).** Reintento de la fila truncada
+  `linkedin-4489695428` con `max_tokens=4000` y concurrencia 1 (~89,1 s):
+  HTTP 200 `status=ok`, 0 fallback, pero `finish_reason=length` con 4000 tokens
+  de salida (5610 entrada + 4000 salida = 9610) y JSON inválido
+  (`Unterminated string`); **el truncamiento persiste**, sin 429. Coste
+  incremental **0,008153 €** (8,1528 €/1.000 con precios de lista; 70B
+  0.50/1.50 USD/M, 1.08 USD/EUR). La re-puntuación offline final de las 90
+  `dev` (`rescore-frozen`) da **`passed=true` (13/13 umbrales)**, schema 96,67 %
+  (87/90), evidencia 98,05 %, alucinación 1,95 %, 3 schema-inválidas (2
+  evidencia >120 no reparables + 1 JSON truncado) y coste/1.000 3,3176 € (refleja
+  las 90 crudas actuales con la fila retry); el `passed=true` de `dev` no implica
+  que `test` pase. Detalle en
+  `specs/013-Governed-AI-Extraction/evidence/t02-bakeoff-v5-frozen-dev.md` y
+  `t02-bakeoff-v5-70b-frozen-metrics.json`.
+- **T-02 pasada única `test` (2026-12-15): 0,203084 € (medido en `usage`,
+  factura real `[NO VERIFICADO]`).** 60 ofertas `test`, contrato congelado
+  `prompt_v5`/`schema_v1`/`llama-3.3-70b`, `max_tokens=4000`, concurrencia 1,
+  sin reintentos, 642,9 s: **60/60 `ok`, 0 errores, 0 fallbacks**;
+  **`passed=false` con 3 fallos** (`evidence_valid_rate` 97,64 % < 98 %,
+  `hallucination_rate` 2,36 % > 2 %, `languages_f1` 30,00 % < 40 %), **10/13
+  umbrales cumplidos**; schema 95,00 % (57/60), 2 truncamientos (`length` a
+  4000 tokens: `linkedin-4304179362`, `linkedin-4486866248`) y 1 evidencia >120
+  no reparable (`linkedin-4485483859`); 311098 tokens de entrada + 42521 de
+  salida; **3,384730 €/1.000**. No se cambia nada con `test`; la persona aceptó
+  explícitamente estos resultados el 2026-12-15 como desviación aprobada y T-02
+  se cerró (umbrales sin cambios; ver abajo). Detalle en
+  `specs/013-Governed-AI-Extraction/evidence/t02-test.md` y
+  `t02-test-v5-70b-metrics.json`.
+- **Acumulado T-02 (actualizado 2026-12-15): ≈2,82 € de 3,0 € (remanente
+  ≈0,18 €).** Desglose: etiquetas ≈1,72 € + bake-off 0,592934 € + v5/70b
+  0,296362 € + retry dev 0,008153 € + test 0,203084 €. El techo global de
+  desarrollo (5 €) no se supera; sumando los smokes históricos (0,018 € +
+  0,007236 € + céntimos del piloto) el total ronda ≈2,85 €, aún dentro del techo
+  de 3,0 €. Facturas reales `[NO VERIFICADO]` en todos los casos.
+- **T-02 aceptación explícita de resultados y cierre (2026-12-15): 0 € de gasto
+  nuevo.** La persona acepta los resultados de `test` (10/13 umbrales; 3 fallos:
+  `evidence_valid_rate` 97,64 % < 98 %, `hallucination_rate` 2,36 % > 2 %,
+  `languages_f1` 30,00 % < 40 %) como **desviación aprobada** y decide seguir
+  con `prompt_v5`/`schema_v1`/`llama-3.3-70b`; umbrales sin cambios, `test` no
+  se usa para ajustar ni se repite la pasada. T-02 se cierra con acumulado
+  **≈2,82 € de 3,0 €** (remanente ≈0,18 €), factura real `[NO VERIFICADO]` y
+  umbrales absolutos `[NO VERIFICADO]` hasta T-12. Detalle en
+  `specs/013-Governed-AI-Extraction/evidence/t02-test.md` y
+  `t02-test-v5-70b-metrics.json`.
+- **T-02b contrato post-T-02 (2026-12-15): 0 €.** Solo desarrollo, sin red, sin
+  llamadas, sin re-etiquetado y sin pasada nueva. Activa `prompt_v6` (derivado
+  de `prompt_v5`): el modelo abstiene `contract.schedule="unknown"` si no hay
+  declaración/señal y la normalización infiere `full_time` por defecto;
+  `MAX_TOKENS=5000`; `thresholds_v1.json` y `schema_v1.json` no cambian y el
+  acumulado de T-02 (≈2,82 € de 3,0 €) no se modifica. La medición/re-etiquetado
+  con v6 queda pendiente de aprobación y presupuesto. Detalle en
+  `specs/013-Governed-AI-Extraction/evidence/t02b-contract-v6.md`.
+- **T-04 smoke real (2026-12-15): 0,045570 € (medido en `usage`, factura real
+  `[NO VERIFICADO]`).** 100 ofertas con 10 descripciones únicas reales (13
+  llamadas con reintentos) contra `databricks-meta-llama-3-3-70b-instruct` con
+  `prompt_v6` y `schema_v1`; 9 `ok` + 1 `error` fail-soft
+  (`missing_evidence`), 100 ofertas mapeadas, 72.425 tokens de entrada y 8.669
+  de salida, p50/p95 9,2/13,7 s. Dentro del techo de T-04 (0,05 €); gasto de
+  desarrollo fuera de producción. Detalle en
+  `specs/013-Governed-AI-Extraction/evidence/t04-runner.md`.
+- **T-08 run de dev (2026-12-16): ~0,75 € estimados (techo T-06..T-08 1,00 €;
+  factura real `[NO VERIFICADO]`).** Run 1 `259935718052639` (21 min 04 s,
+  ~0,31 € de clúster) terminó 10/10 SUCCESS pero con la tarea IA `degraded`
+  (14 error/0 ok) por parseo de `ai_query`; 42 llamadas al endpoint sin tokens
+  registrados (estimado ~0,088 € con los tokens medios del run 2). Probe de una
+  llamada `28497813582806` (~0,10 € de clúster) para validar la corrección.
+  Run 2 `178250095234395` (12 min 45 s, ~0,19 € de clúster): IA `degraded`
+  6 ok + 8 error de validación, 95.385 tokens de entrada / 13.364 de salida
+  **estimados por longitud** (ai_query no expone `usage`; coste **0,0627208 €**
+  estimado con precios de lista, factura real `[NO VERIFICADO]`);
+  el cap de lote `ai_cap_run_eur=0.05` se superó en 0,0127 € porque el cupo
+  estima 1 llamada por descripción y los 8 fallos de validación reintentaron
+  hasta 3 veces (30 llamadas para 14 descripciones), sin reserva de reintentos
+  ni comprobación intra-lote; se documenta y T-10 endurece el hard stop con
+  coste real y cablea `month_to_date_eur`. Clúster clásico valorado a
+  0,0147 €/min (referencia 16,31 min ~0,24 €); todos los clústeres TERMINATED.
+  Detalle en `specs/013-Governed-AI-Extraction/evidence/t08-dev-run.txt`.
+- **T-09..T-11:** 0 € (desarrollo offline, sin runs ni SQL).
+- **T-12 run de producción manual autorizado (2026-12-16): 0,200318 € estimados
+  de tokens + ~0,31 € estimados de clúster ordinario de producción; 0 € de
+  desarrollo; factura real `[NO VERIFICADO]`.** Run `488862236403509` (job
+  `916863262593632`, trigger `ONE_TIME` autorizado por la persona como
+  adelanto del programado del 2026-12-20): 10/10 tareas SUCCESS, 21 min 0,92 s,
+  317.700/38.329 tokens, coste de tokens 0,200318 € estimado dentro del cap de
+  0,25 €/run y del techo de 1 €/mes (`ai_extraction_status` ok, degraded con
+  warning visible, reconciliación ok; 64 ok + 9 error + 1 skipped + 31.493 en
+  cola). Clúster ordinario de producción: 21,015 min a 0,0147 €/min ≈ 0,31 €
+  estimados. Refresh completo de Power BI ejecutado el 2026-12-17 por la persona
+  con el warehouse `STOPPED` (`num_clusters=0`) y 0 consultas en el historial
+  SQL (0 € adicionales); el dashboard se publica tras el merge en `main` y el
+  `workflow_dispatch` desde `main` (pendiente; la protección del entorno
+  `github-pages` rechazó la rama). Detalle en
+  `specs/013-Governed-AI-Extraction/evidence/t12-prod-run.txt`.
+- **T-13 (2026-12-17): 0 €.** Solo documentación (`docs/ai/governance.md`,
+  `docs/RUNBOOK.md`, `docs/es/ROADMAP.md`, `docs/databricks-de/roadmap.md`,
+  `docs/costs.md`, `specs/013-Governed-AI-Extraction/evidence/t13-docs.md` y
+  `specs/013-Governed-AI-Extraction/evidence.md`), sin red, sin clúster y sin
+  SQL; el diff de `AGENTS.md` fue presentado y aprobado por la persona el
+  2026-12-17 y aplicado en la rama. Las comprobaciones locales (`cli.py docs --check`,
+  `test_ai_docs.py` y `convergence --check`) son a coste 0 €. Las facturas
+  reales de tokens, clúster, refresh y OpenCode Go siguen `[NO VERIFICADO]`.
+
 ## Pendiente
 
 - Detalle por recurso del resource group gestionado (VMs y discos) para cerrar

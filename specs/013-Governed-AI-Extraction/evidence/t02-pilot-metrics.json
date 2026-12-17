@@ -1,0 +1,36 @@
+{
+  "date": "2026-12-13",
+  "task": "T-02",
+  "status": "pilot",
+  "offers": 3,
+  "model": "gpt-oss-20b",
+  "endpoint": "databricks-gpt-oss-20b",
+  "labels": "assistant-draft",
+  "gold": "120 LinkedIn + 30 Multi-site; 90 dev / 60 test; piloto de 3 dev",
+  "variants": {
+    "v1": {
+      "without_repair": {"schema_valid_rate": 1.0, "evidence_valid_rate": 0.851063829787234, "hallucination_rate": 0.14893617021276595, "skills_f1": 0.7540983606557378, "skills_must_f1": 0.6956521739130435, "coverage": 1.0},
+      "with_repair": {"schema_valid_rate": 1.0, "evidence_valid_rate": 0.9574468085106383, "hallucination_rate": 0.0425531914893617, "skills_f1": 0.7540983606557378, "skills_must_f1": 0.6956521739130435, "coverage": 1.0}
+    },
+    "v2": {
+      "without_repair": {"schema_valid_rate": 0.6666666666666666, "evidence_valid_rate": 0.9166666666666666, "hallucination_rate": 0.08333333333333333, "skills_f1": 0.391304347826087, "skills_must_f1": 0.4736842105263158, "coverage": 0.6666666666666666},
+      "with_repair": {"schema_valid_rate": 1.0, "evidence_valid_rate": 0.925, "hallucination_rate": 0.075, "skills_f1": 0.5925925925925926, "skills_must_f1": 0.5365853658536585, "coverage": 1.0}
+    },
+    "v3": {
+      "without_repair": {"schema_valid_rate": 0.3333333333333333, "evidence_valid_rate": 1.0, "hallucination_rate": 0.0, "skills_f1": 0.30769230769230765, "skills_must_f1": 0.08333333333333334, "coverage": 0.3333333333333333},
+      "with_repair": {"schema_valid_rate": 0.6666666666666666, "evidence_valid_rate": 1.0, "hallucination_rate": 0.0, "skills_f1": 0.5833333333333334, "skills_must_f1": 0.16000000000000003, "coverage": 0.6666666666666666}
+    },
+    "v4": {
+      "without_repair": {"schema_valid_rate": 0.3333333333333333, "evidence_valid_rate": 0.9333333333333333, "hallucination_rate": 0.06666666666666667, "skills_f1": 0.3157894736842105, "skills_must_f1": 0.3870967741935483, "coverage": 0.3333333333333333},
+      "with_repair": {"schema_valid_rate": 0.6666666666666666, "evidence_valid_rate": 0.9333333333333333, "hallucination_rate": 0.06666666666666667, "skills_f1": 0.6086956521739131, "skills_must_f1": 0.5294117647058824, "coverage": 0.6666666666666666}
+    }
+  },
+  "decision": "v1 + deterministic evidence repair is the pilot candidate; v2/v3/v4 do not beat it on skills, must or coverage.",
+  "pending": "90 human dev labels and the full bake-off; final prompt/model/thresholds are not approved.",
+  "notes": [
+    "The labels are assistant drafts, not human labels.",
+    "The pilot is 3 offers and is not statistically representative.",
+    "The evidence repair only uses description_clean windows that contain the value; it never uses title/metadata and re-scans PII.",
+    "The without_repair metrics are historical: the current cli.py eval always repairs evidence, so only the with_repair numbers are reproducible with the current code. The with_repair reports are reproducible over the local pilot files."
+  ]
+}

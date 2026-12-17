@@ -1,0 +1,84 @@
+T-09 - Auditoria, metricas y revision humana (RF-10)
+Fecha: 2026-12-16
+Rama: spec/013-governed-ai-extraction
+Coste: 0 EUR (sin red, sin cluster nuevo ni SQL warehouse)
+
+ENTREGABLE
+- databricks_notebooks/ai_extraction/metrics.py:
+  * build_review_sample: muestreo determinista por hash
+    sha256(seed|source_scraper|job_id|description_hash), una oferta por
+    descripcion ok, tamano por defecto 12 (rango 10-20), semilla
+    ai-review-v1; filas valor/evidencia/confianza/must_have por campo.
+  * validate.redact_pii: sustituye emails y telefonos por [redacted] en todo
+    texto de la muestra; nombres propios quedan [NO VERIFICADO] (revision
+    humana).
+  * REVIEW_DDL / review_merge_sql / apply_review_merge / sync_review_sample:
+    tabla ops.ai_review (review_status, review_notes, reviewed_at) con MERGE
+    por review_id que conserva los campos de revision humana y vista normal
+    gold.v_ai_review_sample.
+  * build_run_check: check ai_extraction_status para Publish_Run_Summary:
+    ok si status in (ok, degraded), coste <= cap_run_eur y reconciliacion de
+    cola; degraded y error_rate > 20 % se publican como warning visible sin
+    tumbar el cierre; fila ausente/error o coste fuera de cap -> check false.
+  * snapshot_payload: JSON {run, sample} para cli.py metrics --last.
+- databricks_notebooks/ai_extraction_build.ipynb: construye la muestra con
+  result["offers"]/result["descriptions"], pasa sample_review_count a
+  sync_extraction y escribe ops.ai_review + gold.v_ai_review_sample con
+  sync_review_sample (en el run de T-08 aun corria el notebook previo; se
+  ejecutara en T-12).
+- databricks_notebooks/ai_review.ipynb: notebook de revision humana que lee
+  gold.v_ai_review_sample y muestra valor, evidencia, confianza y estado.
+- databricks_notebooks/Run_Metrics.py y run_summary.ipynb: check
+  ai_extraction_status en Publish_Run_Summary leyendo la fila del run en
+  ops.ai_extraction_runs (spark.sql, sin abrir warehouse) y cap
+  ai_cap_run_eur (widget, defecto 0.25).
+- databricks_notebooks/ai_extraction/cli.py: metrics --last [--input JSON]
+  [--cap-run-eur N] lee snapshot {run, sample}, calcula el check y muestra
+  run, sample_review_count, sample_rows y filas con valor/evidencia/confianza.
+
+TESTS Y COMANDOS
+python -m pytest databricks_notebooks/tests/test_ai_metrics.py -q
+-> 16 passed (una fila por run; tokens/coste/latencia; degraded visible;
+   muestra determinista reproducible con semilla y orden distinto; una oferta
+   por descripcion; MERGE de revision conserva review_status/review_notes/
+   reviewed_at y no duplica; redaccion email/telefono; nombres propios
+   [NO VERIFICADO]; build_run_check ok/degraded/missing/error/cap/
+   reconciliacion/error_rate; sync_review_sample DDL+MERGE+VIEW; CLI con y
+   sin snapshot).
+python -m pytest databricks_notebooks/tests/test_run_metrics.py -q
+-> 77 passed (4m19s por Spark local en Windows); el check ai_extraction_status
+   solo se anade si se pasa ai_run, por lo que los 4 checks previos siguen
+   intactos cuando no aplica.
+python databricks_notebooks/ai_extraction/cli.py metrics --last
+-> exit 0; run 178250095234395, status degraded, cost_estimate_eur
+   0,0627208, input/output tokens 95385/13364, sample_review_count 6,
+   sample_rows 83, check.ok true, degraded true, warning true.
+   Snapshot versionado en evidence/t09-last-run.json (fila real de
+   ops.ai_extraction_runs del run 178250095234395 + muestra determinista
+   calculada desde sus tablas silver actuales, sin PII detectada; 6 ofertas
+   porque el lote pequeno de T-08 solo tuvo 6 descripciones ok).
+   Reproducible con evidence/make_t09_snapshot.py sobre las tablas Exportadas
+   por AzCopy (lee _delta_log activo, sin red ni SQL): regenerado en prueba
+   -> 6 ofertas / 83 filas. Con `--cap-run-eur 0.05` (cap real del run de
+   dev) el comando devuelve exit 1 y `cost_within_cap=false`, como debe
+   (el cap por defecto del comando es el contrato 0.25; T-12 usara el cap
+   real del job).
+
+MUESTRA DE REVISION
+- evidence/t09-review-sample.md: 6 ofertas (83 filas valor/evidencia/
+  confianza), muestra reproducible y saneada; incluye fallos del modelo que
+  justifican la revision humana (p. ej. health_insurance con evidencia de
+  vacaciones, contract.type permanent con evidencia "38 uur").
+- La escritura real de ops.ai_review y gold.v_ai_review_sample en Delta queda
+  para el siguiente run/T-12 (T-09 coste 0, sin nuevo run de dev); el codigo,
+  DDL, MERGE y vista estan cubiertos por tests puros y fake Spark.
+
+LIMITES
+- Muestra real de T-08: 6 ofertas (<10) porque solo hubo 6 descripciones ok
+  con cap 0,05; el tamano por defecto es 12 y en T-12 con el run programado
+  se espera 10-20 ofertas.
+- Deteccion fiable de nombres propios: [NO VERIFICADO]; se cubre con la
+  revision humana de valor/evidencia/confianza.
+- El check ai_extraction_status usa el cap por run configurado (0,25 por
+  defecto; en T-08 el run tuvo cap 0,05 y coste 0,0627, documentado en T-08
+  y a endurecer en T-10).

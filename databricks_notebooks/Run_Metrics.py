@@ -446,6 +446,8 @@ def build_checks(
     listing_error=None,
     now=None,
     max_age_days=MAX_DATA_AGE_DAYS,
+    ai_run=None,
+    ai_cap_run_eur=0.25,
 ) -> dict:
     """Build the checks of the run as native JSON values (pure, no I/O).
 
@@ -483,6 +485,14 @@ def build_checks(
     the payload is serialized by :func:`checks_json` without a ``default``.
     A malformed ``data_date`` is reported as an absent date instead of
     raising, so the failure is published in the checks.
+
+    When ``ai_run`` is given (the ``ops.ai_extraction_runs`` row of this run,
+    or ``{}`` when missing) an extra ``ai_extraction_status`` check is added
+    with :func:`ai_extraction.metrics.build_run_check`: ``degraded`` and a high
+    error rate stay visible as ``warning`` without failing the closing task;
+    a missing row, ``error`` status, cost over ``ai_cap_run_eur`` or a broken
+    reconciliation queue fail the check. Without ``ai_run`` the four original
+    checks are returned unchanged (backwards compatible for spec 011 callers).
     """
     reference = _as_utc(
         dt.datetime.now(dt.timezone.utc) if now is None else now, "now"
@@ -505,7 +515,7 @@ def build_checks(
         bronze_summary, ("num_input_rows_total", "num_input_rows")
     )
 
-    return {
+    checks = {
         "bronze_summary": {"ok": has_streams, "sources": sources},
         "bronze_sources": {
             "ok": len(present) == len(EXPECTED_SOURCES),
@@ -527,6 +537,13 @@ def build_checks(
             "listing_error": _none_if_blank(listing_error),
         },
     }
+    if ai_run is not None:
+        from ai_extraction import metrics as ai_metrics
+
+        checks["ai_extraction_status"] = ai_metrics.build_run_check(
+            ai_run, cap_run_eur=ai_cap_run_eur
+        )
+    return checks
 
 
 def failed_checks(checks) -> list:

@@ -1,0 +1,23 @@
+{
+  "_meta": {
+    "version": "v1",
+    "status": "provisional",
+    "approved_at": "2026-12-15",
+    "approval": "Explicit approval by the person (2026-12-15) of the provisional thresholds proposed from the T-02 bake-off and baseline, including lowering schema_valid_rate from 0.99 to 0.95 (rescore-fixed v5/70b on dev: schema 96.67 % = 87/90, all 13 thresholds met); absolute thresholds remain [NO VERIFICADO] until T-12.",
+    "source": "specs/013-Governed-AI-Extraction/evidence/t02-thresholds.md and plan.md §5.3",
+    "note": "Provisional thresholds calibrated with the T-02 bake-off (v5/70b on dev, rescore-fixed) and the abstention baseline; schema_valid_rate lowered to 0.95 by explicit approval on 2026-12-15 (of the 4 original evidence >120 schema-invalid rows, 2 were not repairable because they were not exact normalized substrings, and 1 row was JSON truncated at 2400 tokens). Keys and range stay stable; absolute thresholds remain [NO VERIFICADO] until T-12."
+  },
+  "schema_valid_rate": 0.95,
+  "evidence_valid_rate": 0.98,
+  "hallucination_rate": 0.02,
+  "skills_f1": 0.45,
+  "skills_must_f1": 0.40,
+  "seniority_accuracy": 0.60,
+  "years_within_1_accuracy": 0.80,
+  "education_accuracy": 0.80,
+  "languages_f1": 0.40,
+  "benefits_f1": 0.55,
+  "ai_usage_accuracy": 0.75,
+  "salary_accuracy": 0.85,
+  "coverage": 0.70
+}

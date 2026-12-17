@@ -4,7 +4,9 @@ This module owns the report export contract, deliberately separate from the
 public web export in ``Prepare_Web_Export``:
 
 - ``PBI_*_COLUMNS`` fix the full column contract of the six report tables:
-  ``fact_offers`` (31 columns: the 29 physical Gold columns plus the derived
+  ``fact_offers`` (50 columns: the 31 existing report columns untouched,
+  including ``description_clean``, plus the 19 nullable ``ai_*`` scalars from
+  spec 013; physically 48 Gold columns plus the derived
   ``GeoCountry``/``GeoRegion``) and the five dimensions.
 - ``project_*`` helpers select exactly those columns. ``fact_offers`` also
   renders ``skills`` as comma-separated text (Gold stores ``ARRAY<string>``
@@ -46,9 +48,10 @@ import Prepare_Web_Export as web_export
 # Report export contract (columns per table)
 # ---------------------------------------------------------------------------
 
-# Gold fact_offers as consumed by the semantic model: the 29 physical columns
-# plus the two geography columns derived in the M partition (and here). Order
-# follows the model inventory of spec 009 (T-02).
+# Gold fact_offers as consumed by the semantic model: the 31 report columns of
+# spec 009 (T-02) untouched, plus the 19 nullable AI scalars of spec 013 (T-07,
+# 31 -> 50). Physical Gold columns are 48 (29 + 19) plus the two geography
+# columns derived in the M partition (and here).
 PBI_FACT_OFFERS_COLUMNS = [
     "job_id",
     "job_url",
@@ -81,6 +84,26 @@ PBI_FACT_OFFERS_COLUMNS = [
     "GeoCountry",
     "GeoRegion",
     "IsValidPostingDate",
+    # Spec 013 (T-07): 19 nullable AI scalars, additive (no bridges exported).
+    "ai_seniority",
+    "ai_years_min",
+    "ai_years_max",
+    "ai_education_level",
+    "ai_education_field",
+    "ai_contract_type",
+    "ai_contract_schedule",
+    "ai_usage_type",
+    "ai_uses_ai",
+    "ai_salary_mentioned",
+    "ai_salary_raw",
+    "ai_salary_min",
+    "ai_salary_max",
+    "ai_salary_currency",
+    "ai_salary_period",
+    "ai_confidence",
+    "ai_prompt_version",
+    "ai_model",
+    "ai_extracted_at",
 ]
 
 PBI_FACT_OFFER_SKILLS_COLUMNS = ["JobID", "Skill"]
@@ -202,7 +225,7 @@ def _skills_text():
 
 
 def project_fact_offers(df, region_map):
-    """Project Gold fact_offers to the 31-column report contract.
+    """Project Gold fact_offers to the 50-column report contract.
 
     ``GeoCountry`` replicates the M country normalization and ``GeoRegion``
     left-joins the raw, trimmed ``location_country``/``location_region`` pair

@@ -1,0 +1,3 @@
+# El manifiesto silver no contiene textos ni PII y debe versionarse.
+# El resto de *.jsonl (gold set local, etiquetas) sigue ignorado por la regla raíz.
+!t02-silver-manifest.jsonl
