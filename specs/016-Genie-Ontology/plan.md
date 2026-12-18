@@ -4,6 +4,48 @@
 > `talent-market-lens-016`, base `main` (`84118d3`, con la 015 fusionada).
 > Decisiones de alcance y presupuesto confirmadas por la persona el 2026-12-17
 > (ver cabecera de `spec.md`).
+>
+> **Actualización T-01 (2026-12-18) tras los spikes (evidencia en
+> `evidence/t01-baseline.md`):**
+> - **Genie Agent como código confirmado:** CLI v1.21.0 soporta
+>   `databricks genie create-space/update-space/get-space
+>   --include-serialized-space/trash-space` y el bundle soporta
+>   `resources.genie_spaces` (`file_path` `.geniespace.json` con
+>   `serialized_space` v2, que incluye `data_sources.metric_views` y
+>   `data_sources.tables`) con el motor direct (por defecto en CLI ≥ 1.20); la
+>   exportación se hace con `get-space --include-serialized-space` o
+>   `bundle generate genie-space`. La API estructurada `/api/2.0/genie/agents`
+>   (`genie_agents`) exige CLI ≥ 1.29 y no lista `metric_views` en su
+>   `definition`, por lo que no se usa. Límite confirmado en docs oficiales:
+>   **50** objetos por agente (tablas, vistas o metric views combinadas; no
+>   fijo, ampliable) y las metric views **sí cuentan**.
+> - **Metric views confirmadas por documentación para DBR 17.3 + YAML 1.1**
+>   (`CREATE OR REPLACE VIEW ... WITH METRICS LANGUAGE YAML AS $$...$$`,
+>   `ALTER VIEW ... AS $$...$$`, metadatos de agente `display_name`, sinónimos
+>   ES/EN y formato). La definición viva se lee con
+>   `DESCRIBE TABLE EXTENDED ... AS JSON` (`view_text`, `type=METRIC_VIEW`) o
+>   `SHOW CREATE TABLE`; T-03 evitará features que exigen > 17.3 (wildcards,
+>   parámetros, joins one-to-many, LOD, `offset`/modificadores de ventana,
+>   relaciones). La ejecución real en el clúster del job queda
+>   `[NO VERIFICADO]` hasta T-05.
+> - **Certificación:** la política `system.certification_status` existe
+>   (`certified`/`deprecated`); se asigna por SQL `SET TAG ON TABLE ...` con la
+>   clave `system.certification_status` y el valor `certified` entre backticks
+>   (DBR 16.1+) o API `entity-tag-assignments`. El permiso `ASSIGN` del perfil
+>   queda `[NO VERIFICADO]` (pendiente de la persona). El validador/DDL de la
+>   015 no admite `system.*` en su JSON deseado y nunca borra tags ajenos:
+>   `certification.json` separado confirmado.
+> - **Dominios y Pages disponibles por REST** (`/api/2.0/domains` y
+>   `/api/2.0/knowledge/pages`; `pages` GA); no hay dominios/Pages propios
+>   (solo el dominio de sistema `General`). Crear dominio exige antes un tag
+>   gobernado y es account-level; permisos de escritura `[NO VERIFICADO]`
+>   hasta T-06.
+> - **Dashboard sin KPIs de IA:** el modelo semántico no referencia columnas
+>   `ai_*` y la cobertura IA del export es baja (62 ofertas prod / 6 dev al
+>   2026-12-16); el benchmark de IA/tendencia se define sobre
+>   `fact_offers.ai_*` con esperado calculado del export. `parity.json` lleva
+>   `data_date` (2026-12-16) y deberá refrescarse/medirse contra el mismo
+>   snapshot antes de T-05/T-07/T-10.
 
 ## 1. Arquitectura en una frase
 
@@ -29,7 +71,14 @@ puede ajustar nombres de fichero manteniendo esta estructura).
   las metric views declaradas. Vive en su propio fichero (no en los JSON de la
   015: `ALLOWED_TAG_KEYS` no admite `system.*`) y la aplica el job
   `genie_ontology`; el DDL de la 015 no emite `UNSET TAGS`, por lo que no borra
-  la certificación. Se confirma en T-01/T-02.
+  la certificación. **Confirmado en T-01 (análisis offline de
+  `model.py`/`validate.py`/`ddl.py`):** `validate` no comprueba tags vivos y
+  `ddl` solo escribe claves declaradas, sin `UNSET TAGS` (salvo reemplazo de
+  una clave declarada en columna de vista); la asignación se hará con
+  `SET TAG ON TABLE ...` (clave `system.certification_status` y valor
+  `certified` entre backticks) en el clúster (DBR 16.1+) o API
+  `entity-tag-assignments`, condicionada a `ASSIGN` (`[NO VERIFICADO]`,
+  pendiente de la persona).
 - `ontology/domains.json` y `ontology/pages/*.md` (o estructura equivalente):
   dominios y Pages de Unity Catalog del catálogo, esquemas, tablas gold
   expuestas y agente.
@@ -75,6 +124,16 @@ puede ajustar nombres de fichero manteniendo esta estructura).
      SQL del clúster, se evalúa la alternativa (API/SQL Statement Execution
      prohibido por coste; CLI/API REST desde el clúster o desde el orquestador)
      y se documenta en `plan.md` antes de T-04.
+   - **T-01 (docs oficiales):** el clúster de job (DBR `17.3.x-scala2.13`)
+     soporta `CREATE OR REPLACE VIEW ... WITH METRICS LANGUAGE YAML AS $$...$$`
+     y `ALTER VIEW ... AS $$...$$` con metadatos de agente YAML 1.1 (DBR 16.4+
+     para metric views, 17.3 para metadatos de agente). El diff idempotente lee
+     la definición viva con `DESCRIBE TABLE EXTENDED ... AS JSON` (`view_text`,
+     `type=METRIC_VIEW`, `language=YAML`) o `SHOW CREATE TABLE`. La ejecución
+     real en el clúster queda `[NO VERIFICADO]` hasta T-05. Los dominios/Pages
+     no tienen DDL SQL: se aplican por REST (`/api/2.0/domains`,
+     `/api/2.0/knowledge/pages`) desde el wrapper del job (token de contexto) o
+     desde el orquestador/CLI, con desviación documentada si no hay permiso.
 3. **Job del bundle `resources/genie_ontology.job.yml`**:
    - Job independiente, **sin schedule**, clave `genie_ontology`; una tarea
      `apply_genie_ontology` con `catalog: ${var.catalog}`; clúster de job
@@ -84,20 +143,37 @@ puede ajustar nombres de fichero manteniendo esta estructura).
      (`${workspace.current_user.userName}`); la CLI y el deploy usan el perfil
      `vs_code`, que autentica a la persona.
 4. **Genie Agents** (`prod` y `dev`):
-   - Spike T-01: confirmar si existe API/CLI/bundle para crear/actualizar/
-     exportar agentes; si existe, un subcomando/notebook de soporte crea o
-     sincroniza el agente desde `agents/` (mismo origen, `${var.catalog}`).
-   - Si no existe, configuración manual documentada en el RUNBOOK + export JSON
-     saneado en `agents/export/` (sin PII/tokens) como respaldo versionado.
-   - Objetos permitidos: tablas de `gold` expuestas + metric views (límite del
-     producto asumido 50 objetos, se confirma en T-01; no bronze/silver/ops; no
-     `description_clean` en contexto de agente).
+   - **Spike T-01 confirmado:** existe API/CLI/bundle para crear, actualizar y
+     exportar agentes. Vía recomendada: recurso del bundle
+     `resources.genie_spaces.<dev|prod>` (`warehouse_id`, `title`,
+     `description`, `parent_path`, `file_path` a `.geniespace.json` generado
+     desde `agents/` con `${var.catalog}` ya resuelto, `permissions`) o CLI
+     `databricks genie create-space/update-space`; `serialized_space` v2 con
+     `config.sample_questions`, `data_sources.tables` + `data_sources.metric_views`,
+     `instructions` (`text_instructions` máx. 1, `example_question_sqls`,
+     `join_specs` con anotación de cardinalidad, `sql_snippets`) y
+     `benchmarks.questions`; IDs hex de 32 y listas ordenadas. Exportación:
+     `get-space --include-serialized-space` o `bundle generate genie-space`.
+     La API estructurada `/api/2.0/genie/agents` (`genie_agents`) exige CLI
+     ≥ 1.29 y no lista `metric_views`; no se usa. El fallback de configuración
+     manual UI en RUNBOOK solo aplica si la creación fallara en T-06.
+   - Objetos permitidos: tablas de `gold` expuestas + metric views (**límite
+     confirmado en docs oficiales en T-01: 50 objetos por agente contando
+     tablas, vistas y metric views; no fijo/ampliable**; no bronze/silver/ops;
+     no `description_clean` en contexto de agente). Crear/desplegar el agente
+     no ejecuta SQL (0 €); las preguntas despiertan el warehouse y cuentan en
+     las ventanas SQL.
    - Contenido: instrucciones (enrutado a metric views/tables, frescura, reglas
      de privacidad, uso de ES/EN), preguntas de ejemplo, joins declarados con
      cardinalidad, sinónimos ES/EN en las metric views.
 5. **Dominios y Pages de Unity Catalog**:
-   - Spike T-01 de disponibilidad/sintaxis/permisos; declaración versionada en
-     `ontology/`; aplicación idempotente desde el job si es posible; si no,
+   - Spike T-01: REST disponible (`/api/2.0/domains`, `/api/2.0/knowledge/pages`
+     GA; CLI `domains` beta); solo existe el dominio de sistema `General` y 0
+     Pages propias. Crear dominio exige antes un tag gobernado (`tag-policies
+     create-tag-policy`/`CREATE GOVERNED TAG`) y es account-level; permisos de
+     escritura `[NO VERIFICADO]` hasta T-06. Declaración versionada en
+     `ontology/`; aplicación idempotente por REST (wrapper del job u
+     orquestador/CLI); si no hay permiso o el workspace no lo permite,
      desviación aprobada por la persona documentada en `convergence.md` y pasos
      manuales en RUNBOOK.
 6. **Benchmark y vídeo**:
@@ -168,8 +244,10 @@ despertar del 2X-Small = 10 min facturables).
   catalogs get`, y para el agente el export/CLI disponible (o evidencia de UI
   saneada si no hay API).
 - Paridad: el job compara cada medida con `benchmark/parity.json` (valores de
-  referencia del dashboard/export); los resultados se registran en la evidencia
-  sin PII.
+  referencia del dashboard/export, `data_date 2026-12-16` en T-01); los
+  resultados se registran en la evidencia sin PII. El contraste exige el mismo
+  `data_date` del snapshot o refrescar la referencia desde el export vigente
+  antes de T-05/T-07/T-10.
 - Benchmark: una fila por pregunta con resultado y valor obtenido (saneado);
   `evidence/t09-benchmark.md`.
 - Vídeo: `evidence/t10-video.md` con guion, prompts, valor esperado, valor
@@ -183,12 +261,14 @@ despertar del 2X-Small = 10 min facturables).
 
 | Riesgo | Mitigación |
 |---|---|
-| Falta permiso `ASSIGN` sobre `system.certification_status` | Spike T-01 con lectura de permisos/API; si falta, bloqueo y aviso a la persona (no sustituir por tag propio sin aprobación) |
-| Sintaxis/versión de metric views o ejecución no soportada en el workspace | Spike T-01 (docs/CLI/API de solo lectura y prueba mínima en clúster de job en T-05); alternativa documentada antes de T-04 |
-| API/CLI/bundle sin soporte para versionar Genie Agents | Fallback aprobado: export saneado + configuración UI documentada en RUNBOOK; mantener la fuente versionada en `agents/` |
-| Dominios/Pages no disponibles o sin permisos en el workspace | Desviación aprobada por la persona, documentada en `convergence.md`; no bloquea el resto si el agente y las metric views cumplen |
-| Límite de 50 objetos por agente | Solo gold expuestas + metric views (≤ ~20 objetos previstos); validación de recuento en tests y evidencia |
-| Paridad dashboard ≠ metric views por filtros/redondeo | Inventario de medidas/filtros en T-01; fixture de referencia con tolerancias declaradas; discrepancia = fallo bloqueante hasta resolver |
+| Falta permiso `ASSIGN` sobre `system.certification_status` | Spike T-01: la política existe (`certified`/`deprecated`), pero `ASSIGN` es `[NO VERIFICADO]` (el perfil es workspace admin, no consta account admin; permisos en Account Access Control Proxy/UI); si falta, bloqueo y aviso a la persona (no sustituir por tag propio sin aprobación) |
+| Sintaxis/versión de metric views o ejecución no soportada en el workspace | Spike T-01: docs confirman DBR 17.3 + YAML 1.1 para creación y metadatos de agente (clúster del job en 17.3); evitar features >17.3; prueba mínima en clúster de job en T-05 (`[NO VERIFICADO]` hasta entonces) |
+| API/CLI/bundle sin soporte para versionar Genie Agents | Confirmado en T-01: sí hay soporte (`resources.genie_spaces` + `.geniespace.json` serialized_space v2 con metric_views, o CLI `genie`); fallback UI solo si T-06 falla |
+| Dominios/Pages no disponibles o sin permisos en el workspace | T-01: REST disponible y sin objetos propios; creación exige tag gobernado + dominio (account-level) y permisos de escritura `[NO VERIFICADO]` hasta T-06; desviación aprobada por la persona si falla |
+| Límite de objetos por agente | Confirmado en docs oficiales (T-01): 50 objetos por agente (tablas, vistas o metric views; no fijo/ampliable) y las metric views cuentan; solo gold expuestas + metric views (≤ ~20 previstos), validación de recuento en tests y evidencia |
+| Paridad dashboard ≠ metric views por filtros/redondeo | Inventario de medidas/filtros en T-01; `benchmark/parity.json` con `data_date` 2026-12-16 y tolerancias declaradas; refrescar/medir contra el mismo snapshot antes de T-05/T-07/T-10; discrepancia = fallo bloqueante hasta resolver |
+| Deriva semanal del snapshot frente a `parity.json` | `parity.json` registra `data_date`; T-03/T-04 definen el refresco/contraste contra el mismo `data_date` (o fallo explícito si no coincide) y T-10 re-mide el dato del vídeo antes de grabar |
+| KPIs de IA ausentes en el dashboard | T-01: el pbip no referencia `ai_*` y la cobertura IA del export es baja (62 prod / 6 dev al 2026-12-16); las preguntas de IA/tendencia del benchmark se definen sobre `fact_offers.ai_*` con `NULL` ≠ `false` y esperado calculado del export |
 | No determinismo de Genie en el benchmark | Preguntas con gramática y entidades claras, tolerancias declaradas, reintento documentado dentro de la ventana; registrar siempre el resultado |
 | Coste cerca del techo: 3 ventanas (1,29 €) + DBU ≤ 0,65 € = 1,94 € de 2 € | Máximo 3 despertares sin aprobación y techos parciales por run (dev ≤ 0,40 €, prod ≤ 0,25 €); agrupar benchmark y grabación si es posible (ahorra 0,43 €); `STOPPED` antes/después; parar y pedir aprobación si se agota el techo o se amenaza con superarlo, incluido cualquier cargo propio observado de Genie Agent |
 | Privacidad en demo pública | Solo cifras agregadas del dashboard público; sin `description_clean`, PII, correos ni IDs; grabar sin mostrar la barra de usuario/URL con datos sensibles; revisión del `verifier` |

@@ -20,17 +20,31 @@
 > Actualizado el 2026-12-17 al abrir la spec: todas las filas parten en
 > `Pendiente`. Presupuesto operativo ≤ 2 €; máximo 3 ventanas SQL; warehouse
 > `STOPPED`.
+>
+> **Actualización T-01 (2026-12-18) tras spikes (detalle en
+> `evidence/t01-baseline.md`):** `parity.json` medido con `data_date
+> 2026-12-16`; la política `system.certification_status` existe
+> (`certified`/`deprecated`) pero `ASSIGN` queda `[NO VERIFICADO]` (pendiente
+> de la persona); metric views compatibles por docs con DBR 17.3 + YAML 1.1
+> (ejecución `[NO VERIFICADO]` hasta T-05); Genie Agent versionable como
+> código con `resources.genie_spaces`/`genie` CLI y `serialized_space` v2 con
+> `data_sources.metric_views`, límite confirmado de 50 objetos incluyendo
+> metric views; dominios/Pages disponibles por REST (`/api/2.0/domains`,
+> `/api/2.0/knowledge/pages`) sin objetos propios aún (escritura `[NO
+> VERIFICADO]` hasta T-06); validador/DDL de la 015 compatible sin cambios
+> (certificación en `certification.json`); el pbip no mide `ai_*` (benchmark
+> IA sobre el export).
 
 | RF | Criterio resumido | Comando / prueba | Evidencia | Estado | Notas |
 |---|---|---|---|---|---|
 | RF-1 | Fuente única versionada en `genie_ontology/` | `cli.py validate --config-dir databricks_notebooks/genie_ontology` + `pytest test_genie_ontology_validate.py -q -k load` | — | Pendiente | Ruta/formato definitivos en T-02 |
-| RF-2 | 5–8 metric views con display_name, sinónimos ES/EN, dimensiones, medidas, filtros y joins | `pytest test_genie_ontology_validate.py -q -k "metric_view or synonyms or privacy"` + `cli.py validate` | — | Pendiente | Contenido en T-03 |
-| RF-3 | Paridad de cifras con el dashboard/export dentro de tolerancia | `pytest test_genie_ontology_validate.py -q -k parity` + paridad en job | — | Pendiente | Referencias de T-01; paridad viva T-05/T-07 |
-| RF-4 | Job `genie_ontology` idempotente, fallo seguro sin cambios parciales, sin schedule, sin SQL warehouse | `bundle validate -t dev` + doble `bundle run genie_ontology -t dev` + `cli.py ddl --dry-run --catalog job_offers_dev` | — | Pendiente | Dev T-05 (2.º run 0 cambios); prod T-07 (run + `ddl --dry-run` 0 cambios) |
-| RF-5 | Certificación `system.certification_status = certified` en gold expuestas + metric views | `pytest test_genie_ontology_ddl.py -q -k certification` + `tables get` + evidencia | — | Pendiente | Permiso `ASSIGN` en T-01; dev T-05, prod T-07 |
-| RF-6 | Genie Agent dev sobre `job_offers_dev.gold` + metric views (≤ límite del producto, asumido 50; confirmar en T-01), versionado o export | `pytest test_genie_ontology_agents.py -q` + export/evidencia + humo | — | Pendiente | Spike API en T-01; T-06 |
-| RF-7 | Genie Agent prod desde el mismo origen sobre `job_offers.gold` | `pytest test_genie_ontology_agents.py -q -k prod` + export/evidencia del agente | — | Pendiente | T-08 |
-| RF-8 | Dominios y Pages de UC declarados y aplicados (o desviación aprobada) | `pytest test_genie_ontology_validate.py -q -k "domains or pages"` + CLI/API lectura | — | Pendiente | Spike T-01; dev T-06, prod T-08 |
+| RF-2 | 5–8 metric views con display_name, sinónimos ES/EN, dimensiones, medidas, filtros y joins | `pytest test_genie_ontology_validate.py -q -k "metric_view or synonyms or privacy"` + `cli.py validate` | — | Pendiente | Contenido en T-03; YAML 1.1 y features compatibles con DBR 17.3 (evitar >17.3) |
+| RF-3 | Paridad de cifras con el dashboard/export dentro de tolerancia | `pytest test_genie_ontology_validate.py -q -k parity` + paridad en job | — | Pendiente | Referencias de T-01 (`parity.json`, `data_date 2026-12-16`); refrescar/medir contra el mismo `data_date` antes de T-05/T-07; paridad viva T-05/T-07 |
+| RF-4 | Job `genie_ontology` idempotente, fallo seguro sin cambios parciales, sin schedule, sin SQL warehouse | `bundle validate -t dev` + doble `bundle run genie_ontology -t dev` + `cli.py ddl --dry-run --catalog job_offers_dev` | — | Pendiente | Dev T-05 (2.º run 0 cambios); prod T-07 (run + `ddl --dry-run` 0 cambios); metric views y certificación por SQL en clúster, dominios/Pages por REST |
+| RF-5 | Certificación `system.certification_status = certified` en gold expuestas + metric views | `pytest test_genie_ontology_ddl.py -q -k certification` + `tables get` + evidencia | — | Pendiente | T-01: política existe; permiso `ASSIGN` `[NO VERIFICADO]` (pendiente persona); validador 015 compatible sin cambios; dev T-05, prod T-07 |
+| RF-6 | Genie Agent dev sobre `job_offers_dev.gold` + metric views (límite del producto confirmado en T-01: 50, las metric views cuentan), versionado o export | `pytest test_genie_ontology_agents.py -q` + export/evidencia + humo | — | Pendiente | T-01: soporte CLI/bundle (`genie_spaces` + `.geniespace.json`, `serialized_space` v2 con `metric_views`) y límite 50 confirmado (metric views cuentan); T-06 |
+| RF-7 | Genie Agent prod desde el mismo origen sobre `job_offers.gold` | `pytest test_genie_ontology_agents.py -q -k prod` + export/evidencia del agente | — | Pendiente | T-08; mismo mecanismo `genie_spaces`/serialized_space v2 |
+| RF-8 | Dominios y Pages de UC declarados y aplicados (o desviación aprobada) | `pytest test_genie_ontology_validate.py -q -k "domains or pages"` + CLI/API lectura | — | Pendiente | T-01: REST disponible (`domains`, `knowledge/pages`), sin dominios/Pages propios; crear tag gobernado + dominio (account-level); escritura `[NO VERIFICADO]` hasta T-06; dev T-06, prod T-08 |
 | RF-9 | Sinónimos y bilingüismo ES/EN | `pytest test_genie_ontology_validate.py -q -k synonyms` + benchmark bilingüe | — | Pendiente | T-03 y T-09 |
 | RF-10 | Benchmark 15–20 preguntas en 5 categorías, bilingüe, con expected/tolerancia | `pytest test_genie_ontology_benchmark.py -q` + `evidence/t09-benchmark.md` | — | Pendiente | Ventana SQL #2 (T-09) |
 | RF-11 | Privacidad y evidencia saneada (sin `description_clean`, PII, tokens) | `pytest test_genie_ontology_validate.py -q -k privacy` + revisión `verifier` | — | Pendiente | T-02 y todas las evidencias |
@@ -44,3 +58,4 @@
 |---|---|---|---|---|---|
 | 2026-12-17 | Apertura spec/plan/tareas (v1) | `verifier` contexto fresco | 0 BLOQUEANTE, 5 MAYOR, 6 MENOR, 6 INFO | APTA CON CAMBIOS | `verifier-spec-01.md` |
 | 2026-12-17 | Apertura spec/plan/tareas (re-verificación ronda 2) | `verifier` contexto fresco | 0 BLOQUEANTE, 0 MAYOR, 4 MENOR residuales (R-1..R-4), 1 INFO (R-5) | APTA CON CAMBIOS (residuales corregidos en apertura v2) | `verifier-spec-01.md` |
+| 2026-12-18 | T-01 línea base, valores de referencia y spikes | `verifier` contexto fresco | 0 BLOQUEANTE, 1 MAYOR (M-1) y 1 MENOR (m-1) en 1.ª ronda; 0 abiertos en re-verificación (1 INFO residual R-1 sin impacto) | PASA | `verifier-T-01.md` |
