@@ -86,10 +86,13 @@ puede ajustar nombres de fichero manteniendo esta estructura).
   configuración única parametrizada por `${var.catalog}`; `agents/export/` para
   el export saneado del agente si la API no permite versionar la creación.
 - `benchmark/questions.json`: 15–20 preguntas en 5 categorías, bilingüe ES/EN,
-  con `expected` (valor y fuente: export/SQL/referencia), `tolerance`, `owner`
-  y estado; `benchmark/parity.json`: valores de referencia del dashboard por
-  KPI; lo crea T-01 con los valores medidos del export y lo finaliza T-03 al
-  fijar las medidas, para la paridad de RF-3.
+  con `filters`/`tables`/`joins`, `expected` (valor y fuente:
+  export/SQL/referencia), `tolerance`, `owner` y estado; al menos la mitad
+  (≥ 8–10) con 2+ filtros o cruce de tablas (p. ej. rol + país + mes; skill +
+  rol + país; empresa + skill) y los ejemplos obligatorios de RF-10;
+  `benchmark/parity.json`: valores de referencia del dashboard por KPI; lo crea
+  T-01 con los valores medidos del export y lo finaliza T-03 al fijar las
+  medidas, para la paridad de RF-3.
 - `inventory_reference.json` o reutilización del de la 015 si hiciera falta
   (preferible reutilizar el de `catalog_metadata/metadata/` y leer gold desde
   allí).
@@ -248,8 +251,9 @@ despertar del 2X-Small = 10 min facturables).
   resultados se registran en la evidencia sin PII. El contraste exige el mismo
   `data_date` del snapshot o refrescar la referencia desde el export vigente
   antes de T-05/T-07/T-10.
-- Benchmark: una fila por pregunta con resultado y valor obtenido (saneado);
-  `evidence/t09-benchmark.md`.
+- Benchmark: una fila por pregunta con filtros/joins aplicados, resultado y
+  valor obtenido (saneado); ≥ 50 % de preguntas con 2+ filtros o cruce entre
+  tablas; `evidence/t09-benchmark.md`.
 - Vídeo: `evidence/t10-video.md` con guion, prompts, valor esperado, valor
   observado, duración y ubicación del fichero/enlace; sin PII.
 - Evidencia saneada en `specs/016-Genie-Ontology/evidence/`; sin tokens, SAS,

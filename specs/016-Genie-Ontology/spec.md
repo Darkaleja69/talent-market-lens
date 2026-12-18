@@ -24,6 +24,13 @@
 > - **Benchmark:** 15–20 preguntas en 5 categorías (enrutado, ofertas/empresas,
 >   salario, skills, IA/tendencia), con respuesta esperada contrastada contra
 >   export/SQL.
+> - **Benchmark con filtros y cruces (2026-12-18):** las preguntas no serán
+>   KPI directos; **al menos la mitad (≥ 8–10)** combinarán **2+ filtros** o un
+>   **join entre tablas** (p. ej. ofertas de Data Engineer en España en
+>   noviembre de 2026; mediana salarial de Data Engineer en España con Python en
+>   noviembre de 2026; empresa con más ofertas de Data Analyst en Países Bajos
+>   con SQL; ofertas de IA en remoto en España el último mes). Las metric views
+>   y la configuración del agente expondrán las dimensiones y joins necesarios.
 > - **Vídeo:** en **inglés**, 60–90 s, lo graba la persona; la spec entrega
 >   guion, prompts, valor esperado y checklist. El dato concreto sale de 3
 >   candidatos que el orquestador propone en T-01 y elige la persona.
@@ -104,8 +111,12 @@ actualiza `convergence.md` manteniendo la prueba equivalente.
 - **RF-2 — Metric views con metadatos de agente.** El repo deberá declarar
   **5–8 metric views** sobre `gold` que cubran los KPIs principales del
   dashboard, cada una con descripción, `display_name`, sinónimos ES/EN,
-  formato, dimensiones, medidas, filtros y joins necesarios; identificadores en
-  inglés, sin secretos ni PII ni valores reales de ejemplo. *Verificable con:*
+  formato, dimensiones, medidas, filtros y joins necesarios —incluidas las
+  dimensiones y joins que exigen los filtros y cruces del benchmark (país,
+  región, ciudad, `role_category`, `posted_date`/`PostedYearMonth`,
+  `WorkModeBucket`, experiencia, fuente, empresa y skills vía
+  `fact_offer_skills`/`dim_skill_list`)—; identificadores en inglés, sin
+  secretos ni PII ni valores reales de ejemplo. *Verificable con:*
   `python -m pytest databricks_notebooks/tests/test_genie_ontology_validate.py -q -k "metric_view or synonyms or privacy"`
   y `python databricks_notebooks/genie_ontology/cli.py validate --config-dir databricks_notebooks/genie_ontology`.
 
@@ -186,8 +197,16 @@ actualiza `convergence.md` manteniendo la prueba equivalente.
   **15–20 preguntas** en 5 categorías (enrutado, ofertas/empresas, salario,
   skills, IA/tendencia), cada una en ES y EN o par bilingüe equivalente, con
   respuesta esperada calculada contra el export/SQL/referencia, tolerancia y
-  criterio de aprobado; se ejecutará contra el agente de prod y cada pregunta
-  quedará en Verde o con desviación aprobada por la persona. *Verificable con:*
+  criterio de aprobado. **Al menos la mitad (≥ 8–10)** deberá combinar **2+
+  filtros** o un **join entre tablas** (`fact_offers` con
+  `fact_offer_skills`/`dim_skill_list`, `companies_complete_catalog`,
+  `dim_calendar`), con ejemplos obligatorios: total de ofertas de Data Engineer
+  en España en noviembre de 2026; mediana salarial de Data Engineer en España
+  con Python en noviembre de 2026; empresa con más ofertas de Data Analyst en
+  Países Bajos con SQL; ofertas de IA en remoto en España el último mes. Cada
+  pregunta declarará sus `filters`, `tables`/`joins`, `expected` y `tolerance`;
+  se ejecutará contra el agente de prod y cada pregunta quedará en Verde o con
+  desviación aprobada por la persona. *Verificable con:*
   `python -m pytest databricks_notebooks/tests/test_genie_ontology_benchmark.py -q`
   y evidencia saneada en `evidence/t09-benchmark.md`.
 
@@ -248,7 +267,8 @@ actualiza `convergence.md` manteniendo la prueba equivalente.
    origen y usan solo objetos `gold` certificados y metric views (≤ límite del
    producto, asumido 50 y confirmado en T-01).
 5. El benchmark de 15–20 preguntas queda en Verde (o con desviación aprobada
-   por la persona), en ES y EN.
+   por la persona), en ES y EN, con al menos la mitad de las preguntas con 2+
+   filtros o cruces entre tablas y los ejemplos obligatorios de RF-10.
 6. El vídeo en inglés de 60–90 s está grabado por la persona y la respuesta de
    Genie coincide con el dato concreto del dashboard; evidencia registrada sin
    PII.

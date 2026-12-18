@@ -45,13 +45,13 @@
 |---|---|---|---|
 | T-01 | RF-3, RF-5, RF-6, RF-8, RF-9, RF-13 (insumos) | Línea base gold dev/prod, medidas/filtros pbip, 3 candidatos de dato, spikes | CLI lectura + `evidence/t01-baseline.md` |
 | T-02 | RF-1, RF-2, RF-6, RF-8, RF-9, RF-11 | Tests de forma, contenido, sinónimos ES/EN, privacidad y cobertura | `pytest test_genie_ontology_validate.py` + `cli.py validate` |
-| T-03 | RF-2, RF-3, RF-9 | Paridad de fixture y contenido de 5–8 metric views | `pytest ... -k "metric_view or parity or synonyms"` + evidencia |
+| T-03 | RF-2, RF-3, RF-9 | Paridad de fixture y contenido de 5–8 metric views con dimensiones/joins para filtros y cruces | `pytest ... -k "metric_view or parity or synonyms"` + evidencia |
 | T-04 | RF-1, RF-4, RF-5, RF-8 | Tests de diff/DDL idempotente, certificación, errores; job en bundle | `pytest test_genie_ontology_ddl.py` + `bundle validate -t dev` |
 | T-05 | RF-3, RF-4, RF-5 | Doble run dev (0 cambios), paridad en job, tags certificados; warehouse `STOPPED` | `bundle run genie_ontology -t dev` ×2 + CLI lectura |
 | T-06 | RF-6, RF-8, RF-9, RF-11, RF-12 | Agente dev configurado/versionado, dominios/Pages dev, humo ES/EN en ventana #1 | `pytest test_genie_ontology_agents.py` + ventana SQL #1 |
 | T-07 | RF-3, RF-4, RF-5, RF-12 | Aplicación prod con aprobación, paridad, idempotencia, coste | `bundle validate/deploy/run -t prod` + CLI lectura |
 | T-08 | RF-7, RF-8, RF-11, RF-14 | Agente prod y dominios/Pages prod; `AGENTS.md` aprobado | `pytest test_genie_ontology_agents.py -q -k prod` + export/evidencia |
-| T-09 | RF-9, RF-10, RF-11, RF-12 | Benchmark 15–20 preguntas ES/EN en prod (ventana #2); correcciones | `pytest test_genie_ontology_benchmark.py` + `evidence/t09-benchmark.md` |
+| T-09 | RF-9, RF-10, RF-11, RF-12 | Benchmark 15–20 preguntas ES/EN en prod (ventana #2), ≥ 50 % con 2+ filtros o cruces entre tablas; correcciones | `pytest test_genie_ontology_benchmark.py` + `evidence/t09-benchmark.md` |
 | T-10 | RF-11, RF-12, RF-13 | Guion en inglés, dato elegido por la persona, contraste y grabación (ventana #3) | `pytest test_genie_ontology_docs.py -q -k video` + `evidence/t10-video.md` |
 | T-11 | RF-12, RF-14 | RUNBOOK, coste, docs, tests docs, convergencia | `pytest test_genie_ontology_docs.py` + `cli.py convergence --check --require-green` |
 
@@ -108,9 +108,12 @@
     las medidas del dashboard acordadas; `display_name`, descripción y sinónimos
     ES/EN no vacíos; referencias a columnas existentes en gold; ausencia de
     secretos/PII/valores reales de ejemplo; coherencia de certificación (solo
-    gold y metric views); benchmark con categorías/ES-EN/`expected`/tolerance;
-    dominios/Pages bien formados. `convergence --check [--require-green]` valida
-    la matriz de `convergence.md` como en la 015.
+    gold y metric views); benchmark con categorías/ES-EN/`expected`/`tolerance`
+    y metadatos `filters`/`tables`/`joins` (≥ 50 % de preguntas con 2+ filtros
+    o cruces entre tablas); dimensiones/joins de las metric views suficientes
+    para esos filtros y cruces; dominios/Pages bien formados.
+    `convergence --check [--require-green]` valida la matriz de
+    `convergence.md` como en la 015.
   - **Decisión del contrato YAML/JSON:** si el YAML de Unity Catalog no se
     valida con biblioteca estándar, se opta por JSON estructurado + render YAML
     determinista (justificado en el plan); sin dependencias nuevas.
@@ -128,9 +131,14 @@
     reflejen los KPIs principales del dashboard (p. ej. ofertas totales,
     empresas, ofertas con salario/calidad de salario, salario mediano/medio,
     top skills, adopción de IA, evolución mensual), con `display_name`,
-    sinónimos ES/EN, formato, dimensiones, medidas y filtros; y finalizar
-    `benchmark/parity.json` (creado en T-01) con los valores de referencia del
-    dashboard/export y la tolerancia declarada.
+    sinónimos ES/EN, formato, dimensiones, medidas y filtros. Deben exponer las
+    dimensiones y joins necesarios para las preguntas con filtros/cruces de
+    RF-10: país/región/ciudad, `role_category`, `posted_date`/`PostedYearMonth`,
+    `WorkModeBucket`, experiencia, fuente, empresa y skills (vía
+    `fact_offer_skills`/`dim_skill_list`), con joins declarados y compatibles
+    con DBR 17.3/YAML 1.1. Finalizar `benchmark/parity.json` (creado en T-01)
+    con los valores de referencia del dashboard/export y la tolerancia
+    declarada, incluidos los valores esperados de los ejemplos de filtro/cruce.
   - **Comprobación:**
     `python -m pytest databricks_notebooks/tests/test_genie_ontology_validate.py -q -k "metric_view or synonyms or parity"`
     y `cli.py validate --config-dir databricks_notebooks/genie_ontology` rc=0;
@@ -181,10 +189,13 @@
   - **Objetivo:** aplicar/verificar dominios y Pages en dev (o documentar la
     desviación); crear el Genie Agent de dev (config versionada en `agents/` o
     export saneado + pasos UI) sobre `job_offers_dev.gold` y metric views
-    certificadas con instrucciones, ejemplos, joins y sinónimos; primer humo en
-    **ES y EN** con pocas preguntas en la **ventana #1** (agrupar y cerrar el
-    warehouse al terminar), comprobando que responde con cifras coherentes; tests
-    de configuración del agente (`test_genie_ontology_agents.py`).
+    certificadas con instrucciones, ejemplos, joins y sinónimos; las
+    instrucciones y preguntas de ejemplo deben incluir filtros combinados y
+    cruces entre tablas (rol+país+mes, skill+rol+país, empresa+skill); primer
+    humo en **ES y EN** con pocas preguntas (incluida al menos una con filtros
+    y/o cruce) en la **ventana #1** (agrupar y cerrar el warehouse al
+    terminar), comprobando que responde con cifras coherentes; tests de
+    configuración del agente (`test_genie_ontology_agents.py`).
   - **Comprobación:** `python -m pytest databricks_notebooks/tests/test_genie_ontology_agents.py -q`,
     export/evidencia del agente, `warehouses list` antes/después y anotación de
     coste en `docs/costs.md`; evidencia en `evidence/t06-dev-agent.md`.
@@ -213,9 +224,11 @@
 - [ ] **T-08 — Dominios/Pages prod, Genie Agent prod y `AGENTS.md`**
   - **Objetivo:** aplicar/verificar dominios y Pages en prod; crear/alinear el
     Genie Agent de prod desde el mismo origen sobre `job_offers.gold` y metric
-    views certificadas (≤ límite del producto confirmado en T-01, asumido 50);
-    proponer a la persona el diff de `AGENTS.md` (bloque breve: métricas
-    canónicas, agente, frescura y reglas) y aplicarlo tras aprobación; actualizar
+    views certificadas (≤ límite del producto confirmado en T-01: 50, las
+    metric views cuentan), con instrucciones/ejemplos/joins para filtros y
+    cruces entre tablas; proponer a la persona el diff de `AGENTS.md` (bloque
+    breve: métricas canónicas, agente, frescura y reglas) y aplicarlo tras
+    aprobación; actualizar
     `docs/RUNBOOK.md` con el paso manual si la configuración no es 100 % como
     código; añadir a `databricks_notebooks/tests/test_genie_ontology_agents.py`
     el test `-k prod` (RF-7) que valida configuración/objetos del agente de prod
@@ -228,9 +241,16 @@
 - [ ] **T-09 — Benchmark de aceptación en prod (ventana SQL #2)**
   - **Objetivo:** fijar el benchmark de **15–20 preguntas en 5 categorías**
     (enrutado, ofertas/empresas, salario, skills, IA/tendencia), bilingüe ES/EN,
-    con `expected`, fuente de referencia y tolerancia; crear
+    con `expected`, fuente de referencia, `filters`/`tables`/`joins` y
+    tolerancia; **al menos la mitad (≥ 8–10)** deben combinar 2+ filtros o un
+    join entre tablas e incluir los ejemplos obligatorios de RF-10 (Data
+    Engineer en España en noviembre de 2026; mediana salarial de Data Engineer
+    en España con Python en noviembre de 2026; empresa con más ofertas de Data
+    Analyst en Países Bajos con SQL; ofertas de IA en remoto en España el último
+    mes); crear
     `databricks_notebooks/tests/test_genie_ontology_benchmark.py` (estructura,
-    cobertura de 5 categorías, bilingüe, `expected`/tolerancia, privacidad);
+    cobertura de 5 categorías, bilingüe, cobertura de filtros/cruces ≥ 50 % y
+    ejemplos, `expected`/tolerancia, privacidad);
     ejecutarlo contra el agente de prod en la **ventana #2**; si alguna pregunta
     falla, corregir instrucciones/metric views/agente y repetir dentro de la
     misma ventana; si se agota, parar y pedir aprobación; registrar por pregunta
