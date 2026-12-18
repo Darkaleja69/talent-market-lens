@@ -40,11 +40,16 @@
 >   cualquier persona haría, que obligue al agente a **relacionar datos de
 >   varias tablas** y que **no sea un KPI existente del informe/dashboard**; su
 >   diseño y valor esperado se cierran antes de T-10.
-> - **Dominios y Pages (decisión 2026-12-18):** antes de diseñarlos o
->   implementarlos, el orquestador debe explicar a la persona su beneficio
->   concreto para el proyecto; solo se diseñan si la persona queda convencida.
->   Hasta entonces no se amplía alcance; si se descartan, se registra como
->   desviación aprobada en `convergence.md` (RF-8).
+> - **Pages aprobadas (decisión 2026-12-18):** se incluirán **3 Pages** de
+>   Unity Catalog en el proyecto para demostrar más contexto (documentación y
+>   contexto de negocio/recetas para usuarios; no sustituyen la definición
+>   técnica de relaciones, que vive en metric views/joins del agente). Su
+>   contenido se diseña y versiona en `ontology/pages/*.json` antes de T-06 y
+>   se aplica por REST en dev (T-06) y prod (T-08), coste 0 €.
+> - **Dominios (decisión 2026-12-18):** el dominio del catálogo sigue pendiente
+>   de que se explique su beneficio y la persona lo apruebe; si no se aprueba,
+>   se registra desviación aprobada en `convergence.md` (RF-8) sin bloquear las
+>   Pages ni el resto de la spec.
 > - **Presupuesto operativo:** techo **≤ 2 €** (DBU de jobs + ventanas de SQL
 >   warehouse, máximo 3 despertares); 0 € de tokens de IA.
 >
@@ -143,12 +148,12 @@ actualiza `convergence.md` manteniendo la prueba equivalente.
   `evidence/t05-dev-run.md` y `evidence/t07-prod-run.md`.
 
 - **RF-4 — Aplicación idempotente sin SQL warehouse.** El sistema deberá aplicar
-  metric views, certificación y (si está disponible) dominios/Pages a
-  `${var.catalog}` desde el mismo origen, mediante un job propio del bundle
-  `genie_ontology` sin schedule y con clúster de job (nunca SQL warehouse),
-  aplicando solo lo que cambie. Los objetos gestionados ausentes (metric views,
-  dominios, Pages) se crearán en el diff (los Genie Agents se configuran aparte
-  en T-06/T-08); si la validación falla o falta un objeto fuente o referenciado
+  metric views, certificación, **3 Pages aprobadas** y el dominio solo si la
+  persona lo aprueba a `${var.catalog}` desde el mismo origen, mediante un job
+  propio del bundle `genie_ontology` sin schedule y con clúster de job (nunca
+  SQL warehouse), aplicando solo lo que cambie. Los objetos gestionados
+  ausentes (metric views, Pages y dominio si se aprueba) se crearán en el diff
+  (los Genie Agents se configuran aparte en T-06/T-08); si la validación falla o falta un objeto fuente o referenciado
   (catálogo, esquema, tabla o columna de `gold` declarada, metric view
   referenciada por la certificación o por el agente que no esté declarada en la
   configuración —referencia rota—), el job fallará sin aplicar cambios
@@ -187,13 +192,17 @@ actualiza `convergence.md` manteniendo la prueba equivalente.
   views, ≤ límite confirmado en T-01, instrucciones/ejemplos/joins) en
   `evidence/t08-prod-agent.md`.
 
-- **RF-8 — Dominios y Pages de Unity Catalog.** El repo deberá declarar los
-  dominios y Pages de Unity Catalog del proyecto (catálogo, esquemas, tablas
-  gold expuestas y agente) **solo si la persona aprueba su diseño tras
-  explicarle su beneficio concreto** y aplicarlos de forma idempotente si el
-  workspace y los permisos lo permiten; si no se aprueba, la funcionalidad no
-  está disponible o falta permiso, se documentará la desviación aprobada por la
-  persona en `convergence.md`. *Verificable con:*
+- **RF-8 — Dominios y Pages de Unity Catalog.** El repo deberá declarar
+  **3 Pages** de Unity Catalog del proyecto (aprobadas por la persona el
+  2026-12-18; documentación/contexto de negocio y recetas para usuarios; no
+  sustituyen la definición técnica de relaciones en metric views/joins) y el
+  dominio del catálogo (catálogo, esquemas, tablas gold expuestas y agente)
+  **solo si la persona aprueba su diseño tras explicarle su beneficio
+  concreto**; Pages y dominio se aplicarán de forma idempotente si el
+  workspace y los permisos lo permiten. Si el dominio no se aprueba, la
+  funcionalidad no está disponible o falta permiso, se documentará la
+  desviación aprobada por la persona en `convergence.md` sin bloquear las
+  Pages ni el resto de la spec. *Verificable con:*
   `python -m pytest databricks_notebooks/tests/test_genie_ontology_validate.py -q -k "domains or pages"`,
   CLI/API de solo lectura y evidencia en `evidence/t01-baseline.md`,
   `evidence/t06-dev-agent.md` y `evidence/t08-prod-agent.md`.
@@ -269,9 +278,9 @@ actualiza `convergence.md` manteniendo la prueba equivalente.
 
 ## Criterios de aceptación
 
-1. Existe la ontología versionada (metric views, certificación, dominios/Pages,
-   instrucciones/ejemplos/joins del agente, benchmark) y los tests offline
-   pasan.
+1. Existe la ontología versionada (metric views, certificación, **3 Pages** y
+   dominio si se aprueba, instrucciones/ejemplos/joins del agente, benchmark) y
+   los tests offline pasan.
 2. El job `genie_ontology` se aplica en dev y en prod con éxito e idempotencia
    comprobada (dev: segunda ejecución con 0 cambios; prod: run + `ddl --dry-run`
    con 0 cambios), falla sin cambios parciales si falta un objeto

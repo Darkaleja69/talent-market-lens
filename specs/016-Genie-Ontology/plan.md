@@ -9,10 +9,13 @@
 > T-01 (Total Job Offers, Remote-Friendly Share, demanda de Python) **no son
 > válidos para el vídeo**; quedan como prueba/humo y el vídeo usará una
 > **pregunta natural no-KPI que relacione varias tablas**, a diseñar y aprobar
-> antes de T-10; (2) **dominios y Pages** solo se diseñan si, tras explicar a la
-> persona su beneficio concreto para el proyecto, esta queda convencida; si no,
-> no se amplía alcance y se registra desviación aprobada en `convergence.md`
-> (RF-8).
+> antes de T-10; (2) **Pages: se incluirán 3 Pages** de Unity Catalog en el
+> proyecto para demostrar más contexto (documentación/contexto de negocio y
+> recetas para usuarios; no sustituyen las relaciones técnicas de metric
+> views/joins del agente); se diseñan antes de T-06 y se aplican en dev (T-06)
+> y prod (T-08), coste 0 €; (3) **Dominios:** siguen pendientes de explicación
+> de beneficio y aprobación de la persona; si no se aprueban, desviación
+> aprobada en `convergence.md` (RF-8) sin bloquear las Pages ni el resto.
 >
 > **Actualización T-01 (2026-12-18) tras los spikes (evidencia en
 > `evidence/t01-baseline.md`):**
@@ -254,10 +257,20 @@ puede ajustar nombres de fichero manteniendo esta estructura).
      orquestador/CLI); si no hay permiso o el workspace no lo permite,
      desviación aprobada por la persona documentada en `convergence.md` y pasos
      manuales en RUNBOOK.
-   - **Condición de aprobación (2026-12-18):** antes de diseñar y declarar
-     dominios/Pages, el orquestador explica a la persona su beneficio concreto
-     para el proyecto; solo si le convence se diseñan. Si no, no se implementan
-     y RF-8 queda como desviación aprobada (sin bloquear el resto de la spec).
+   - **3 Pages aprobadas (decisión 2026-12-18):** se versionan en
+     `ontology/pages/*.json` y se aplican por `/api/2.0/knowledge/pages`. Propuesta
+     de contenido (a cerrar en el diseño antes de T-06, corto y sin duplicar
+     `docs/`): (1) metodología y frescura (snapshot semanal, `data_date`,
+     privacidad y límites); (2) modelo semántico y KPIs (metric views y tablas
+     gold certificadas, caveats de salario/IA); (3) relaciones entre tablas y
+     recetas de preguntas ES/EN con filtros y cruces (joins en prosa/ejemplos;
+     la definición técnica sigue en metric views/joins del agente). Coste 0 €,
+     sin PII/`description_clean`; si falla la escritura REST, desviación
+     aprobada y pasos UI en RUNBOOK.
+   - **Dominio condicional (decisión 2026-12-18):** solo se diseña/aplica si la
+     persona aprueba su beneficio tras explicarlo; si no, no se implementa y
+     RF-8 lo registra como desviación aprobada (sin bloquear las 3 Pages ni el
+     resto de la spec).
 6. **Benchmark y vídeo**:
    - `benchmark/questions.json` + ejecución contra el agente de prod en ventanas
      SQL acotadas; evidencia saneada por pregunta (pregunta, SQL/lógica usada,
@@ -297,7 +310,7 @@ puede ajustar nombres de fichero manteniendo esta estructura).
 3. T-05/T-06 (dev): `bundle validate -t dev`, deploy dev, doble `bundle run
    genie_ontology -t dev`; paridad en el job; **ventana SQL #1** para el humo
    acotado del agente de dev (en ES y EN, pocas preguntas) y cierre inmediato
-   del warehouse; dominios/Pages y agente dev.
+   del warehouse; 3 Pages aprobadas (y dominio solo si se aprueba) y agente dev.
 4. T-07/T-08 (prod, con aprobación explícita de la persona): deploy prod y run
    del job; verificación de metric views, certificación y paridad; agente de
    prod y `AGENTS.md` (propuesta previa a la persona).
@@ -351,7 +364,7 @@ despertar del 2X-Small = 10 min facturables).
 | Falta permiso `ASSIGN` sobre `system.certification_status` | Spike T-01: la política existe (`certified`/`deprecated`), pero `ASSIGN` es `[NO VERIFICADO]` (el perfil es workspace admin, no consta account admin; permisos en Account Access Control Proxy/UI); si falta, bloqueo y aviso a la persona (no sustituir por tag propio sin aprobación) |
 | Sintaxis/versión de metric views o ejecución no soportada en el workspace | Spike T-01: docs confirman DBR 17.3 + YAML 1.1 para creación y metadatos de agente (clúster del job en 17.3); evitar features >17.3; prueba mínima en clúster de job en T-05 (`[NO VERIFICADO]` hasta entonces) |
 | API/CLI/bundle sin soporte para versionar Genie Agents | Confirmado en T-01: sí hay soporte (`resources.genie_spaces` + `.geniespace.json` serialized_space v2 con metric_views, o CLI `genie`); fallback UI solo si T-06 falla |
-| Dominios/Pages no aprobados, no disponibles o sin permisos en el workspace | Decisión 2026-12-18: explicar antes el beneficio concreto a la persona; solo se diseñan si le convence. T-01: REST disponible y sin objetos propios; creación exige tag gobernado + dominio (account-level) y permisos de escritura `[NO VERIFICADO]` hasta T-06; si no se aprueban o falla, desviación aprobada en `convergence.md` |
+| Pages/dominios no disponibles o sin permisos en el workspace | Decisión 2026-12-18: **3 Pages aprobadas** (se diseñan antes de T-06 y aplican en dev/prod); **dominio** solo si la persona aprueba su beneficio. T-01: REST disponible y sin objetos propios; escritura `[NO VERIFICADO]` hasta T-06; si falla la escritura REST de Pages o el dominio no se aprueba, desviación aprobada en `convergence.md` (las Pages fallidas documentan pasos UI en RUNBOOK) sin bloquear el resto |
 | Límite de objetos por agente | Confirmado en docs oficiales (T-01): 50 objetos por agente (tablas, vistas o metric views; no fijo/ampliable) y las metric views cuentan; solo gold expuestas + metric views (≤ ~20 previstos), validación de recuento en tests y evidencia |
 | Paridad dashboard ≠ metric views por filtros/redondeo | Inventario de medidas/filtros en T-01; `benchmark/parity.json` con `data_date` 2026-12-16 y tolerancias declaradas; refrescar/medir contra el mismo snapshot antes de T-05/T-07/T-10; discrepancia = fallo bloqueante hasta resolver |
 | Deriva semanal del snapshot frente a `parity.json` | `parity.json` registra `data_date`; T-03/T-04 definen el refresco/contraste contra el mismo `data_date` (o fallo explícito si no coincide) y T-10 re-mide la pregunta del vídeo y su valor esperado antes de grabar |

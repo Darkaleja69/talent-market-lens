@@ -44,10 +44,13 @@
 > candidatos de T-01 (Total Job Offers, Remote-Friendly Share, demanda de
 > Python) quedan **descartados para el vídeo** y solo valen como prueba/humo;
 > el vídeo usará una **pregunta natural no-KPI que relacione varias tablas**,
-> a diseñar y aprobar antes de T-10; (2) **dominios/Pages (RF-8):** antes de
-> diseñarlos hay que explicar a la persona su beneficio concreto y solo se
-> diseñan si le convence; si no, se registra desviación aprobada sin bloquear
-> el resto de la spec.
+> a diseñar y aprobar antes de T-10; (2) **Pages (RF-8): aprobadas 3 Pages**
+> para demostrar más contexto (documentación/contexto de negocio y recetas para
+> usuarios; las relaciones técnicas siguen en metric views/joins del agente);
+> se diseñan antes de T-06 y se aplican en dev (T-06) y prod (T-08), coste 0 €;
+> (3) **dominio:** sigue pendiente de explicación de beneficio y aprobación; si
+> no se aprueba, desviación aprobada en `convergence.md` sin bloquear las Pages
+> ni el resto.
 >
 > **Actualización T-02 (2026-12-18) — contrato y CLI definitivos:** módulo puro
 > `databricks_notebooks/genie_ontology/` (`model`, `loader`, `validate`,
@@ -75,7 +78,7 @@
 | RF-5 | Certificación `system.certification_status = certified` en gold expuestas + metric views | `pytest test_genie_ontology_ddl.py -q -k certification` + `tables get` + evidencia | — | Pendiente | T-01: política existe; permiso `ASSIGN` `[NO VERIFICADO]` (pendiente persona); validador 015 compatible sin cambios; dev T-05, prod T-07 |
 | RF-6 | Genie Agent dev sobre `job_offers_dev.gold` + metric views (límite del producto confirmado en T-01: 50, las metric views cuentan), versionado o export | `pytest test_genie_ontology_agents.py -q` + export/evidencia + humo | — | Pendiente | T-01: soporte CLI/bundle (`genie_spaces` + `.geniespace.json`, `serialized_space` v2 con `metric_views`) y límite 50 confirmado (metric views cuentan); T-06 |
 | RF-7 | Genie Agent prod desde el mismo origen sobre `job_offers.gold` | `pytest test_genie_ontology_agents.py -q -k prod` + export/evidencia del agente | — | Pendiente | T-08; mismo mecanismo `genie_spaces`/serialized_space v2 |
-| RF-8 | Dominios y Pages de UC declarados y aplicados **solo si la persona aprueba su diseño tras explicarle el beneficio** (si no, desviación aprobada) | `pytest test_genie_ontology_validate.py -q -k "domains or pages"` + CLI/API lectura | — | Pendiente | Decisión 2026-12-18: explicar beneficio y obtener aprobación antes de diseñar; T-01: REST disponible (`domains`, `knowledge/pages`), sin dominios/Pages propios; crear tag gobernado + dominio (account-level); escritura `[NO VERIFICADO]` hasta T-06; dev T-06, prod T-08 |
+| RF-8 | **3 Pages aprobadas** declaradas y aplicadas; dominio solo si la persona aprueba su diseño tras explicarle el beneficio (si no, desviación aprobada) | `pytest test_genie_ontology_validate.py -q -k "domains or pages"` + CLI/API lectura | — | Pendiente | Decisión 2026-12-18: **3 Pages aprobadas** (contenido en `ontology/pages/*.json` antes de T-06; aplicar REST en dev T-06/prod T-08; no sustituyen joins técnicos de metric views/agente); dominio account-level pendiente de aprobación; T-01: REST disponible, sin objetos propios; escritura `[NO VERIFICADO]` hasta T-06 |
 | RF-9 | Sinónimos y bilingüismo ES/EN | `pytest test_genie_ontology_validate.py -q -k synonyms` + benchmark bilingüe | `evidence/t03-metric-views.md` | Pendiente | T-03: display_name, descripción y sinónimos ES/EN no vacíos en las 6 metric views, dimensiones y medidas; benchmark bilingüe T-09 |
 | RF-10 | Benchmark 15–20 preguntas en 5 categorías, bilingüe, con filtros/joins (≥ 50 % con 2+ filtros o cruces), ejemplos obligatorios y expected/tolerancia | `pytest test_genie_ontology_benchmark.py -q` + `evidence/t09-benchmark.md` | — | Pendiente | Ventana SQL #2 (T-09); ajuste de la persona 2026-12-18 |
 | RF-11 | Privacidad y evidencia saneada (sin `description_clean`, PII, tokens) | `pytest test_genie_ontology_validate.py -q -k privacy` + revisión `verifier` | — | Pendiente | T-02 y todas las evidencias |
