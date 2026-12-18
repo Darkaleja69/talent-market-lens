@@ -43,16 +43,16 @@
 
 | Tarea | RF | Test o métrica | Comando principal |
 |---|---|---|---|
-| T-01 | RF-3, RF-5, RF-6, RF-8, RF-9, RF-13 (insumos) | Línea base gold dev/prod, medidas/filtros pbip, 3 candidatos de dato, spikes | CLI lectura + `evidence/t01-baseline.md` |
+| T-01 | RF-3, RF-5, RF-6, RF-8, RF-9, RF-13 (insumos) | Línea base gold dev/prod, medidas/filtros pbip, 3 candidatos de dato (luego descartados para el vídeo; solo prueba/humo), spikes | CLI lectura + `evidence/t01-baseline.md` |
 | T-02 | RF-1, RF-2, RF-6, RF-8, RF-9, RF-11 | Tests de forma, contenido, sinónimos ES/EN, privacidad y cobertura | `pytest test_genie_ontology_validate.py` + `cli.py validate` |
 | T-03 | RF-2, RF-3, RF-9 | Paridad de fixture y contenido de 5–8 metric views con dimensiones/joins para filtros y cruces | `pytest ... -k "metric_view or parity or synonyms"` + evidencia |
 | T-04 | RF-1, RF-4, RF-5, RF-8 | Tests de diff/DDL idempotente, certificación, errores; job en bundle | `pytest test_genie_ontology_ddl.py` + `bundle validate -t dev` |
 | T-05 | RF-3, RF-4, RF-5 | Doble run dev (0 cambios), paridad en job, tags certificados; warehouse `STOPPED` | `bundle run genie_ontology -t dev` ×2 + CLI lectura |
-| T-06 | RF-6, RF-8, RF-9, RF-11, RF-12 | Agente dev configurado/versionado, dominios/Pages dev, humo ES/EN en ventana #1 | `pytest test_genie_ontology_agents.py` + ventana SQL #1 |
+| T-06 | RF-6, RF-8, RF-9, RF-11, RF-12 | Agente dev configurado/versionado, dominios/Pages dev (solo si la persona aprueba tras explicar beneficio; si no, desviación), humo ES/EN en ventana #1 | `pytest test_genie_ontology_agents.py` + ventana SQL #1 |
 | T-07 | RF-3, RF-4, RF-5, RF-12 | Aplicación prod con aprobación, paridad, idempotencia, coste | `bundle validate/deploy/run -t prod` + CLI lectura |
-| T-08 | RF-7, RF-8, RF-11, RF-14 | Agente prod y dominios/Pages prod; `AGENTS.md` aprobado | `pytest test_genie_ontology_agents.py -q -k prod` + export/evidencia |
+| T-08 | RF-7, RF-8, RF-11, RF-14 | Agente prod y dominios/Pages prod (condicional a aprobación; si no, desviación); `AGENTS.md` aprobado | `pytest test_genie_ontology_agents.py -q -k prod` + export/evidencia |
 | T-09 | RF-9, RF-10, RF-11, RF-12 | Benchmark 15–20 preguntas ES/EN en prod (ventana #2), ≥ 50 % con 2+ filtros o cruces entre tablas; correcciones | `pytest test_genie_ontology_benchmark.py` + `evidence/t09-benchmark.md` |
-| T-10 | RF-11, RF-12, RF-13 | Guion en inglés, dato elegido por la persona, contraste y grabación (ventana #3) | `pytest test_genie_ontology_docs.py -q -k video` + `evidence/t10-video.md` |
+| T-10 | RF-11, RF-12, RF-13 | Guion en inglés, pregunta natural no-KPI con cruce de tablas elegida por la persona, valor esperado y grabación (ventana #3); los 3 candidatos de T-01 no valen para el vídeo | `pytest test_genie_ontology_docs.py -q -k video` + `evidence/t10-video.md` |
 | T-11 | RF-12, RF-14 | RUNBOOK, coste, docs, tests docs, convergencia | `pytest test_genie_ontology_docs.py` + `cli.py convergence --check --require-green` |
 
 ## 1. Investigación, diseño y contenido
@@ -75,7 +75,9 @@
       fijar las medidas).
     - **3 candidatos de dato concreto para el vídeo** (estables, presentes en el
       dashboard público y contrastables), con su valor exacto y su definición
-      SQL/filtro, para que la persona elija antes de T-10.
+      SQL/filtro. **Decisión 2026-12-18: quedan descartados para el vídeo** (solo
+      prueba/humo); el vídeo usará una pregunta natural no-KPI que cruce tablas,
+      a diseñar y aprobar por la persona antes de T-10.
     - Spike permiso `ASSIGN` sobre el tag gobernado
       `system.certification_status` y vía de asignación (SQL/API/UI).
     - Spike sintaxis/versión de metric views (`CREATE VIEW … WITH METRICS
@@ -90,8 +92,10 @@
       extensión (análisis offline previo: `catalog_metadata/model.py` no admite
       `system.*`; la certificación va en `certification.json` con el job
       `genie_ontology` y no necesita extender el validador de la 015).
-    - Pendientes de la persona: permiso `ASSIGN`/administración si falta, elección
-      del dato del vídeo tras los 3 candidatos.
+    - Pendientes de la persona: permiso `ASSIGN`/administración si falta; diseñar
+      y aprobar la pregunta natural no-KPI con cruce de tablas para el vídeo
+      (los 3 candidatos de T-01 no son válidos para el vídeo); decisión sobre
+      dominios/Pages tras explicación de beneficio (RF-8).
   - **Entregable:** `evidence.md` y `evidence/` (crear; no existen al abrir),
     `evidence/t01-baseline.md` (fila T-01), `benchmark/parity.json` con los
     valores de referencia medidos del export, y ajustes documentados en
@@ -186,8 +190,10 @@
   - **Estimación:** 1–2 h.
 
 - [ ] **T-06 — Dominios/Pages dev y Genie Agent dev + humo (ventana SQL #1)**
-  - **Objetivo:** aplicar/verificar dominios y Pages en dev (o documentar la
-    desviación); crear el Genie Agent de dev (config versionada en `agents/` o
+  - **Objetivo:** **solo si la persona aprueba su diseño tras explicarle el
+    beneficio** aplicar/verificar dominios y Pages en dev (si no se aprueba,
+    registrar la desviación aprobada en `convergence.md` y no diseñarlos);
+    crear el Genie Agent de dev (config versionada en `agents/` o
     export saneado + pasos UI) sobre `job_offers_dev.gold` y metric views
     certificadas con instrucciones, ejemplos, joins y sinónimos; las
     instrucciones y preguntas de ejemplo deben incluir filtros combinados y
@@ -222,7 +228,9 @@
   - **Estimación:** 1–2 h.
 
 - [ ] **T-08 — Dominios/Pages prod, Genie Agent prod y `AGENTS.md`**
-  - **Objetivo:** aplicar/verificar dominios y Pages en prod; crear/alinear el
+  - **Objetivo:** **solo si la persona aprueba su diseño tras explicarle el
+    beneficio** aplicar/verificar dominios y Pages en prod (si no, desviación
+    aprobada); crear/alinear el
     Genie Agent de prod desde el mismo origen sobre `job_offers.gold` y metric
     views certificadas (≤ límite del producto confirmado en T-01: 50, las
     metric views cuentan), con instrucciones/ejemplos/joins para filtros y
@@ -265,22 +273,25 @@
 
 ## 4. Vídeo y cierre
 
-- [ ] **T-10 — Dato del vídeo, guion en inglés y grabación (ventana SQL #3)**
-  - **Objetivo:** con el dato concreto elegido por la persona entre los 3
-    candidatos de T-01, preparar el **guion en inglés de 60–90 s** (prompts
-    exactos, valor esperado contrastado con el dashboard y con la paridad de
-    T-03/T-07, orden de la demo, checklist de privacidad y de grabación); crear
+- [ ] **T-10 — Pregunta del vídeo (no-KPI, cruce de tablas), guion en inglés y grabación (ventana SQL #3)**
+  - **Objetivo:** con una **pregunta natural aprobada por la persona que
+    obligue a relacionar varias tablas y que no sea un KPI existente del
+    informe/dashboard** (los 3 candidatos de T-01 quedan solo como prueba/humo),
+    preparar el **guion en inglés de 60–90 s** (prompts exactos, valor esperado
+    calculado contra export/Gold y contrastado con la referencia registrada,
+    orden de la demo, checklist de privacidad y de grabación); crear
     en `databricks_notebooks/tests/test_genie_ontology_docs.py` el test
-    `-k video` (RF-13: campos de `evidence/t10-video.md` y coincidencia del
-    valor observado con `benchmark/parity.json`); en la **ventana #3**,
-    ejecutar el/los prompt(s) en el agente de prod y que la persona grabe la
-    pantalla; registrar en evidencia el enlace/ubicación del fichero, duración,
-    prompts, valor observado y conformidad con el dashboard, sin PII; si la
-    persona decide guardar el vídeo fuera del repo, anotar la decisión.
+    `-k video` (RF-13: campos de `evidence/t10-video.md`, pregunta no-KPI con
+    cruce de tablas y coincidencia del valor observado con la referencia);
+    en la **ventana #3**, ejecutar el/los prompt(s) en el agente de prod y que
+    la persona grabe la pantalla; registrar en evidencia el enlace/ubicación
+    del fichero, duración, prompts, valor esperado/observado y conformidad, sin
+    PII; si la persona decide guardar el vídeo fuera del repo, anotar la
+    decisión.
   - **Comprobación:** `python -m pytest databricks_notebooks/tests/test_genie_ontology_docs.py -q -k video`,
     revisión de `evidence/t10-video.md` y de la lista de comprobación; contraste
-    del valor con `benchmark/parity.json`/dashboard; `warehouses list`
-    antes/después; coste anotado en `docs/costs.md`.
+    del valor con la referencia calculada (y `benchmark/parity.json` si
+    aplica); `warehouses list` antes/después; coste anotado en `docs/costs.md`.
   - **Coste:** ventana SQL #3 (~0,43 €; techo parcial acumulado **≤ 1,94 €**,
     sin margen para ventanas extra sin aprobación).
   - **Estimación:** 1–2 h.
@@ -307,9 +318,11 @@ T-01 → T-02 → T-03 → T-04 → T-05 → T-06 → T-07 → T-08 → T-09 →
 
 - T-02 puede empezar tras T-01; T-03 y T-04 dependen de T-02.
 - T-05 depende de T-03/T-04; T-06 de T-05 (y de los spikes de T-01);
-  T-07 de T-06; T-08 de T-07; T-09 de T-08; T-10 de T-09 (y de la elección del
-  dato por la persona); T-11 de todo.
-- T-07 (deploy y run prod) y la elección del dato del vídeo requieren
+  T-07 de T-06; T-08 de T-07; T-09 de T-08; T-10 de T-09 (y del diseño y
+  aprobación de la pregunta natural no-KPI con cruce de tablas por la persona);
+  T-11 de todo.
+- T-07 (deploy y run prod), la pregunta/dato del vídeo y el diseño de
+  dominios/Pages (solo si convence tras explicar su beneficio) requieren
   aprobación/petición explícita de la persona; el merge a `main`, el tag y el
   borrado de la rama también (el push de la rama sigue la política vigente de
   `AGENTS.md`).

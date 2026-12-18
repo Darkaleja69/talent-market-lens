@@ -5,6 +5,15 @@
 > Decisiones de alcance y presupuesto confirmadas por la persona el 2026-12-17
 > (ver cabecera de `spec.md`).
 >
+> **Decisiones de la persona (2026-12-18):** (1) los 3 candidatos de dato de
+> T-01 (Total Job Offers, Remote-Friendly Share, demanda de Python) **no son
+> válidos para el vídeo**; quedan como prueba/humo y el vídeo usará una
+> **pregunta natural no-KPI que relacione varias tablas**, a diseñar y aprobar
+> antes de T-10; (2) **dominios y Pages** solo se diseñan si, tras explicar a la
+> persona su beneficio concreto para el proyecto, esta queda convencida; si no,
+> no se amplía alcance y se registra desviación aprobada en `convergence.md`
+> (RF-8).
+>
 > **Actualización T-01 (2026-12-18) tras los spikes (evidencia en
 > `evidence/t01-baseline.md`):**
 > - **Genie Agent como código confirmado:** CLI v1.21.0 soporta
@@ -245,13 +254,18 @@ puede ajustar nombres de fichero manteniendo esta estructura).
      orquestador/CLI); si no hay permiso o el workspace no lo permite,
      desviación aprobada por la persona documentada en `convergence.md` y pasos
      manuales en RUNBOOK.
+   - **Condición de aprobación (2026-12-18):** antes de diseñar y declarar
+     dominios/Pages, el orquestador explica a la persona su beneficio concreto
+     para el proyecto; solo si le convence se diseñan. Si no, no se implementan
+     y RF-8 queda como desviación aprobada (sin bloquear el resto de la spec).
 6. **Benchmark y vídeo**:
    - `benchmark/questions.json` + ejecución contra el agente de prod en ventanas
      SQL acotadas; evidencia saneada por pregunta (pregunta, SQL/lógica usada,
      valor esperado, valor obtenido, tolerancia, resultado).
-   - Vídeo: guion en inglés de 60–90 s, dato concreto elegido por la persona
-     (3 candidatos de T-01), prompts exactos, valor esperado, checklist de
-     grabación y evidencia de la grabación.
+   - Vídeo: guion en inglés de 60–90 s, **pregunta natural no-KPI aprobada por
+     la persona que relacione varias tablas** (los 3 candidatos de T-01 solo
+     son prueba/humo), prompts exactos, valor esperado calculado contra
+     export/Gold, checklist de grabación y evidencia de la grabación.
 
 ## 4. Flujo de aplicación y política de errores
 
@@ -290,10 +304,12 @@ puede ajustar nombres de fichero manteniendo esta estructura).
 5. T-09 (prod): **ventana SQL #2** para el benchmark completo de 15–20
    preguntas; si alguna falla, corregir instrucciones/metric views/agente y
    repetir dentro de la misma ventana o, si se agota, parar y pedir aprobación.
-6. T-10: **ventana SQL #3** para el contraste del dato del vídeo y la
-   grabación por la persona (en inglés, 60–90 s); si la persona puede grabar en
-   la misma ventana que el benchmark, mejor; si no, es la tercera y última
-   ventana sin nueva aprobación.
+6. T-10: **ventana SQL #3** para el contraste de la pregunta natural no-KPI
+   con cruce de tablas y la grabación por la persona (en inglés, 60–90 s;
+   antes de T-10 hay que diseñar y aprobar la pregunta; los 3 candidatos de
+   T-01 no sirven para el vídeo); si la persona puede grabar en la misma
+   ventana que el benchmark, mejor; si no, es la tercera y última ventana sin
+   nueva aprobación.
 7. T-11: RUNBOOK, `docs/costs.md`, docs, convergencia y cierre.
 
 Cada ventana SQL empieza con `databricks warehouses list --profile vs_code -o
@@ -320,8 +336,9 @@ despertar del 2X-Small = 10 min facturables).
 - Benchmark: una fila por pregunta con filtros/joins aplicados, resultado y
   valor obtenido (saneado); ≥ 50 % de preguntas con 2+ filtros o cruce entre
   tablas; `evidence/t09-benchmark.md`.
-- Vídeo: `evidence/t10-video.md` con guion, prompts, valor esperado, valor
-  observado, duración y ubicación del fichero/enlace; sin PII.
+- Vídeo: `evidence/t10-video.md` con guion, pregunta natural no-KPI con cruce
+  de tablas y su cálculo/referencia, prompts, valor esperado, valor observado,
+  duración y ubicación del fichero/enlace; sin PII.
 - Evidencia saneada en `specs/016-Genie-Ontology/evidence/`; sin tokens, SAS,
   correos, IDs de cuenta ni `description_clean`.
 - `python databricks_notebooks/genie_ontology/cli.py convergence --check
@@ -334,10 +351,10 @@ despertar del 2X-Small = 10 min facturables).
 | Falta permiso `ASSIGN` sobre `system.certification_status` | Spike T-01: la política existe (`certified`/`deprecated`), pero `ASSIGN` es `[NO VERIFICADO]` (el perfil es workspace admin, no consta account admin; permisos en Account Access Control Proxy/UI); si falta, bloqueo y aviso a la persona (no sustituir por tag propio sin aprobación) |
 | Sintaxis/versión de metric views o ejecución no soportada en el workspace | Spike T-01: docs confirman DBR 17.3 + YAML 1.1 para creación y metadatos de agente (clúster del job en 17.3); evitar features >17.3; prueba mínima en clúster de job en T-05 (`[NO VERIFICADO]` hasta entonces) |
 | API/CLI/bundle sin soporte para versionar Genie Agents | Confirmado en T-01: sí hay soporte (`resources.genie_spaces` + `.geniespace.json` serialized_space v2 con metric_views, o CLI `genie`); fallback UI solo si T-06 falla |
-| Dominios/Pages no disponibles o sin permisos en el workspace | T-01: REST disponible y sin objetos propios; creación exige tag gobernado + dominio (account-level) y permisos de escritura `[NO VERIFICADO]` hasta T-06; desviación aprobada por la persona si falla |
+| Dominios/Pages no aprobados, no disponibles o sin permisos en el workspace | Decisión 2026-12-18: explicar antes el beneficio concreto a la persona; solo se diseñan si le convence. T-01: REST disponible y sin objetos propios; creación exige tag gobernado + dominio (account-level) y permisos de escritura `[NO VERIFICADO]` hasta T-06; si no se aprueban o falla, desviación aprobada en `convergence.md` |
 | Límite de objetos por agente | Confirmado en docs oficiales (T-01): 50 objetos por agente (tablas, vistas o metric views; no fijo/ampliable) y las metric views cuentan; solo gold expuestas + metric views (≤ ~20 previstos), validación de recuento en tests y evidencia |
 | Paridad dashboard ≠ metric views por filtros/redondeo | Inventario de medidas/filtros en T-01; `benchmark/parity.json` con `data_date` 2026-12-16 y tolerancias declaradas; refrescar/medir contra el mismo snapshot antes de T-05/T-07/T-10; discrepancia = fallo bloqueante hasta resolver |
-| Deriva semanal del snapshot frente a `parity.json` | `parity.json` registra `data_date`; T-03/T-04 definen el refresco/contraste contra el mismo `data_date` (o fallo explícito si no coincide) y T-10 re-mide el dato del vídeo antes de grabar |
+| Deriva semanal del snapshot frente a `parity.json` | `parity.json` registra `data_date`; T-03/T-04 definen el refresco/contraste contra el mismo `data_date` (o fallo explícito si no coincide) y T-10 re-mide la pregunta del vídeo y su valor esperado antes de grabar |
 | KPIs de IA ausentes en el dashboard | T-01: el pbip no referencia `ai_*` y la cobertura IA del export es baja (62 prod / 6 dev al 2026-12-16); las preguntas de IA/tendencia del benchmark se definen sobre `fact_offers.ai_*` con `NULL` ≠ `false` y esperado calculado del export |
 | No determinismo de Genie en el benchmark | Preguntas con gramática y entidades claras, tolerancias declaradas, reintento documentado dentro de la ventana; registrar siempre el resultado |
 | Coste cerca del techo: 3 ventanas (1,29 €) + DBU ≤ 0,65 € = 1,94 € de 2 € | Máximo 3 despertares sin aprobación y techos parciales por run (dev ≤ 0,40 €, prod ≤ 0,25 €); agrupar benchmark y grabación si es posible (ahorra 0,43 €); `STOPPED` antes/después; parar y pedir aprobación si se agota el techo o se amenaza con superarlo, incluido cualquier cargo propio observado de Genie Agent |

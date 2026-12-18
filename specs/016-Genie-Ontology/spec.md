@@ -32,8 +32,19 @@
 >   con SQL; ofertas de IA en remoto en España el último mes). Las metric views
 >   y la configuración del agente expondrán las dimensiones y joins necesarios.
 > - **Vídeo:** en **inglés**, 60–90 s, lo graba la persona; la spec entrega
->   guion, prompts, valor esperado y checklist. El dato concreto sale de 3
->   candidatos que el orquestador propone en T-01 y elige la persona.
+>   guion, prompts, valor esperado y checklist.
+> - **Vídeo con cruce de tablas y pregunta no-KPI (decisión 2026-12-18):** las 3
+>   preguntas/datos candidatos de T-01 (Total Job Offers, Remote-Friendly Share,
+>   demanda de Python) **no son válidos para el vídeo**; pueden usarse como
+>   prueba/humo, pero la pregunta del vídeo debe ser una pregunta natural que
+>   cualquier persona haría, que obligue al agente a **relacionar datos de
+>   varias tablas** y que **no sea un KPI existente del informe/dashboard**; su
+>   diseño y valor esperado se cierran antes de T-10.
+> - **Dominios y Pages (decisión 2026-12-18):** antes de diseñarlos o
+>   implementarlos, el orquestador debe explicar a la persona su beneficio
+>   concreto para el proyecto; solo se diseñan si la persona queda convencida.
+>   Hasta entonces no se amplía alcance; si se descartan, se registra como
+>   desviación aprobada en `convergence.md` (RF-8).
 > - **Presupuesto operativo:** techo **≤ 2 €** (DBU de jobs + ventanas de SQL
 >   warehouse, máximo 3 despertares); 0 € de tokens de IA.
 >
@@ -56,8 +67,9 @@ El dashboard de referencia es `Job_Offers_Dashboard.pbip` (Power BI, modo
 Import) sobre el export `gold/pbi_export` (`fact_offers` con 50 columnas, sin
 tablas puente; `gold/pbi_export_dev` en dev). El resultado final de la spec es
 una prueba pública del proyecto entero: un **vídeo en inglés** en el que la
-persona pregunta a Genie por **un dato concreto del dashboard** y la respuesta
-coincide con el valor del informe.
+persona pregunta a Genie una pregunta natural que **relaciona varias tablas**
+(no un KPI ya existente del informe) y la respuesta coincide con el valor
+esperado calculado contra el export/Gold.
 
 **Objetivo (resultado único):** una **ontología de Genie versionada en Git y
 aplicada de forma idempotente a Unity Catalog** (metric views YAML en gold,
@@ -65,7 +77,7 @@ certificación oficial de tablas gold y metric views, dominios y Pages) más
 Genie Agents alineados en prod y dev (instrucciones, sinónimos ES/EN, ejemplos
 y joins) que responden un **benchmark de 15–20 preguntas de negocio** con cifras
 conformes al dashboard/export, demostrado con un **vídeo en inglés** de 60–90 s
-con un dato concreto contrastado.
+con una pregunta natural que cruza tablas y un valor esperado contrastado.
 
 ## Fuera de alcance
 
@@ -177,10 +189,11 @@ actualiza `convergence.md` manteniendo la prueba equivalente.
 
 - **RF-8 — Dominios y Pages de Unity Catalog.** El repo deberá declarar los
   dominios y Pages de Unity Catalog del proyecto (catálogo, esquemas, tablas
-  gold expuestas y agente) y aplicarlos de forma idempotente si el workspace y
-  los permisos lo permiten; si la funcionalidad no está disponible o falta
-  permiso, se documentará la desviación aprobada por la persona en
-  `convergence.md`. *Verificable con:*
+  gold expuestas y agente) **solo si la persona aprueba su diseño tras
+  explicarle su beneficio concreto** y aplicarlos de forma idempotente si el
+  workspace y los permisos lo permiten; si no se aprueba, la funcionalidad no
+  está disponible o falta permiso, se documentará la desviación aprobada por la
+  persona en `convergence.md`. *Verificable con:*
   `python -m pytest databricks_notebooks/tests/test_genie_ontology_validate.py -q -k "domains or pages"`,
   CLI/API de solo lectura y evidencia en `evidence/t01-baseline.md`,
   `evidence/t06-dev-agent.md` y `evidence/t08-prod-agent.md`.
@@ -230,16 +243,19 @@ actualiza `convergence.md` manteniendo la prueba equivalente.
   y revisión de `docs/costs.md`.
 
 - **RF-13 — Vídeo en inglés.** La spec deberá entregar el guion en inglés
-  (60–90 s), el dato concreto del dashboard elegido por la persona entre los 3
-  candidatos de T-01, los prompts exactos, el valor esperado, el checklist de
-  grabación y la evidencia de la grabación realizada por la persona (enlace o
-  ruta, duración, prompts y valor observado, sin PII); el valor de la respuesta
-  de Genie de prod deberá coincidir con el del dashboard. *Verificable con:*
+  (60–90 s), una **pregunta natural que relacione varias tablas y que no sea
+  un KPI existente del informe/dashboard** (elegida por la persona; los 3
+  candidatos de T-01 quedan solo como prueba/humo), los prompts exactos, el
+  valor esperado calculado contra export/Gold, el checklist de grabación y la
+  evidencia de la grabación realizada por la persona (enlace o ruta, duración,
+  prompts y valor observado, sin PII); el valor de la respuesta de Genie de
+  prod deberá coincidir con ese valor esperado/referencia. *Verificable con:*
   `python -m pytest databricks_notebooks/tests/test_genie_ontology_docs.py -q -k video`
   (valida los campos de `evidence/t10-video.md`: guion en inglés, prompts,
-  duración 60–90 s, valor esperado y observado, ubicación y checklist, y que el
-  valor observado coincide con `benchmark/parity.json`) y revisión de la
-  grabación por la persona.
+  duración 60–90 s, pregunta no-KPI con cruce de tablas, valor esperado y
+  observado, ubicación y checklist, y que el valor observado coincide con la
+  referencia calculada registrada en la evidencia y en `benchmark/parity.json`
+  si aplica) y revisión de la grabación por la persona.
 
 - **RF-14 — Documentación y cierre.** `docs/RUNBOOK.md` (paso manual tras
   cambios de metric views/agente), `AGENTS.md` (propuesta a la persona antes de
@@ -270,8 +286,8 @@ actualiza `convergence.md` manteniendo la prueba equivalente.
    por la persona), en ES y EN, con al menos la mitad de las preguntas con 2+
    filtros o cruces entre tablas y los ejemplos obligatorios de RF-10.
 6. El vídeo en inglés de 60–90 s está grabado por la persona y la respuesta de
-   Genie coincide con el dato concreto del dashboard; evidencia registrada sin
-   PII.
+   Genie coincide con el valor esperado de una pregunta natural que cruza
+   tablas y no es un KPI del dashboard; evidencia registrada sin PII.
 7. Coste total ≤ 2 €, warehouse `STOPPED` fuera de ventanas, RUNBOOK/coste/docs
    actualizados y convergencia `--require-green` en verde.
 
@@ -295,7 +311,9 @@ actualiza `convergence.md` manteniendo la prueba equivalente.
   T-01/T-02.
 - Lista exacta de medidas y filtros del informe `Job_Offers_Dashboard.pbip` y
   valores de referencia del export `gold/pbi_export` (se inventarían en T-01).
-- Candidatos de dato concreto para el vídeo y sus valores exactos (T-01).
+- Candidatos de dato concreto para el vídeo y sus valores exactos (T-01;
+  **descartados para el vídeo** por decisión del 2026-12-18: solo prueba/humo;
+  nueva pregunta natural no-KPI con cruce de tablas por diseñar antes de T-10).
 - Si el fichero de vídeo se versiona en el repo, se guarda en almacenamiento
   externo o solo se enlaza (decisión de la persona en T-10).
 - Coste real por run del job `genie_ontology` y por ventana de SQL warehouse;

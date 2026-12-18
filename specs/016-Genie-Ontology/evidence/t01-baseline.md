@@ -289,6 +289,13 @@ El dashboard web público (`docs/dashboard`, por defecto todos los países) mues
 
 ## 6. 3 candidatos de dato concreto para el vídeo
 
+> **Decisión posterior de la persona (2026-12-18):** estos 3 candidatos
+> **quedan descartados como dato del vídeo**; pueden usarse solo como prueba o
+> humo. El vídeo debe mostrar una pregunta natural que **relacione varias
+> tablas** y que **no sea un KPI existente del informe/dashboard**, a diseñar y
+> aprobar antes de T-10 (ver `spec.md` RF-13, `tasks.md` T-10 y
+> `convergence.md`).
+
 Valores medidos en el snapshot prod `data_date 2026-12-16`; todos están presentes en el dashboard público y en el pbip, son agregados sin PII y contrastables. **Todos cambian con el job semanal**: en T-10 (ventana #3) hay que re-medir el valor contra el dashboard/export del momento y actualizar `benchmark/parity.json` antes de grabar (si no, el valor esperado quedaría desfasado).
 
 | # | Candidato | Valor exacto (data_date 2026-12-16) | Definición SQL / filtro | Dónde se ve | Por qué es estable |
@@ -359,9 +366,9 @@ Análisis offline de `databricks_notebooks/catalog_metadata/{model,validate,ddl}
 ### Pendientes para la persona
 
 - [ ] **Permiso `ASSIGN` sobre `system.certification_status`** (`[NO VERIFICADO]`): confirmar si el usuario es account admin o conceder `ASSIGN` al usuario/grupo en Catalog → Govern → Governed Tags → system.certification_status → Permissions (o aportar perfil de account para consultar el rule set). Sin `ASSIGN`, RF-5 se bloquea.
-- [ ] **Elegir el dato concreto del vídeo** entre los 3 candidatos de la sección 6 (C1 Total Job Offers, C2 Remote-Friendly Share, C3 skill Python) para T-10.
-- [ ] **Confirmar alcance account-level de dominios/Pages** antes de T-06: los dominios son account-level y requieren crear antes un tag gobernado propio; confirmar que se acepta y que, si los permisos de escritura fallan, se registra desviación aprobada.
-- [ ] **Estrategia de vigencia de `parity.json`**: el export/dashboard cambia cada semana (job domingos 23:00); `parity.json` lleva `data_date: 2026-12-16`. Propuesta: refrescar/medir la referencia contra el export del mismo `data_date` antes de T-05/T-07/T-09/T-10 (o hacer que el job de paridad exija y registre el mismo `data_date`); decidir en T-03/T-04. No bloquea T-02.
+- [x] ~~**Elegir el dato concreto del vídeo** entre los 3 candidatos de la sección 6~~ — **descartado por decisión de la persona (2026-12-18):** los 3 candidatos solo valen como prueba/humo; el vídeo usará una pregunta natural no-KPI que relacione varias tablas, a diseñar y aprobar antes de T-10.
+- [ ] **Explicar beneficio y obtener aprobación de dominios/Pages** antes de diseñarlos (decisión 2026-12-18): los dominios son account-level y requieren crear antes un tag gobernado propio; solo se diseñan si la persona queda convencida tras explicarle su beneficio; si no, desviación aprobada en `convergence.md`.
+- [x] ~~**Estrategia de vigencia de `parity.json`**~~: `parity.json` queda finalizado en T-03 con `data_date: 2026-12-16`; el contraste/refresco contra el export del mismo `data_date` antes de T-05/T-07/T-09/T-10 se mantiene como riesgo/regla del plan.
 - [ ] **`[NO VERIFICADO]`** factura real DBU/Azure, allowance/consumo/facturación de Genie Agent (0 cargos en T-01) y política de privacidad de Genie/partner-powered AI (heredados de 015).
 
 ### Decisiones propuestas para T-02 (y T-03/T-04)
