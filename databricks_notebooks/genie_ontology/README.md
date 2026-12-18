@@ -22,16 +22,18 @@ databricks_notebooks/genie_ontology/
 ├── render.py                         # render determinista del YAML 1.1 de Unity Catalog
 ├── ddl.py                            # diff/DDL idempotente puro + lectores puros del estado vivo
 ├── parity.py                         # consultas y evaluación de paridad contra benchmark/parity.json
-├── cli.py                            # CLI: validate, render, ddl --dry-run, convergence --check
+├── agent_space.py                    # generador determinista del serialized_space v2 y su validación
+├── cli.py                            # CLI: validate, render, agents, ddl --dry-run, convergence --check
 ├── metric_views/<name>.json          # 5–8 metric views (fuente de verdad editable)
 ├── metric_views/yaml/<name>.yaml     # YAML 1.1 versionado (artefacto derivado determinista)
 ├── certification.json                # tablas gold expuestas + todas las metric views a certificar
-├── ontology/domains.json             # dominio del catálogo aprobado (2026-12-18; se añade en T-06)
+├── ontology/domains.json             # dominio del catálogo aprobado (2026-12-18; aplicado en dev T-06)
 ├── ontology/pages/<name>.json        # 3 Pages aprobadas de Unity Catalog (dominio General)
 ├── agents/agent.json                 # configuración única del agente (parametrizada por catálogo)
-├── agents/instructions.md            # instrucciones del agente (ES/EN)
+├── agents/instructions.md            # instrucciones del agente (inglés; uso ES/EN)
 ├── agents/sample_questions.json      # preguntas de ejemplo bilingües
 ├── agents/joins.json                 # joins declarados del agente
+├── agents/spaces/<catalog>.geniespace.json  # serialized_space v2 renderizado (job_offers_dev, job_offers)
 ├── benchmark/questions.json          # benchmark de 15–20 preguntas en 5 categorías
 └── benchmark/parity.json             # valores de referencia del dashboard/export por KPI
 ```
@@ -292,9 +294,15 @@ dominio aprobado se declare en `ontology/domains.json`, la sección se valida y
 pasa a ser exigida por `--require-complete`. Si la escritura REST del dominio o
 de las Pages fallara por permisos o disponibilidad, se documentará desviación
 aprobada y pasos UI en `docs/RUNBOOK.md` sin bloquear Pages ni el resto
-(RF-8). El estado por defecto de las 3 Pages es `DRAFT` porque publicar requiere
-permisos de Page Manager/Domain Admin (`[NO VERIFICADO]` hasta T-06); cambiar a
-`PUBLISHED` cuando se confirmen los permisos.
+(RF-8). En T-06 se confirmaron los permisos de publicación en dev: las 3 Pages
+quedaron en `PUBLISHED` por REST (`PATCH` de `state`) y ese es su estado
+versionado actual; `DRAFT` sigue permitido por el contrato para borradores.
+El dominio declarado (`name: job_offers`, `tag_key: job_offers_domain`) exige
+una política de tag gobernado previa (p. ej. `job_offers_domain`) y se crea por
+REST con un `domain_id` RFC-1034 derivado del `name` (minúsculas, dígitos y
+guiones: `job-offers`), por lo que el recurso vivo es `domains/<id>` y el diff
+lo resuelve por `tag_key`; `display_name`/sinónimos/objetos del dominio son
+contrato/UI (la API de dominios no los expone por REST, T-01).
 
 ## 6. `agents/`
 
@@ -317,6 +325,45 @@ permisos de Page Manager/Domain Admin (`[NO VERIFICADO]` hasta T-06); cambiar a
   referenciadas deben existir en gold y las columnas de `on` deben existir en
   las tablas enlazadas cuando ambos lados son tablas gold (si un lado es una
   metric view, la comprobación de columnas se completará en T-04/T-06).
+- **Render como código (`agent_space.py` + `cli.py agents`):** los 4 ficheros
+  anteriores son la fuente única; `cli.py agents --config-dir <dir> --catalog
+  <catalog|all>` renderiza de forma determinista `agents/spaces/<catalog>.geniespace.json`
+  (objeto JSON de `serialized_space` v2; `--check` verifica sincronización como
+  `render --check`). Reglas del render:
+  - `data_sources.tables` y `data_sources.metric_views` con `identifier`
+    `<catalog>.gold.<name>` (solo gold; el catálogo se resuelve desde el
+    parámetro `--catalog`, nunca se escribe en `agents/`), ordenados por
+    `identifier`.
+  - `config.sample_questions`: una entrada por idioma (`es` y `en`) de cada par
+    de `sample_questions.json`, ordenadas por `id`.
+  - `instructions.text_instructions`: 1 elemento con el contenido de
+    `instructions.md` (≤ 25 000 caracteres).
+  - `instructions.join_specs`: un elemento por join con `left`/`right`
+    (`identifier` `<catalog>.gold.<name>` y `alias` = nombre de la tabla/vista)
+    y `sql` de exactamente 2 elementos: condición con aliases entre backticks
+    (p. ej. `` `fact_offer_skills`.`JobID` = `fact_offers`.`job_id` ``) y
+    `--rt=FROM_RELATIONSHIP_TYPE_<CARDINALIDAD>--`.
+  - IDs hex de 32 caracteres en minúscula deterministas
+    (`sha256("<agente>:<tipo>:<clave>")[:32]`), únicos dentro de cada espacio y
+    estables entre catálogos; arrays ordenados por `id`/`identifier`; límites
+    de 25 000 caracteres por cadena y 10 000 elementos por array; ≤ 50 objetos
+    (`tables` + `metric_views`). Sin `description_clean` ni PII (la validación
+    del espacio escanea el contenido salvo los campos `id`).
+- **Bundle como código:** `resources/genie_ontology.genie_space.yml` declara
+  `resources.genie_spaces.talent_market_lens` con el título/descripción de
+  `agent.json`, `warehouse_id` del `Serverless Starter Warehouse`,
+  `parent_path` bajo `${workspace.current_user.userName}` y
+  `file_path: ../databricks_notebooks/genie_ontology/agents/spaces/${var.catalog}.geniespace.json`.
+  `databricks bundle deploy -t dev|prod` crea o actualiza el espacio (no
+  ejecuta el job ni SQL ni despierta el warehouse; solo lo asocia). En modo
+  development el bundle prefija el título con su etiqueta de usuario; en prod
+  usa el título versionado. La exportación viva (`databricks genie get-space
+  <id> --include-serialized-space`) normaliza `data_sources.metric_views` a
+  `data_sources.tables` (los 17 identificadores ordenados) y parte
+  `text_instructions.content` en líneas, preservando IDs, joins y preguntas
+  (verificado en dev, T-06); la fuente de verdad sigue siendo `agents/`.
+  Fallback manual/UI solo si el bundle no pudiera aplicarse: `docs/RUNBOOK.md`
+  §9.12.
 
 ## 7. `benchmark/`
 
@@ -413,6 +460,10 @@ python databricks_notebooks/genie_ontology/cli.py validate --config-dir databric
 python databricks_notebooks/genie_ontology/cli.py render --config-dir databricks_notebooks/genie_ontology
 python databricks_notebooks/genie_ontology/cli.py render --check --config-dir databricks_notebooks/genie_ontology
 
+# Regenerar / comprobar los espacios de agente (.geniespace.json) versionados
+python databricks_notebooks/genie_ontology/cli.py agents --config-dir databricks_notebooks/genie_ontology --catalog all
+python databricks_notebooks/genie_ontology/cli.py agents --config-dir databricks_notebooks/genie_ontology --catalog all --check
+
 # Plan DDL/REST dry-run contra un snapshot del estado vivo (offline, sin red)
 python databricks_notebooks/genie_ontology/cli.py ddl --dry-run --config-dir databricks_notebooks/tests/fixtures/genie_ontology/valid --catalog job_offers_dev --live-state databricks_notebooks/tests/fixtures/genie_ontology/live/valid_live_state.json
 
@@ -426,9 +477,10 @@ python databricks_notebooks/genie_ontology/cli.py ddl --dry-run --config-dir dat
 python databricks_notebooks/genie_ontology/cli.py convergence --check specs/016-Genie-Ontology/convergence.md
 python databricks_notebooks/genie_ontology/cli.py convergence --check specs/016-Genie-Ontology/convergence.md --require-green
 
-# Tests offline de validador y DDL/REST
+# Tests offline de validador, DDL/REST y agente/dominio/serialized_space
 python -m pytest databricks_notebooks/tests/test_genie_ontology_validate.py -q
 python -m pytest databricks_notebooks/tests/test_genie_ontology_ddl.py -q
+python -m pytest databricks_notebooks/tests/test_genie_ontology_agents.py -q
 ```
 
 `ddl --dry-run` calcula el diff real y **no aplica nada**: sin `--live-state`
@@ -505,9 +557,12 @@ definición canónica. El plan devuelve:
   2026-12-18) y se declara en `ontology/domains.json` (se implementa en dev
   T-06 y prod T-08 junto con las 3 Pages). Si `ontology/domains.json` existe,
   por cada dominio se busca el dominio vivo por `tag_key`: si falta,
-  `POST /api/2.0/domains?domain_id=<name>` con `tag_key` y `description`; si
-  existe con otra descripción, `PATCH /api/2.0/domains/<id>` con
-  `update_mask=description`. El resto de campos del dominio (display name,
+  `POST /api/2.0/domains?domain_id=<domain-id>` con `tag_key` y `description`,
+  donde `<domain-id>` es el `name` declarado pasado a RFC-1034 (guiones en vez
+  de guiones bajos: `job_offers` → `job-offers`); si existe con otra
+  descripción, `PATCH /api/2.0/domains/<id>` con `update_mask=description`
+  (el recurso vivo se resuelve por `tag_key`, su `name` puede ser
+  `domains/<domain-id>`). El resto de campos del dominio (display name,
   sinónimos, objetos) son contrato/alcance y no se aplican por REST (T-01:
   limitaciones de la API); el dominio de sistema `General` no se crea ni
   modifica. Si la escritura REST fallara por permisos o disponibilidad, se
@@ -563,6 +618,15 @@ definición canónica. El plan devuelve:
   `catalog: ${var.catalog}` y `config_dir`, clúster de job single-node
   (`Standard_D4ds_v4`, DBR `17.3.x-scala2.13`, `is_single_node: true`), sin SQL
   warehouse y sin tocar el job `elt`.
+- **Genie Agent (bundle):** `resources/genie_ontology.genie_space.yml`, clave
+  `talent_market_lens`; `bundle deploy -t dev|prod` crea/actualiza el Genie
+  space desde `agents/spaces/${var.catalog}.geniespace.json` (`file_path`);
+  no ejecuta el job, no ejecuta SQL ni despierta el warehouse (solo asocia el
+  `warehouse_id`). El agente no forma parte del plan DDL/REST del wrapper; se
+  gestiona con `cli.py agents` + `bundle deploy`. Verificación de solo lectura:
+  `databricks genie list-spaces` y `get-space <id> --include-serialized-space`.
+  Procedimiento, coste de las preguntas (ventanas SQL) y fallback manual/UI en
+  `docs/RUNBOOK.md` §9.12.
 
 Validación/ejecución manual del job: `databricks bundle validate -t dev
 --profile vs_code`, `databricks bundle deploy -t dev --profile vs_code`,
@@ -579,11 +643,14 @@ ejecuta desde T-04).
   sincronización YAML) para probar el código de salida 1 de la CLI.
 - `.../live/valid_live_state.json`: snapshot sintético del estado vivo que
   coincide con el fixture `valid/` (tablas gold, metric views con su YAML
-  renderizado para `job_offers_dev`, dominio `job_offers` y Page existente)
-  para probar la idempotencia (0 cambios) del diff DDL/REST.
+  renderizado para `job_offers_dev`, dominio declarado `job_offers` con
+  recurso vivo `domains/job-offers` y Page existente) para probar la
+  idempotencia (0 cambios) del diff DDL/REST.
 - `.../convergence_pending.md`: matriz con las 14 filas en `Pendiente` para
   probar `convergence --check` (0) y `--require-green` (1).
 
 Tests offline: `databricks_notebooks/tests/test_genie_ontology_validate.py`
-(contrato/CLI) y `databricks_notebooks/tests/test_genie_ontology_ddl.py`
-(diff/DDL, certificación, dominios/Pages, referencias rotas, paridad, job).
+(contrato/CLI), `databricks_notebooks/tests/test_genie_ontology_ddl.py`
+(diff/DDL, certificación, dominios/Pages, referencias rotas, paridad, job) y
+`databricks_notebooks/tests/test_genie_ontology_agents.py` (agente, dominio,
+privacidad, `serialized_space` v2, `.geniespace.json` y recurso bundle).

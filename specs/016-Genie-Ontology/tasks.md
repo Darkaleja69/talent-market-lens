@@ -225,11 +225,12 @@
   - **Objetivo:** aplicar y verificar las **3 Pages aprobadas** ya
     versionadas en T-04 (`ontology/pages/*.json`: metodología/frescura; modelo
     semántico/KPIs; relaciones entre tablas y recetas ES/EN; sin PII ni la
-    columna interna prohibida; dominio de sistema `General`, estado `DRAFT`
-    hasta confirmar permisos de publicación) por REST en dev
+    columna interna prohibida; dominio de sistema `General`, estado vigente
+    `PUBLISHED` tras confirmar permisos de publicación en T-06; el objetivo
+    inicial partía de `DRAFT`) por REST en dev
     (`/api/2.0/knowledge/pages`), y el **dominio del catálogo aprobado**
     (declarado/implementado en `ontology/domains.json`, con su tag gobernado
-    si aplica y aplicado por REST `/api/2.0/domains`; verificado en dev);
+    y aplicado por REST `/api/2.0/domains`; verificado en dev);
     si falla la escritura REST de Pages o del dominio por permisos o
     disponibilidad, documentar desviación aprobada y pasos UI en RUNBOOK sin
     bloquear el resto; crear el Genie Agent de dev (config versionada en `agents/` o
@@ -248,6 +249,31 @@
     **≤ 0,83 €** (T-05 ≤ 0,40 € + T-06 ~0,43 €).
   - **Estimación:** 2–3 h. **Punto de parada: revisar `git log -p` del grupo
     T-04..T-06.**
+  - **Resultado T-06 (2026-12-18, evidencia en `evidence/t06-dev-agent.md`):**
+    `agents/` versionado (`agent.json` 17 objetos certificados = 11 tablas
+    gold + 6 metric views; `instructions.md` en inglés con enrutado/frescura/
+    ES-EN/filtros-cruces/privacidad; 6 pares ES/EN; 12 joins con cardinalidad
+    y columnas gold) y `serialized_space` v2 determinista en
+    `agents/spaces/{job_offers_dev,job_offers}.geniespace.json` (`agent_space.py`
+    + `cli.py agents --check` rc=0); recurso bundle
+    `resources/genie_ontology.genie_space.yml` (`genie_spaces.talent_market_lens`)
+    desplegado en dev (Created; 21 ficheros; sin ejecutar job ni SQL); export
+    `get-space --include-serialized-space` verificado (17 identificadores
+    `job_offers_dev.gold.*`; la API normaliza `metric_views` dentro de
+    `tables` y el texto en líneas, preservando IDs, joins y preguntas).
+    Dominio `ontology/domains.json` aplicado: política de tag gobernado
+    `job_offers_domain` + dominio `domains/job-offers` (`domain_id` RFC-1034;
+    `ddl.domain_resource_id` + tests); 3 Pages verificadas por `GET` detalle y
+    publicadas (`PUBLISHED`) por REST (permisos confirmados); `ddl --dry-run`
+    dev **0 changes**. Humo ventana SQL #1: 4 preguntas ES/EN agrupadas
+    (~14:42:57–14:45:25 UTC; `warehouses list` `STOPPED` antes; parada
+    explícita y `STOPPED` después): 291 ofertas (ES y EN), 36 500 EUR
+    (skill+rol+país+mes) y Randstad (empresa+skill), conformes con la
+    referencia dev de T-05. Coste T-06 **~0,43 €** estimados (factura real
+    `[NO VERIFICADO]`; 1/3 ventanas; acumulado ~0,85 € de 2 €), anotado en
+    `docs/costs.md`. Tests offline **15 + 44 + 111 = 170 passed**; `validate`,
+    `render --check`, `agents --check` y `convergence --check` rc=0. Pendiente
+    `verifier`, prod T-07/T-08, benchmark T-09, vídeo T-10 y factura real.
 
 ## 3. Prod, agente prod y benchmark
 

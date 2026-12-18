@@ -7,6 +7,7 @@ no network) or from the Databricks CLI REST reads (no SQL warehouse).
 Usage:
     python databricks_notebooks/genie_ontology/cli.py validate --config-dir <dir> [--gold-metadata <json>] [--require-complete]
     python databricks_notebooks/genie_ontology/cli.py render --config-dir <dir> [--check]
+    python databricks_notebooks/genie_ontology/cli.py agents --config-dir <dir> --catalog <catalog|all> [--check]
     python databricks_notebooks/genie_ontology/cli.py ddl --dry-run --config-dir <dir> [--catalog <name>] [--gold-metadata <json>] [--live-state <json>] [--profile <name>] [--json]
     python databricks_notebooks/genie_ontology/cli.py convergence --check <convergence.md> [--require-green]
 """
@@ -21,7 +22,7 @@ import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from genie_ontology import ddl, loader, model, render, validate  # noqa: E402
+from genie_ontology import agent_space, ddl, loader, model, render, validate  # noqa: E402
 
 
 def _print_json(payload):
@@ -132,6 +133,115 @@ def _render(args):
         f"YAML versionado regenerado: {len(rendered)} fichero(s) en "
         f"'{model.METRIC_VIEWS_YAML_DIR}/' con catálogo "
         f"'{model.CATALOG_PLACEHOLDER}'.",
+        file=sys.stderr,
+    )
+    return 0
+
+
+def _agents(args):
+    try:
+        bundle = loader.load_config_dir(args.config_dir)
+        gold_metadata = loader.load_gold_metadata()
+        report = validate.validate_bundle(bundle, gold_metadata, require_complete=False)
+        if not report["ok"]:
+            print(
+                "Espacios del agente imposibles: la configuración tiene "
+                f"{len(report['errors'])} error(es).",
+                file=sys.stderr,
+            )
+            for error in report["errors"]:
+                print(f"  - {error['path']}: {error['message']}", file=sys.stderr)
+            return 1
+        raw_catalog = args.catalog
+        if raw_catalog == "all":
+            catalogs = sorted({model.DEV_CATALOG, model.DEFAULT_CATALOG})
+        else:
+            agent_space.validate_catalog_name(raw_catalog)
+            catalogs = [raw_catalog]
+        rendered = {}
+        for catalog in catalogs:
+            space = agent_space.build_space_from_bundle(bundle, catalog)
+            problems = agent_space.check_serialized_space(space)
+            if problems:
+                print(
+                    f"Espacio del agente inválido para '{catalog}':",
+                    file=sys.stderr,
+                )
+                for problem in problems:
+                    print(f"  - {problem}", file=sys.stderr)
+                return 1
+            rendered[catalog] = agent_space.render_serialized_space(space)
+    except (loader.LoadError, ValueError) as exc:
+        print(f"Espacios del agente imposibles: {exc}", file=sys.stderr)
+        return 2
+    except OSError as exc:
+        print(
+            "Espacios del agente imposibles: no se pudo leer un fichero: " + str(exc),
+            file=sys.stderr,
+        )
+        return 2
+
+    if args.check:
+        mismatches = []
+        for catalog in sorted(rendered):
+            target = agent_space.space_file_path(args.config_dir, catalog)
+            label = f"{model.AGENT_SPACES_DIR}/{target.name}"
+            if not target.is_file():
+                mismatches.append(
+                    (
+                        label,
+                        f"falta el espacio del agente versionado de '{catalog}' "
+                        "(regenerar con cli.py agents)",
+                    )
+                )
+                continue
+            try:
+                existing = target.read_text(encoding="utf-8-sig")
+            except (OSError, UnicodeError) as exc:
+                print(
+                    f"Espacios del agente imposibles: no se pudo leer '{target}': {exc}",
+                    file=sys.stderr,
+                )
+                return 2
+            if agent_space.normalize_space_text(existing) != agent_space.normalize_space_text(
+                rendered[catalog]
+            ):
+                mismatches.append(
+                    (
+                        label,
+                        "el espacio del agente versionado no coincide con la "
+                        "configuración de agents/ (regenerar con cli.py agents)",
+                    )
+                )
+        if mismatches:
+            print(
+                f"Espacios del agente desincronizados: {len(mismatches)} problema(s).",
+                file=sys.stderr,
+            )
+            for path, message in mismatches:
+                print(f"  - {path}: {message}", file=sys.stderr)
+            return 1
+        print(
+            f"Espacios del agente sincronizados: {len(rendered)} fichero(s).",
+            file=sys.stderr,
+        )
+        return 0
+
+    target_dir = Path(args.config_dir) / model.AGENT_SPACES_DIR
+    try:
+        target_dir.mkdir(parents=True, exist_ok=True)
+        for catalog in sorted(rendered):
+            target = agent_space.space_file_path(args.config_dir, catalog)
+            target.write_bytes(rendered[catalog].encode("utf-8"))
+    except OSError as exc:
+        print(
+            f"Espacios del agente imposibles: no se pudo escribir el fichero: {exc}",
+            file=sys.stderr,
+        )
+        return 2
+    print(
+        f"Espacios del agente regenerados: {len(rendered)} fichero(s) en "
+        f"'{model.AGENT_SPACES_DIR}/' ({', '.join(sorted(rendered))}).",
         file=sys.stderr,
     )
     return 0
@@ -520,6 +630,30 @@ def build_parser():
         help="comprueba que el YAML versionado coincide con el render sin escribir",
     )
     render_parser.set_defaults(func=_render)
+
+    agents_parser = subparsers.add_parser(
+        "agents",
+        help=(
+            "regenera o comprueba los espacios de agente (.geniespace.json) "
+            "versionados a partir de agents/"
+        ),
+    )
+    agents_parser.add_argument(
+        "--config-dir",
+        required=True,
+        help="directorio de configuración con agents/ (p. ej. databricks_notebooks/genie_ontology)",
+    )
+    agents_parser.add_argument(
+        "--catalog",
+        required=True,
+        help="catálogo destino (nombre válido o 'all' para dev y prod)",
+    )
+    agents_parser.add_argument(
+        "--check",
+        action="store_true",
+        help="comprueba que los .geniespace.json versionados coinciden con el render sin escribir",
+    )
+    agents_parser.set_defaults(func=_agents)
 
     convergence_parser = subparsers.add_parser(
         "convergence", help="comprueba la matriz RF -> comando -> evidencia -> estado"

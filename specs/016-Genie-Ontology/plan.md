@@ -140,14 +140,13 @@
 > (`methodology_freshness`, `semantic_model_kpis`,
 > `table_relationships_recipes`) se versionan en `ontology/pages/*.json` con
 > `domain: "General"` (dominio de sistema `system.general_domain` ya existente,
-> T-01) y `state: "DRAFT"` (publicar exige permisos Page Manager/Domain Admin,
-> `[NO VERIFICADO]` hasta T-06); el dominio del catálogo está aprobado
-> (decisión 2026-12-18) y se implementará en `ontology/domains.json` y se
-> aplicará en dev (T-06) y prod (T-08); hasta T-06 no existe el fichero y las
-> Pages versionadas usan `General` (sistema). El contrato admite
-> `General` sin `domains.json` y `validate --require-complete` trata `domains`
-> como opcional mientras todas las Pages usen `General` (aviso; si alguna usa
-> un dominio propio, `domains.json` sigue siendo obligatorio). **Certificación
+> T-01); su estado vigente es `PUBLISHED` tras confirmarse en T-06 los permisos
+> de publicación (en T-04 partían como `DRAFT`); el dominio del catálogo está
+> aprobado (decisión 2026-12-18) y se implementa en `ontology/domains.json`
+> aplicándose en dev (T-06, `domains/job-offers`) y prod (T-08). El contrato
+> admite `General` sin `domains.json` y `validate --require-complete` trata
+> `domains` como opcional mientras todas las Pages usen `General` (aviso; si
+> alguna usa un dominio propio, `domains.json` sigue siendo obligatorio). **Certificación
 > real:** `certification.json` con las 11 tablas/vistas gold de negocio (sin
 > `v_ai_review_sample`, de operación/revisión) + las 6 metric views. **CLI
 > `ddl --dry-run`:** deja de ser stub; sin `--live-state <json>` lee el estado
@@ -229,6 +228,34 @@
 > wrapper con la llamada API 2.1 `[NO VERIFICADO]` hasta próximo run. En prod
 > la paridad es estricta y bloqueante también si falta `benchmark/parity.json`;
 > tests 44 + 111.
+>
+> **Actualización T-06 (2026-12-18) — agente dev, dominio/Pages y humo
+> (detalle en `evidence/t06-dev-agent.md`):** el Genie Agent se versiona en
+> `agents/` (instrucciones en inglés con enrutado, frescura, ES/EN, filtros y
+> cruces, privacidad; 6 pares bilingües; 12 joins con cardinalidad y columnas
+> gold; 11 tablas gold certificadas + 6 metric views = 17 ≤ 50) y se renderiza
+> de forma determinista a `agents/spaces/<catalog>.geniespace.json`
+> (`agent_space.py` + `cli.py agents`; `serialized_space` v2 con IDs hex32
+> deterministas, arrays ordenados, `text_instructions` único, `join_specs` con
+> backticks y `--rt=FROM_RELATIONSHIP_TYPE_...--`; dev y prod solo difieren en
+> el catálogo). El recurso bundle `resources/genie_ontology.genie_space.yml`
+> (`resources.genie_spaces.talent_market_lens`, `file_path` con
+> `${var.catalog}`) se desplegó en dev sin ejecutar el job ni SQL; la
+> exportación viva normaliza `metric_views` dentro de `data_sources.tables`
+> (17 ordenados) y parte las instrucciones en líneas, preservando IDs, joins y
+> preguntas. El dominio aprobado se aplica desde `ontology/domains.json` con
+> política de tag gobernado `job_offers_domain` y `domain_id` RFC-1034
+> derivado (`job_offers` → `job-offers`; `ddl.domain_resource_id` + tests);
+> las 3 Pages se verificaron por `GET` detalle y se **publicaron** por REST
+> (`PUBLISHED`; permisos confirmados). Humo en la ventana SQL #1 (4 preguntas
+> ES/EN en una ventana; warehouse `STOPPED` antes y tras parada explícita):
+> 291 ofertas (ES y EN), 36 500 EUR y Randstad, conformes con la referencia
+> dev de T-05. Coste ~0,43 € estimados (`[NO VERIFICADO]` factura real;
+> acumulado ~0,85 € de 2 €; 1/3 ventanas). Tests 111 + 44 + 15 = **170
+> passed**; `validate`, `render --check`, `agents --check`,
+> `ddl --dry-run` dev **0 changes** y `bundle validate -t dev` OK. Pendiente
+> `verifier`, prod (T-07/T-08), benchmark (T-09), vídeo (T-10) y ejecución del
+> wrapper/API 2.1 en un run `[NO VERIFICADO]` hasta T-07.
 
 ## 1. Arquitectura en una frase
 

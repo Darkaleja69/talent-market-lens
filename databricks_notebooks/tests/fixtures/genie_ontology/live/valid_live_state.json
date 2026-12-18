@@ -133,7 +133,7 @@
   },
   "domains": [
     {
-      "name": "domains/job_offers",
+      "name": "domains/job-offers",
       "tag_key": "job_offers_domain",
       "description": "Domain for the Talent Market Lens job offers ontology and certified gold assets.",
       "display_name": "Job Offers"
@@ -142,7 +142,7 @@
   "pages": [
     {
       "name": "pages/page-offers-overview",
-      "domain": "domains/job_offers",
+      "domain": "domains/job-offers",
       "display_name": "Job offers overview",
       "description": "Overview of the certified gold tables and metric views used by the Genie agent.",
       "body": "# Job offers overview\n\nUse the certified metric views in gold for aggregated answers and the certified gold tables only for drill-down. Answer in Spanish or English and always report counts, percentages and EUR salaries with the declared tolerances.\n",

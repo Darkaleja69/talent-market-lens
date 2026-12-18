@@ -211,14 +211,14 @@ def test_ddl_creates_missing_managed_objects_and_certification_statements():
     domain_op, page_op = rest_operations
     assert domain_op["method"] == "POST"
     assert domain_op["path"] == model.DOMAINS_REST_PATH == "/api/2.0/domains"
-    assert domain_op["query"] == {"domain_id": "job_offers"}
+    assert domain_op["query"] == {"domain_id": "job-offers"}
     assert domain_op["body"] == {
         "tag_key": "job_offers_domain",
         "description": "Domain for the Talent Market Lens job offers ontology and certified gold assets.",
     }
     assert page_op["method"] == "POST"
     assert page_op["path"] == "/api/2.0/knowledge/pages"
-    assert page_op["body"]["domain"] == "domains/job_offers"
+    assert page_op["body"]["domain"] == "domains/job-offers"
     assert page_op["body"]["display_name"] == "Job offers overview"
     assert page_op["body"]["state"] == "DRAFT"
     assert page_op["body"]["synonyms"] == ["resumen de ofertas", "offers overview"]
@@ -411,8 +411,10 @@ def test_ddl_domains_conditional_create_update_and_no_op_with_fixture():
     domain_op = plan["rest_operations"][0]
     assert domain_op["method"] == "POST"
     assert domain_op["path"] == "/api/2.0/domains"
-    assert domain_op["query"] == {"domain_id": "job_offers"}
+    assert domain_op["query"] == {"domain_id": "job-offers"}
     assert domain_op["body"]["tag_key"] == "job_offers_domain"
+    assert ddl.domain_resource_id("job_offers") == "job-offers"
+    assert ddl.domain_resource_id("job_offers_") == "job-offers"
 
     live = _live_state()
     live["domains"][0]["description"] = "Outdated description for the domain."
@@ -421,7 +423,7 @@ def test_ddl_domains_conditional_create_update_and_no_op_with_fixture():
     assert plan["changes"] == 1
     update_op = plan["rest_operations"][0]
     assert update_op["method"] == "PATCH"
-    assert update_op["path"] == "/api/2.0/domains/job_offers"
+    assert update_op["path"] == "/api/2.0/domains/job-offers"
     assert update_op["query"] == {"update_mask": "description"}
     assert update_op["body"]["description"].startswith("Domain for the Talent Market Lens")
     assert plan["summary"]["domain_update"] == 1
@@ -526,7 +528,7 @@ def test_ddl_fails_without_statements_when_page_domain_missing(tmp_path):
 
 # --- real repo content (certification and 3 approved Pages) ---------------
 def test_real_config_certification_and_three_pages_validate():
-    assert not (REAL_CONFIG / model.DOMAINS_FILE).exists()
+    assert (REAL_CONFIG / model.DOMAINS_FILE).exists()
     report = validate.validate_directory(REAL_CONFIG, require_complete=False)
     assert report["ok"] is True, report["errors"]
     assert report["errors"] == []
@@ -534,14 +536,15 @@ def test_real_config_certification_and_three_pages_validate():
     assert set(summary["sections_present"]) == {
         "metric_views",
         "certification",
+        "domains",
         "pages",
+        "agents",
         "benchmark_parity",
     }
-    assert set(summary["sections_missing"]) == {
-        "domains",
-        "agents",
-        "benchmark_questions",
-    }
+    assert set(summary["sections_missing"]) == {"benchmark_questions"}
+    assert summary["domains"] == ["job_offers"]
+    assert summary["agent"] == "talent_market_lens"
+    assert summary["agent_objects"] == 17
     expected_tables = sorted(
         name
         for name in _read_json(REAL_GOLD)["tables"]
@@ -566,7 +569,7 @@ def test_real_config_certification_and_three_pages_validate():
             "table_relationships_recipes",
         ]
     )
-    assert any(
+    assert not any(
         "dominio de sistema 'General'" in warning["message"]
         for warning in report["warnings"]
     )
@@ -578,7 +581,7 @@ def test_real_config_certification_and_three_pages_validate():
     assert all(obj["reason"].strip() for obj in certification["objects"])
 
 
-def test_real_config_pages_content_is_english_draft_and_private_safe():
+def test_real_config_pages_content_is_english_published_and_private_safe():
     pages_dir = REAL_CONFIG / model.PAGES_DIR
     files = sorted(pages_dir.glob("*.json"))
     assert [path.stem for path in files] == [
@@ -590,7 +593,7 @@ def test_real_config_pages_content_is_english_draft_and_private_safe():
         page = _read_json(path)
         assert page["name"] == path.stem
         assert page["domain"] == model.SYSTEM_DOMAIN_NAME
-        assert page["state"] == "DRAFT"
+        assert page["state"] == "PUBLISHED"
         assert page["description"].strip()
         assert len(page["body"]) >= 20
         serialized = json.dumps(page, ensure_ascii=False)
@@ -629,7 +632,12 @@ def test_real_config_plan_is_idempotent_with_matching_live_state(tmp_path):
                 "name": "domains/system-general-domain",
                 "tag_key": model.SYSTEM_DOMAIN_TAG_KEY,
                 "description": "General domain",
-            }
+            },
+            {
+                "name": "domains/job-offers",
+                "tag_key": bundle.domains["domains"][0]["tag_key"],
+                "description": bundle.domains["domains"][0]["description"],
+            },
         ],
         "pages": [],
     }
@@ -1181,7 +1189,7 @@ def test_cli_ddl_dry_run_prints_sql_and_rest_operations(tmp_path, capsys):
     captured = capsys.readouterr()
     assert code == 0
     assert "CREATE VIEW job_offers_dev.gold." in captured.out
-    assert "POST /api/2.0/domains?domain_id=job_offers" in captured.out
+    assert "POST /api/2.0/domains?domain_id=job-offers" in captured.out
     assert "POST /api/2.0/knowledge/pages" in captured.out
     assert "15 cambio(s)" in captured.err
 

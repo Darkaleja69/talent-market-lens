@@ -303,6 +303,20 @@ AGENT_JOIN_SIDE_REQUIRED_FIELDS = frozenset({"type", "name"})
 AGENT_JOIN_SIDE_ALLOWED_FIELDS = AGENT_JOIN_SIDE_REQUIRED_FIELDS
 AGENT_JOIN_SIDE_TYPES: Tuple[str, ...] = ("table", "metric_view")
 
+# Serialized Genie space v2 rendered from agents/ as code (README section 6).
+AGENT_SPACE_VERSION = 2
+AGENT_SPACES_DIR = "agents/spaces"
+AGENT_SPACE_FILE_SUFFIX = ".geniespace.json"
+AGENT_ID_HEX_LENGTH = 32
+AGENT_MAX_STRING_CHARS = 25000
+AGENT_MAX_ARRAY_ITEMS = 10000
+AGENT_JOIN_RELATIONSHIP_TYPES: Dict[str, str] = {
+    "many_to_one": "FROM_RELATIONSHIP_TYPE_MANY_TO_ONE",
+    "one_to_many": "FROM_RELATIONSHIP_TYPE_ONE_TO_MANY",
+    "one_to_one": "FROM_RELATIONSHIP_TYPE_ONE_TO_ONE",
+    "many_to_many": "FROM_RELATIONSHIP_TYPE_MANY_TO_MANY",
+}
+
 # --- Benchmark -------------------------------------------------------------
 BENCHMARK_CATEGORIES: Tuple[str, ...] = (
     "routing",

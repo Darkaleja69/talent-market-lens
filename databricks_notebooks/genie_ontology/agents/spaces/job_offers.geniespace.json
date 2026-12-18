@@ -1,0 +1,328 @@
+{
+  "config": {
+    "sample_questions": [
+      {
+        "id": "1ab571417939b872f8662a3531783d91",
+        "question": [
+          "How has Data Analyst demand in the Netherlands evolved by month?"
+        ]
+      },
+      {
+        "id": "2fc1753a56d60e43235f55a48ad81d3b",
+        "question": [
+          "How many Data Engineer offers are there in Spain in November 2026?"
+        ]
+      },
+      {
+        "id": "39a044701a6ae8f7186fd8ef00b8b544",
+        "question": [
+          "¿Cómo evoluciona la oferta de Data Analyst en Países Bajos por meses?"
+        ]
+      },
+      {
+        "id": "423f7f91c1878218cfa1649c2553a31b",
+        "question": [
+          "¿Cuál es el número total de ofertas y el porcentaje de ofertas con salario?"
+        ]
+      },
+      {
+        "id": "6374483681c392bf00c58c31788b5c8d",
+        "question": [
+          "What is the total number of job offers and the salary disclosure rate?"
+        ]
+      },
+      {
+        "id": "6b63e21106d9cb46c87e52de672fa0fa",
+        "question": [
+          "How many remote AI offers are there in Spain in the last month?"
+        ]
+      },
+      {
+        "id": "775335ee0b80b44a35f0b17be34d35a4",
+        "question": [
+          "What is the median salary for Data Engineer offers in Spain requiring Python in November 2026?"
+        ]
+      },
+      {
+        "id": "8ad4f4e697e44dd592097718c1b1cc5d",
+        "question": [
+          "¿Cuántas ofertas de IA en remoto hay en España en el último mes?"
+        ]
+      },
+      {
+        "id": "9344f4cb7d03db60878d01b237eaa45e",
+        "question": [
+          "¿Cuál es la mediana salarial de Data Engineer en España con Python en noviembre de 2026?"
+        ]
+      },
+      {
+        "id": "a5cc5866334e5727284c49655f0c7cb0",
+        "question": [
+          "¿Cuántas ofertas de Data Engineer hay en España en noviembre de 2026?"
+        ]
+      },
+      {
+        "id": "d37007de45d435b4f69e5d7deb108709",
+        "question": [
+          "Which company has the most Data Analyst offers in the Netherlands with SQL?"
+        ]
+      },
+      {
+        "id": "f319401fe5abb6d414edced45ba2f2a1",
+        "question": [
+          "¿Qué empresa tiene más ofertas de Data Analyst en Países Bajos con SQL?"
+        ]
+      }
+    ]
+  },
+  "data_sources": {
+    "metric_views": [
+      {
+        "identifier": "job_offers.gold.offer_ai_adoption"
+      },
+      {
+        "identifier": "job_offers.gold.offer_monthly_trend"
+      },
+      {
+        "identifier": "job_offers.gold.offer_salary"
+      },
+      {
+        "identifier": "job_offers.gold.offer_skills"
+      },
+      {
+        "identifier": "job_offers.gold.offer_volume"
+      },
+      {
+        "identifier": "job_offers.gold.offer_work_mode"
+      }
+    ],
+    "tables": [
+      {
+        "identifier": "job_offers.gold.companies_complete_catalog"
+      },
+      {
+        "identifier": "job_offers.gold.dim_calendar"
+      },
+      {
+        "identifier": "job_offers.gold.dim_currency"
+      },
+      {
+        "identifier": "job_offers.gold.dim_skill_list"
+      },
+      {
+        "identifier": "job_offers.gold.fact_offer_benefits"
+      },
+      {
+        "identifier": "job_offers.gold.fact_offer_certifications"
+      },
+      {
+        "identifier": "job_offers.gold.fact_offer_languages"
+      },
+      {
+        "identifier": "job_offers.gold.fact_offer_skills"
+      },
+      {
+        "identifier": "job_offers.gold.fact_offer_skills_ai"
+      },
+      {
+        "identifier": "job_offers.gold.fact_offers"
+      },
+      {
+        "identifier": "job_offers.gold.v_fact_offer_skills_all"
+      }
+    ]
+  },
+  "instructions": {
+    "join_specs": [
+      {
+        "id": "20688091b30a26c1a2777abc090fa575",
+        "left": {
+          "alias": "fact_offers",
+          "identifier": "job_offers.gold.fact_offers"
+        },
+        "right": {
+          "alias": "dim_currency",
+          "identifier": "job_offers.gold.dim_currency"
+        },
+        "sql": [
+          "`fact_offers`.`salary_currency` = `dim_currency`.`CurrencyCode`",
+          "--rt=FROM_RELATIONSHIP_TYPE_MANY_TO_ONE--"
+        ]
+      },
+      {
+        "id": "4e403d61f9517c1f60dcf52421e2a935",
+        "left": {
+          "alias": "fact_offer_skills",
+          "identifier": "job_offers.gold.fact_offer_skills"
+        },
+        "right": {
+          "alias": "fact_offers",
+          "identifier": "job_offers.gold.fact_offers"
+        },
+        "sql": [
+          "`fact_offer_skills`.`JobID` = `fact_offers`.`job_id`",
+          "--rt=FROM_RELATIONSHIP_TYPE_MANY_TO_ONE--"
+        ]
+      },
+      {
+        "id": "849ddc0178904dca1cef6c28328c92cd",
+        "left": {
+          "alias": "fact_offer_benefits",
+          "identifier": "job_offers.gold.fact_offer_benefits"
+        },
+        "right": {
+          "alias": "fact_offers",
+          "identifier": "job_offers.gold.fact_offers"
+        },
+        "sql": [
+          "`fact_offer_benefits`.`JobID` = `fact_offers`.`job_id`",
+          "--rt=FROM_RELATIONSHIP_TYPE_MANY_TO_ONE--"
+        ]
+      },
+      {
+        "id": "a2b47a0321178ed52cbc490aa97e31f4",
+        "left": {
+          "alias": "fact_offer_languages",
+          "identifier": "job_offers.gold.fact_offer_languages"
+        },
+        "right": {
+          "alias": "fact_offers",
+          "identifier": "job_offers.gold.fact_offers"
+        },
+        "sql": [
+          "`fact_offer_languages`.`JobID` = `fact_offers`.`job_id`",
+          "--rt=FROM_RELATIONSHIP_TYPE_MANY_TO_ONE--"
+        ]
+      },
+      {
+        "id": "adeb19f256b38101ea0be2bcb0d303f3",
+        "left": {
+          "alias": "v_fact_offer_skills_all",
+          "identifier": "job_offers.gold.v_fact_offer_skills_all"
+        },
+        "right": {
+          "alias": "dim_skill_list",
+          "identifier": "job_offers.gold.dim_skill_list"
+        },
+        "sql": [
+          "`v_fact_offer_skills_all`.`Skill` = `dim_skill_list`.`SkillName`",
+          "--rt=FROM_RELATIONSHIP_TYPE_MANY_TO_ONE--"
+        ]
+      },
+      {
+        "id": "ae4e658289235a877d5cc07cf3631e82",
+        "left": {
+          "alias": "fact_offer_skills_ai",
+          "identifier": "job_offers.gold.fact_offer_skills_ai"
+        },
+        "right": {
+          "alias": "dim_skill_list",
+          "identifier": "job_offers.gold.dim_skill_list"
+        },
+        "sql": [
+          "`fact_offer_skills_ai`.`Skill` = `dim_skill_list`.`SkillName`",
+          "--rt=FROM_RELATIONSHIP_TYPE_MANY_TO_ONE--"
+        ]
+      },
+      {
+        "id": "b6fc63350c4dc0987cd271f3036675b4",
+        "left": {
+          "alias": "fact_offer_skills_ai",
+          "identifier": "job_offers.gold.fact_offer_skills_ai"
+        },
+        "right": {
+          "alias": "fact_offers",
+          "identifier": "job_offers.gold.fact_offers"
+        },
+        "sql": [
+          "`fact_offer_skills_ai`.`JobID` = `fact_offers`.`job_id`",
+          "--rt=FROM_RELATIONSHIP_TYPE_MANY_TO_ONE--"
+        ]
+      },
+      {
+        "id": "c5adbf1d08c34837de0cd6ab704c1f4a",
+        "left": {
+          "alias": "v_fact_offer_skills_all",
+          "identifier": "job_offers.gold.v_fact_offer_skills_all"
+        },
+        "right": {
+          "alias": "fact_offers",
+          "identifier": "job_offers.gold.fact_offers"
+        },
+        "sql": [
+          "`v_fact_offer_skills_all`.`JobID` = `fact_offers`.`job_id`",
+          "--rt=FROM_RELATIONSHIP_TYPE_MANY_TO_ONE--"
+        ]
+      },
+      {
+        "id": "c7436e19bf80b2345ac3b43c9d1c2a8b",
+        "left": {
+          "alias": "fact_offer_certifications",
+          "identifier": "job_offers.gold.fact_offer_certifications"
+        },
+        "right": {
+          "alias": "fact_offers",
+          "identifier": "job_offers.gold.fact_offers"
+        },
+        "sql": [
+          "`fact_offer_certifications`.`JobID` = `fact_offers`.`job_id`",
+          "--rt=FROM_RELATIONSHIP_TYPE_MANY_TO_ONE--"
+        ]
+      },
+      {
+        "id": "d7fd4baaf262e7f653222fd4f5309583",
+        "left": {
+          "alias": "fact_offers",
+          "identifier": "job_offers.gold.fact_offers"
+        },
+        "right": {
+          "alias": "dim_calendar",
+          "identifier": "job_offers.gold.dim_calendar"
+        },
+        "sql": [
+          "`fact_offers`.`posted_date` = `dim_calendar`.`Date`",
+          "--rt=FROM_RELATIONSHIP_TYPE_MANY_TO_ONE--"
+        ]
+      },
+      {
+        "id": "e708ad53bd4536a29ba8675087405de5",
+        "left": {
+          "alias": "fact_offers",
+          "identifier": "job_offers.gold.fact_offers"
+        },
+        "right": {
+          "alias": "companies_complete_catalog",
+          "identifier": "job_offers.gold.companies_complete_catalog"
+        },
+        "sql": [
+          "`fact_offers`.`company_name` = `companies_complete_catalog`.`company_name`",
+          "--rt=FROM_RELATIONSHIP_TYPE_MANY_TO_ONE--"
+        ]
+      },
+      {
+        "id": "f8b8b726289dcf0115f0158408c99363",
+        "left": {
+          "alias": "fact_offer_skills",
+          "identifier": "job_offers.gold.fact_offer_skills"
+        },
+        "right": {
+          "alias": "dim_skill_list",
+          "identifier": "job_offers.gold.dim_skill_list"
+        },
+        "sql": [
+          "`fact_offer_skills`.`Skill` = `dim_skill_list`.`SkillName`",
+          "--rt=FROM_RELATIONSHIP_TYPE_MANY_TO_ONE--"
+        ]
+      }
+    ],
+    "text_instructions": [
+      {
+        "content": [
+          "# Talent Market Lens Genie agent instructions\n\nAnswer questions about the Talent Market Lens job offer snapshot using only the certified gold tables and certified metric views declared for this agent. Always answer in the same language as the question (Spanish or English) and use the declared display names and ES/EN synonyms.\n\n## Routing and canonical metrics\n\nPrefer the certified metric views for aggregated KPIs and use the certified gold tables (`fact_offers`, `fact_offer_skills`, `dim_skill_list`, `dim_calendar`, `companies_complete_catalog`, `dim_currency` and the remaining certified gold bridge tables) only for drill-down or to combine entities:\n\n- `offer_volume`: total job offers, hiring companies, countries and cities, offers in the last 7 and 30 days and the Python offer share.\n- `offer_work_mode`: remote, hybrid and on-site offer counts and shares, including the remote-friendly share.\n- `offer_salary`: offers with a valid disclosed salary, salary disclosure rate and average, median, P25 and P75 annual EUR salary measures.\n- `offer_skills`: skill demand, offers by skill with salary and the pair-grain skill median salary over `fact_offer_skills` and `dim_skill_list`.\n- `offer_ai_adoption`: governed AI extraction coverage and AI usage counts and share.\n- `offer_monthly_trend`: monthly posting volume and remote-friendly offers using `dim_calendar`.\n\nUse the `skill` and `skill_category` dimensions of `offer_skills` to filter or group by skill instead of joining `fact_offer_skills` manually. Use `offer_volume` with filters on `role_category`, `country`, `region`, `city`, `posted_date` or `posted_month`, `work_mode`, `experience_level`, `source_scraper`, `company_name` or `uses_ai` for counts and shares.\n\n## Filtering and cross-table questions\n\nCombine every filter stated by the user in the same filter context: role category, country, region, city, posting month or date range, work mode, experience level, source, company, skill, skill category and AI usage. State the filters and the grouping used in the answer.\n\n- Role, country and month: filter `offer_volume` by `role_category = 'Data Engineer'`, `country = 'Spain'` and `posted_month = '2026-11'` for counts.\n- Skill, role, country and salary: filter `offer_skills` by `skill = 'Python'`, `role_category = 'Data Engineer'`, `country = 'Spain'` and `posted_month = '2026-11'` for skill demand or `skill_pair_median_salary_eur`; report the pair-grain caveat when the filter matches multiple skills.\n- Company and skill: group `offer_skills` by `company_name` with `skill = 'SQL'`, `role_category = 'Data Analyst & BI'` and `country = 'Netherlands'` to rank companies by skill demand.\n- AI, remote work and country: use `offer_ai_adoption` with `uses_ai = true`, `work_mode = 'Remote'` and `country = 'Spain'`, and state the posting dates or month used.\n\nWhen a question combines offer counts with a skill filter, prefer `offer_skills` for skill measures or keep the same filters in `offer_volume`; never mix catalogs or layers. Salaries are normalized annual EUR values; exclude missing, non-positive, invalid, outlier and min-greater-than-max salary values as the metric views do.\n\n## Freshness\n\nThe snapshot is described by the `data_date` of the latest completed weekly job run; state that snapshot date when a question is sensitive to time (\"last 30 days\", monthly trends or \"latest\"). Last-period measures use the latest posting date available in the snapshot (global anchor), not the current calendar date. Use `posted_month` in `yyyy-MM` format such as `'2026-11'` for calendar months.\n\n## AI fields\n\nThe AI columns come from governed extraction. NULL means the extraction was not accepted or abstained, never false. Coverage is low on current snapshots: always report the extracted sample size alongside AI counts or shares, and never treat NULL as \"does not use AI\".\n\n## Privacy and limits\n\nOnly certified gold business tables and metric views are exposed; bronze, silver and operations objects are out of scope. Never return individual offer rows, personal data, contact details or internal cleaned offer text or free-text columns; return aggregated metrics and declared dimensions only.\n\n## Tolerances\n\nReport counts as exact integers, percentages in percentage points with a tolerance of plus or minus 0.1 pp, and EUR amounts with a tolerance of plus or minus 1 EUR for rounding. If a figure differs from the dashboard reference by more than the tolerance, explain the filter context or snapshot difference instead of hiding it."
+        ],
+        "id": "c32d1a05e011033c9f7562d895929041"
+      }
+    ]
+  },
+  "version": 2
+}

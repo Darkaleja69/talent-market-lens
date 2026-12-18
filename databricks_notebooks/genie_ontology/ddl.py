@@ -1175,6 +1175,18 @@ def _resolve_live_domains(state):
     return by_tag_key, by_name
 
 
+def domain_resource_id(name: str) -> str:
+    """Return the RFC-1034 domain id derived from the declared snake_case name.
+
+    Unity Catalog domain ids accept only lowercase letters, digits and hyphens
+    (first character a letter, last an alphanumeric); the versioned contract
+    keeps snake_case names, so underscores are mapped to hyphens.
+    """
+    if not isinstance(name, str) or not name:
+        return ""
+    return name.replace("_", "-").strip("-")
+
+
 def _declared_domains(bundle) -> Dict[str, dict]:
     declared = {}
     if isinstance(bundle.domains, dict):
@@ -1192,7 +1204,8 @@ def _plan_domains(bundle, state, rest_operations, summary, errors):
         domain = declared[name]
         tag_key = domain.get("tag_key")
         description = domain.get("description")
-        resource_name = f"domains/{name}"
+        domain_id = domain_resource_id(name)
+        resource_name = f"domains/{domain_id}"
         live = live_by_tag.get(tag_key)
         if live is None:
             if resource_name in live_by_name:
@@ -1210,7 +1223,7 @@ def _plan_domains(bundle, state, rest_operations, summary, errors):
                 {
                     "method": "POST",
                     "path": model.DOMAINS_REST_PATH,
-                    "query": {"domain_id": name},
+                    "query": {"domain_id": domain_id},
                     "body": {"tag_key": tag_key, "description": description},
                 }
             )

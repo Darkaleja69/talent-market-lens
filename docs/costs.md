@@ -682,3 +682,20 @@ job de Databricks ni el informe; el primer run nocturno con el flag
   lectura (API REST 2.1 de Unity Catalog), tests y CLI offline; sin deploy,
   runs, SQL ni REST de escritura; warehouse `STOPPED` (`num_clusters=0`).
   Implementación y verificación en `evidence/t05-dev-run.md` §9.
+- **T-06 — agente dev, dominio/Pages y humo ES/EN (ventana SQL #1, 2026-12-18): ~0,43 € estimados; factura real `[NO VERIFICADO]`.** Sin runs del job
+  `genie_ontology` (0 DBU de jobs): el tag gobernado, el dominio, las 3 Pages
+  (publicadas, `PUBLISHED`) y el recurso bundle `genie_spaces.talent_market_lens`
+  se aplicaron con CLI/REST/deploy (coste 0 €; `bundle deploy` solo sube
+  ficheros y crea/actualiza el recurso, no ejecuta SQL). **Ventana SQL #1:**
+  única ventana de la spec consumida (1/3): `warehouses list` → `STOPPED`
+  (`num_clusters=0`) antes; 4 preguntas ES/EN al agente dev agrupadas entre
+  las ~14:42:57 y las ~14:45:25 UTC del 2026-12-18; parada explícita
+  (`databricks warehouses stop`, 14:45:25 UTC) y `STOPPED` (`num_clusters=0`)
+  confirmado a las 14:45:28 UTC. Se imputa la ventana facturable estándar de
+  10 min del 2X-Small: **~0,43 €** (factura real DBU/Azure y Account Console
+  `[NO VERIFICADO]`). 0 cargos propios de Genie Agent observados
+  (`[NO VERIFICADO]` en facturación). Detalle y resultados del humo en
+  `specs/016-Genie-Ontology/evidence/t06-dev-agent.md`. **Acumulado estimado
+  de la spec 016:** T-05 ~0,423 € + T-06 ~0,43 € = **~0,85 €** de 2 €; quedan
+  T-07 (techo 0,25 €) y las ventanas SQL #2/#3 (2 × ~0,43 €): peor caso por
+  techos ~1,963 € (margen ~0,037 €, no holgado).

@@ -1,0 +1,29 @@
+{
+  "schema_version": 1,
+  "questions": [
+    {
+      "es": "¿Cuántas ofertas de Data Engineer hay en España en noviembre de 2026?",
+      "en": "How many Data Engineer offers are there in Spain in November 2026?"
+    },
+    {
+      "es": "¿Cuál es la mediana salarial de Data Engineer en España con Python en noviembre de 2026?",
+      "en": "What is the median salary for Data Engineer offers in Spain requiring Python in November 2026?"
+    },
+    {
+      "es": "¿Qué empresa tiene más ofertas de Data Analyst en Países Bajos con SQL?",
+      "en": "Which company has the most Data Analyst offers in the Netherlands with SQL?"
+    },
+    {
+      "es": "¿Cuántas ofertas de IA en remoto hay en España en el último mes?",
+      "en": "How many remote AI offers are there in Spain in the last month?"
+    },
+    {
+      "es": "¿Cuál es el número total de ofertas y el porcentaje de ofertas con salario?",
+      "en": "What is the total number of job offers and the salary disclosure rate?"
+    },
+    {
+      "es": "¿Cómo evoluciona la oferta de Data Analyst en Países Bajos por meses?",
+      "en": "How has Data Analyst demand in the Netherlands evolved by month?"
+    }
+  ]
+}

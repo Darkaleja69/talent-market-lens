@@ -245,9 +245,12 @@ def test_load_repo_config_dir_partial_validation_uses_real_parity(tmp_path):
     assert real["summary"]["sections_present"] == [
         "metric_views",
         "certification",
+        "domains",
         "pages",
+        "agents",
         "benchmark_parity",
     ]
+    assert real["summary"]["sections_missing"] == ["benchmark_questions"]
     assert "benchmark_parity" in real["summary"]["sections_present"]
     assert real["summary"]["parity_data_date"] == "2026-12-16"
     assert real["summary"]["parity_kpis"] == 37
@@ -1891,11 +1894,10 @@ def test_metric_views_repo_real_config_is_valid_and_covers_dashboard_kpis():
     )
     assert summary["parity_kpis"] == 37
     assert summary["parity_data_date"] == "2026-12-16"
-    assert summary["sections_missing"] == [
-        "domains",
-        "agents",
-        "benchmark_questions",
-    ]
+    assert summary["sections_missing"] == ["benchmark_questions"]
+    assert summary["domains"] == ["job_offers"]
+    assert summary["agent"] == "talent_market_lens"
+    assert summary["agent_objects"] == 17
     assert summary["pages"] == sorted(
         [
             "methodology_freshness",
@@ -1904,14 +1906,11 @@ def test_metric_views_repo_real_config_is_valid_and_covers_dashboard_kpis():
         ]
     )
     assert summary["certified_metric_views"] == sorted(REAL_VIEW_NAMES)
-    assert any(
+    assert not any(
         "sección 'domains' opcional" in warning["message"]
         for warning in report["warnings"]
     )
-    assert all(
-        "pendiente" in warning["message"] or "opcional" in warning["message"]
-        for warning in report["warnings"]
-    )
+    assert all("pendiente" in warning["message"] for warning in report["warnings"])
 
 
 def test_metric_views_repo_synonyms_display_names_and_format_are_complete():
@@ -2177,7 +2176,12 @@ def _real_matching_live_state():
                 "name": "domains/system-general-domain",
                 "tag_key": model.SYSTEM_DOMAIN_TAG_KEY,
                 "description": "General domain",
-            }
+            },
+            {
+                "name": "domains/job-offers",
+                "tag_key": bundle.domains["domains"][0]["tag_key"],
+                "description": bundle.domains["domains"][0]["description"],
+            },
         ],
         "pages": [],
     }
