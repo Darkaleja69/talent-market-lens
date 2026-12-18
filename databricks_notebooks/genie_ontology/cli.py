@@ -1,16 +1,22 @@
-"""Command line for the versioned Genie ontology contract (offline).
+"""Command line for the versioned Genie ontology contract.
+
+``validate``, ``render`` and ``convergence`` are fully offline. ``ddl --dry-run``
+reads the live state read-only: either from a JSON snapshot (``--live-state``,
+no network) or from the Databricks CLI REST reads (no SQL warehouse).
 
 Usage:
     python databricks_notebooks/genie_ontology/cli.py validate --config-dir <dir> [--gold-metadata <json>] [--require-complete]
     python databricks_notebooks/genie_ontology/cli.py render --config-dir <dir> [--check]
-    python databricks_notebooks/genie_ontology/cli.py ddl --dry-run --config-dir <dir> [--catalog <name>] [--gold-metadata <json>] [--json]
+    python databricks_notebooks/genie_ontology/cli.py ddl --dry-run --config-dir <dir> [--catalog <name>] [--gold-metadata <json>] [--live-state <json>] [--profile <name>] [--json]
     python databricks_notebooks/genie_ontology/cli.py convergence --check <convergence.md> [--require-green]
 """
 from __future__ import annotations
 
 import argparse
 import json
+import os
 from pathlib import Path
+import subprocess
 import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
@@ -152,14 +158,236 @@ def _convergence(args):
     return 1
 
 
+def _run_databricks_json(args, profile=None):
+    """Run a read-only Databricks CLI command and parse its JSON output."""
+    command = ["databricks", *args]
+    if profile:
+        command += ["--profile", profile]
+    if args and args[0] != "api":
+        command += ["-o", "json"]
+    try:
+        completed = subprocess.run(
+            command,
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=120,
+        )
+    except FileNotFoundError as exc:
+        raise RuntimeError(
+            "no se encontró el CLI 'databricks' para leer el estado vivo; "
+            "usa --live-state <json> o instala/autentica el CLI"
+        ) from exc
+    except subprocess.TimeoutExpired as exc:
+        raise RuntimeError(
+            "timeout leyendo el estado vivo con el CLI de Databricks"
+        ) from exc
+    if completed.returncode != 0:
+        return None, (completed.stderr or completed.stdout or "").strip()
+    text = (completed.stdout or "").strip()
+    if not text:
+        return {}, ""
+    try:
+        return json.loads(text), ""
+    except ValueError as exc:
+        raise RuntimeError(
+            f"salida JSON inválida de 'databricks {args[0]}'"
+        ) from exc
+
+
+def _is_not_found_error(error_text):
+    folded = (error_text or "").lower()
+    return any(
+        token in folded
+        for token in (
+            "does not exist",
+            "doesn't exist",
+            "not found",
+            "no such",
+            "404",
+        )
+    )
+
+
+def _resolve_profile(profile):
+    """Resolve the Databricks CLI profile without reading or exposing credentials."""
+    if profile:
+        return profile
+    for env_name in ("DATABRICKS_CONFIG_PROFILE", "DATABRICKS_PROFILE"):
+        value = (os.environ.get(env_name) or "").strip()
+        if value:
+            return value
+    try:
+        completed = subprocess.run(
+            ["databricks", "auth", "profiles", "-o", "json"],
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=30,
+        )
+    except (FileNotFoundError, subprocess.TimeoutExpired):
+        return None
+    if completed.returncode != 0:
+        return None
+    try:
+        payload = json.loads(completed.stdout or "{}")
+    except ValueError:
+        return None
+    profiles = payload.get("profiles") if isinstance(payload, dict) else None
+    valid = [
+        item.get("name")
+        for item in profiles or []
+        if isinstance(item, dict) and item.get("valid") is True and isinstance(item.get("name"), str)
+    ]
+    if len(valid) == 1:
+        return valid[0]
+    return None
+
+
+def _fetch_live_state_from_databricks(catalog, metric_view_names, profile=None):
+    """Read the live state with read-only Databricks CLI REST calls (no SQL warehouse)."""
+    profile = _resolve_profile(profile)
+    catalog_payload, error_text = _run_databricks_json(
+        ["catalogs", "get", catalog], profile
+    )
+    if catalog_payload is None and not _is_not_found_error(error_text):
+        raise RuntimeError(
+            f"no se pudo leer el catálogo '{catalog}' con el CLI de Databricks "
+            "(revisa el perfil/autenticación)"
+        )
+    schema_payload = None
+    if catalog_payload is not None:
+        schema_payload, error_text = _run_databricks_json(
+            ["schemas", "get", f"{catalog}.{model.ALLOWED_LAYER}"], profile
+        )
+        if schema_payload is None and not _is_not_found_error(error_text):
+            raise RuntimeError(
+                f"no se pudo leer el esquema '{catalog}.{model.ALLOWED_LAYER}' "
+                "con el CLI de Databricks"
+            )
+    tables_payload = None
+    table_entries = []
+    if catalog_payload is not None and schema_payload is not None:
+        tables_payload, error_text = _run_databricks_json(
+            ["tables", "list", catalog, model.ALLOWED_LAYER], profile
+        )
+        if tables_payload is None:
+            if not _is_not_found_error(error_text):
+                raise RuntimeError(
+                    f"no se pudieron listar las tablas gold de '{catalog}' "
+                    "con el CLI de Databricks"
+                )
+        elif isinstance(tables_payload, dict):
+            table_entries = tables_payload.get("tables", []) or []
+        elif isinstance(tables_payload, list):
+            table_entries = tables_payload
+    entry_names = []
+    for entry in table_entries:
+        if isinstance(entry, dict):
+            name = entry.get("name")
+            if not isinstance(name, str) and isinstance(entry.get("full_name"), str):
+                name = entry["full_name"].rsplit(".", 1)[-1]
+            if isinstance(name, str) and name:
+                entry_names.append(name)
+    candidates = sorted(
+        set(entry_names) | {name for name in (metric_view_names or []) if isinstance(name, str)}
+    )
+    table_details = {}
+    for name in candidates:
+        detail, error_text = _run_databricks_json(
+            ["tables", "get", f"{catalog}.{model.ALLOWED_LAYER}.{name}"], profile
+        )
+        if detail is None:
+            if _is_not_found_error(error_text):
+                continue
+            raise RuntimeError(
+                f"no se pudo leer la definición de '{catalog}.{model.ALLOWED_LAYER}.{name}' "
+                "con el CLI de Databricks"
+            )
+        table_details[name] = detail
+    tag_payloads = {}
+    for name in sorted(set(entry_names) | set(table_details)):
+        tags_payload, error_text = _run_databricks_json(
+            [
+                "entity-tag-assignments",
+                "list",
+                "tables",
+                f"{catalog}.{model.ALLOWED_LAYER}.{name}",
+            ],
+            profile,
+        )
+        if tags_payload is None:
+            if _is_not_found_error(error_text):
+                continue
+            raise RuntimeError(
+                f"no se pudieron leer los tags de '{catalog}.{model.ALLOWED_LAYER}.{name}' "
+                "con el CLI de Databricks"
+            )
+        tag_payloads[name] = tags_payload
+    domains_payload, error_text = _run_databricks_json(
+        ["api", "get", model.DOMAINS_REST_PATH], profile
+    )
+    if domains_payload is None:
+        raise RuntimeError(
+            "no se pudieron leer los dominios de Unity Catalog con el CLI de Databricks"
+        )
+    pages_payload, error_text = _run_databricks_json(
+        ["api", "get", model.PAGES_REST_PATH], profile
+    )
+    if pages_payload is None:
+        raise RuntimeError(
+            "no se pudieron leer las Pages de Unity Catalog con el CLI de Databricks"
+        )
+    return ddl.build_live_state_from_databricks_payloads(
+        catalog,
+        {
+            "catalog": catalog_payload,
+            "schema": schema_payload,
+            "tables": tables_payload,
+            "table_details": table_details,
+            "tags": tag_payloads,
+            "domains": domains_payload,
+            "pages": pages_payload,
+        },
+        metric_view_names=metric_view_names,
+    )
+
+
+def _format_rest_operation(operation):
+    line = f"{operation.get('method')} {operation.get('path')}"
+    query = operation.get("query")
+    if isinstance(query, dict) and query:
+        pairs = "&".join(f"{key}={value}" for key, value in sorted(query.items()))
+        line = f"{line}?{pairs}"
+    return line
+
+
 def _ddl(args):
     try:
+        catalog = args.catalog or model.DEFAULT_CATALOG
+        if not isinstance(catalog, str) or not model.CATALOG_PATTERN.match(catalog):
+            raise ValueError(f"catálogo inválido: {catalog!r}")
+        if args.live_state:
+            live_state = args.live_state
+        else:
+            bundle = loader.load_config_dir(args.config_dir)
+            metric_view_names = [
+                raw.get("name")
+                for raw in bundle.metric_views.values()
+                if isinstance(raw, dict) and isinstance(raw.get("name"), str)
+            ]
+            live_state = _fetch_live_state_from_databricks(
+                catalog, metric_view_names, profile=args.profile
+            )
         report = ddl.build_plan_from_directory(
             args.config_dir,
-            catalog=args.catalog,
+            catalog=catalog,
             gold_metadata_path=args.gold_metadata,
+            live_state=live_state,
         )
-    except (loader.LoadError, ValueError) as exc:
+    except (loader.LoadError, ValueError, RuntimeError) as exc:
         print(f"DDL imposible: {exc}", file=sys.stderr)
         return 2
     except OSError as exc:
@@ -183,9 +411,12 @@ def _ddl(args):
     else:
         for statement in report["statements"]:
             print(f"{statement};")
+        for operation in report["rest_operations"]:
+            print(_format_rest_operation(operation))
     print(
-        f"DDL calculado (stub T-02) para {report['catalog']}: "
-        f"{report['changes']} cambio(s), {len(report['statements'])} sentencia(s); "
+        f"DDL calculado para {report['catalog']}: "
+        f"{report['changes']} cambio(s), {len(report['statements'])} sentencia(s), "
+        f"{len(report['rest_operations'])} operación(es) REST; "
         "no se aplica ningún cambio.",
         file=sys.stderr,
     )
@@ -251,13 +482,13 @@ def build_parser():
 
     ddl_parser = subparsers.add_parser(
         "ddl",
-        help="calcula el plan DDL idempotente (stub T-02: dry-run vacío, 0 cambios)",
+        help="calcula el plan DDL/REST idempotente contra el estado vivo (dry-run, sin aplicar)",
     )
     ddl_parser.add_argument(
         "--dry-run",
         action="store_true",
         required=True,
-        help="calcula el diff sin aplicar cambios (único modo de la CLI offline)",
+        help="calcula el diff sin aplicar cambios",
     )
     ddl_parser.add_argument(
         "--config-dir",
@@ -272,6 +503,19 @@ def build_parser():
     ddl_parser.add_argument(
         "--gold-metadata",
         help="inventario gold offline (por defecto catalog_metadata/metadata/gold.json)",
+    )
+    ddl_parser.add_argument(
+        "--live-state",
+        default=None,
+        help=(
+            "snapshot JSON del estado vivo; si se omite, se lee en solo lectura con el CLI "
+            "de Databricks (sin SQL warehouse)"
+        ),
+    )
+    ddl_parser.add_argument(
+        "--profile",
+        default=None,
+        help="perfil del CLI de Databricks usado al leer el estado vivo",
     )
     ddl_parser.add_argument(
         "--json",

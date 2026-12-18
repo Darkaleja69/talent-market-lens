@@ -120,6 +120,56 @@
 > fuera de la paridad automática. Coste 0 € (medición local con DuckDB sobre el
 > export; ejecución real y paridad viva `[NO VERIFICADO]` hasta T-05/T-07).
 
+> **Actualización T-04 (2026-12-18) — DDL/REST idempotente, certificación,
+> 3 Pages y job (detalle en `evidence/t04-ddl.md`):** `ddl.py` implementa el
+> diff real puro (sin Spark ni red): metric views con YAML renderizado al
+> catálogo concreto (`CREATE VIEW ... WITH METRICS LANGUAGE YAML` si falta,
+> `ALTER VIEW ... AS $$...$$` si difiere normalizando CRLF/LF y DDL `$$...$$`,
+> 0 si coincide); certificación `system.certification_status = certified` solo
+> para tags ausentes o sustituyendo únicamente nuestra clave (nunca tags
+> ajenos); dominios condicionales (solo si hay `ontology/domains.json`) y Pages
+> por REST; distinción estricta entre objetos gestionados ausentes (se crean:
+> metric views, Pages y dominio si se aprueba) y fuente/referenciados ausentes
+> (catálogo, esquema, tabla/columna gold declarada, metric view referenciada no
+> declarada, dominio de sistema `General`) que hacen fallar el plan con 0
+> sentencias y 0 operaciones REST. **Pages/dominio:** las 3 Pages aprobadas
+> (`methodology_freshness`, `semantic_model_kpis`,
+> `table_relationships_recipes`) se versionan en `ontology/pages/*.json` con
+> `domain: "General"` (dominio de sistema `system.general_domain` ya existente,
+> T-01) y `state: "DRAFT"` (publicar exige permisos Page Manager/Domain Admin,
+> `[NO VERIFICADO]` hasta T-06); no se crea `ontology/domains.json` ni se
+> aplica dominio de catálogo (decisión 2026-12-18). El contrato admite
+> `General` sin `domains.json` y `validate --require-complete` trata `domains`
+> como opcional mientras todas las Pages usen `General` (aviso; si alguna usa
+> un dominio propio, `domains.json` sigue siendo obligatorio). **Certificación
+> real:** `certification.json` con las 11 tablas/vistas gold de negocio (sin
+> `v_ai_review_sample`, de operación/revisión) + las 6 metric views. **CLI
+> `ddl --dry-run`:** deja de ser stub; sin `--live-state <json>` lee el estado
+> vivo en solo lectura con el CLI de Databricks (REST de catálogos, esquemas,
+> tablas/columnas/tags, dominios y Pages; nunca SQL warehouse; resuelve el
+> perfil único o `--profile`), y con `--live-state <json>` es offline; el
+> comando de RF-4 sigue siendo válido. **Wrapper y job:**
+> `databricks_notebooks/genie_ontology_apply.ipynb` lee el estado vivo en el
+> clúster (`ddl.build_live_state_queries` con `information_schema` y
+> `DESCRIBE TABLE EXTENDED ... AS JSON`) y aplica SQL y luego REST; calcula y
+> registra la paridad contra `benchmark/parity.json` con `parity.py`
+> (`MEASURE(...)` sobre metric views, filtros de los 4 ejemplos RF-10 y top
+> skill; omite los 6 KPIs solo-export); si la paridad no es conforme falla
+> tras imprimir el resumen. `resources/genie_ontology.job.yml` define el job
+> `genie_ontology` sin schedule, tarea `apply_genie_ontology` con
+> `catalog: ${var.catalog}`, clúster de job single-node (`Standard_D4ds_v4`,
+> DBR `17.3.x-scala2.13`, `is_single_node: true`), sin SQL warehouse y sin
+> tocar `elt`. Tests offline nuevos en
+> `databricks_notebooks/tests/test_genie_ontology_ddl.py` (35) y fixture
+> `fixtures/genie_ontology/live/valid_live_state.json`;
+> `test_genie_ontology_validate.py` actualizado (111). `validate` real rc=0
+> (secciones presentes `metric_views`, `certification`, `pages`,
+> `benchmark_parity`; pendientes `domains`, `agents`, `benchmark_questions`),
+> `render --check` rc=0 y `bundle validate -t dev` OK; coste 0 €; ejecución
+> real en UC, sintaxis de `SET TAG` sobre metric views, REST de Pages y
+> lectura REST de `view_definition` de metric views `[NO VERIFICADO]` hasta
+> T-05/T-06.
+
 ## 1. Arquitectura en una frase
 
 Ficheros versionados en `databricks_notebooks/genie_ontology/` (metric views

@@ -25,6 +25,7 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 FIXTURES = Path(__file__).resolve().parent / "fixtures" / "genie_ontology"
 VALID_FIXTURE = FIXTURES / "valid"
 INVALID_FIXTURE = FIXTURES / "invalid"
+LIVE_FIXTURE = FIXTURES / "live" / "valid_live_state.json"
 PENDING_CONVERGENCE = FIXTURES / "convergence_pending.md"
 REAL_CONFIG = REPO_ROOT / "databricks_notebooks" / "genie_ontology"
 REAL_PARITY = REAL_CONFIG / "benchmark" / "parity.json"
@@ -241,7 +242,12 @@ def test_load_repo_config_dir_partial_validation_uses_real_parity(tmp_path):
 
     real = validate.validate_directory(REAL_CONFIG, require_complete=False)
     assert real["ok"] is True, real["errors"]
-    assert real["summary"]["sections_present"] == ["metric_views", "benchmark_parity"]
+    assert real["summary"]["sections_present"] == [
+        "metric_views",
+        "certification",
+        "pages",
+        "benchmark_parity",
+    ]
     assert "benchmark_parity" in real["summary"]["sections_present"]
     assert real["summary"]["parity_data_date"] == "2026-12-16"
     assert real["summary"]["parity_kpis"] == 37
@@ -1683,7 +1689,7 @@ def test_cli_validate_reports_load_errors_with_exit_code_2(tmp_path, capsys):
     assert "Validación imposible" in capsys.readouterr().err
 
 
-def test_cli_ddl_dry_run_returns_zero_changes_stub(capsys):
+def test_cli_ddl_dry_run_returns_zero_changes_with_live_state(capsys):
     code = cli.main(
         [
             "ddl",
@@ -1692,12 +1698,14 @@ def test_cli_ddl_dry_run_returns_zero_changes_stub(capsys):
             str(VALID_FIXTURE),
             "--catalog",
             "job_offers_dev",
+            "--live-state",
+            str(LIVE_FIXTURE),
         ]
     )
     captured = capsys.readouterr()
     assert code == 0
     assert captured.out.strip() == "0 changes"
-    assert "stub T-02" in captured.err
+    assert "stub" not in captured.err.lower()
     assert "0 cambio(s)" in captured.err
 
 
@@ -1710,6 +1718,8 @@ def test_cli_ddl_json_and_invalid_catalog(tmp_path, capsys):
             str(VALID_FIXTURE),
             "--catalog",
             "job_offers_dev",
+            "--live-state",
+            str(LIVE_FIXTURE),
             "--json",
         ]
     )
@@ -1717,9 +1727,10 @@ def test_cli_ddl_json_and_invalid_catalog(tmp_path, capsys):
     assert code == 0
     payload = json.loads(captured.out)
     assert payload["ok"] is True
-    assert payload["stub"] is True
+    assert "stub" not in payload
     assert payload["changes"] == 0
     assert payload["statements"] == []
+    assert payload["rest_operations"] == []
     assert payload["catalog"] == "job_offers_dev"
     assert "metric_view:offer_volume" in payload["managed_objects"]
     assert "gold_table:fact_offers" in payload["referenced_objects"]
@@ -1733,6 +1744,8 @@ def test_cli_ddl_json_and_invalid_catalog(tmp_path, capsys):
                 str(VALID_FIXTURE),
                 "--catalog",
                 "bad-catalog",
+                "--live-state",
+                str(LIVE_FIXTURE),
             ]
         )
         == 2
@@ -1742,26 +1755,47 @@ def test_cli_ddl_json_and_invalid_catalog(tmp_path, capsys):
 
 def test_cli_ddl_fails_with_invalid_fixture_and_missing_dir(tmp_path, capsys):
     code = cli.main(
-        ["ddl", "--dry-run", "--config-dir", str(INVALID_FIXTURE), "--catalog", "job_offers_dev"]
+        [
+            "ddl",
+            "--dry-run",
+            "--config-dir",
+            str(INVALID_FIXTURE),
+            "--catalog",
+            "job_offers_dev",
+            "--live-state",
+            str(LIVE_FIXTURE),
+        ]
     )
     captured = capsys.readouterr()
     assert code == 1
     assert "DDL inválido" in captured.err
 
     code = cli.main(
-        ["ddl", "--dry-run", "--config-dir", str(tmp_path / "missing"), "--catalog", "job_offers_dev"]
+        [
+            "ddl",
+            "--dry-run",
+            "--config-dir",
+            str(tmp_path / "missing"),
+            "--catalog",
+            "job_offers_dev",
+            "--live-state",
+            str(LIVE_FIXTURE),
+        ]
     )
     assert code == 2
     assert "DDL imposible" in capsys.readouterr().err
 
 
-def test_cli_ddl_plan_function_returns_stub_for_valid_fixture():
-    plan = ddl.build_plan_from_directory(VALID_FIXTURE, catalog="job_offers_dev")
+def test_cli_ddl_plan_function_returns_plan_for_valid_fixture():
+    plan = ddl.build_plan_from_directory(
+        VALID_FIXTURE, catalog="job_offers_dev", live_state=LIVE_FIXTURE
+    )
     assert plan["ok"] is True
-    assert plan["stub"] is True
+    assert "stub" not in plan
     assert plan["dry_run"] is True
     assert plan["changes"] == 0
     assert plan["statements"] == []
+    assert plan["rest_operations"] == []
     with pytest.raises(ValueError):
         ddl.build_plan_from_directory(VALID_FIXTURE, catalog="bad catalog")
 
@@ -1858,14 +1892,24 @@ def test_metric_views_repo_real_config_is_valid_and_covers_dashboard_kpis():
     assert summary["parity_kpis"] == 37
     assert summary["parity_data_date"] == "2026-12-16"
     assert summary["sections_missing"] == [
-        "certification",
         "domains",
-        "pages",
         "agents",
         "benchmark_questions",
     ]
+    assert summary["pages"] == sorted(
+        [
+            "methodology_freshness",
+            "semantic_model_kpis",
+            "table_relationships_recipes",
+        ]
+    )
+    assert summary["certified_metric_views"] == sorted(REAL_VIEW_NAMES)
+    assert any(
+        "sección 'domains' opcional" in warning["message"]
+        for warning in report["warnings"]
+    )
     assert all(
-        warning["message"].startswith("sección pendiente")
+        "pendiente" in warning["message"] or "opcional" in warning["message"]
         for warning in report["warnings"]
     )
 
@@ -2120,7 +2164,51 @@ def test_parity_metric_view_reference_fields_validate_against_declared_views(tmp
     assert report["ok"] is True, report["errors"]
 
 
-def test_cli_validate_render_and_ddl_stub_on_real_repo_config():
+def _real_matching_live_state():
+    bundle = loader.load_config_dir(REAL_CONFIG)
+    gold = loader.load_gold_metadata(REAL_GOLD)
+    live = {
+        "catalog_exists": True,
+        "schema_exists": True,
+        "tables": {},
+        "metric_views": {},
+        "domains": [
+            {
+                "name": "domains/system-general-domain",
+                "tag_key": model.SYSTEM_DOMAIN_TAG_KEY,
+                "description": "General domain",
+            }
+        ],
+        "pages": [],
+    }
+    for table_name in ddl.collect_referenced_gold_tables(bundle):
+        live["tables"][table_name] = {
+            "table_type": "MANAGED",
+            "columns": list(gold["tables"][table_name]["columns"].keys()),
+            "tags": {"system.certification_status": "certified"},
+        }
+    for name, raw in bundle.metric_views.items():
+        live["metric_views"][name] = {
+            "type": "METRIC_VIEW",
+            "view_text": render.render_metric_view(raw, "job_offers_dev"),
+            "tags": {"system.certification_status": "certified"},
+        }
+    for stem, page in bundle.pages.items():
+        live["pages"].append(
+            {
+                "name": f"pages/{stem}",
+                "domain": "domains/system-general-domain",
+                "display_name": page["display_name"],
+                "description": page["description"],
+                "body": page["body"],
+                "synonyms": render.combined_synonyms(page["synonyms"]),
+                "state": page["state"],
+            }
+        )
+    return live
+
+
+def test_cli_validate_render_and_ddl_on_real_repo_config(tmp_path):
     validate_completed = subprocess.run(
         [
             sys.executable,
@@ -2146,7 +2234,13 @@ def test_cli_validate_render_and_ddl_stub_on_real_repo_config():
     assert payload["summary"]["required_dashboard_kpis_covered"] == sorted(
         model.REQUIRED_DASHBOARD_KPIS
     )
+    assert len(payload["summary"]["pages"]) == 3
+    assert len(payload["summary"]["certified_tables"]) == 11
 
+    live_path = tmp_path / "live_state.json"
+    live_path.write_text(
+        json.dumps(_real_matching_live_state(), ensure_ascii=False), encoding="utf-8"
+    )
     ddl_completed = subprocess.run(
         [
             sys.executable,
@@ -2157,6 +2251,8 @@ def test_cli_validate_render_and_ddl_stub_on_real_repo_config():
             str(REAL_CONFIG),
             "--catalog",
             "job_offers_dev",
+            "--live-state",
+            str(live_path),
         ],
         cwd=REPO_ROOT,
         capture_output=True,
@@ -2165,7 +2261,9 @@ def test_cli_validate_render_and_ddl_stub_on_real_repo_config():
         "utf-8", errors="replace"
     )
     assert ddl_completed.stdout.decode("utf-8").strip() == "0 changes"
-    assert "stub T-02" in ddl_completed.stderr.decode("utf-8", errors="replace")
+    ddl_stderr = ddl_completed.stderr.decode("utf-8", errors="replace")
+    assert "stub" not in ddl_stderr.lower()
+    assert "0 cambio(s)" in ddl_stderr
 
 
 def _render_sql_lines(yaml_text):

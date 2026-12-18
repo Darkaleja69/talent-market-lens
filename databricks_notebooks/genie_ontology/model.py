@@ -251,6 +251,14 @@ PAGE_REQUIRED_FIELDS = frozenset(
 PAGE_OPTIONAL_FIELDS = frozenset({"related_objects"})
 PAGE_ALLOWED_FIELDS = PAGE_REQUIRED_FIELDS | PAGE_OPTIONAL_FIELDS
 PAGE_STATES: Tuple[str, ...] = ("DRAFT", "PUBLISHED")
+# Existing system domain managed by Databricks (T-01 baseline). Pages may belong
+# to it without declaring a custom catalog domain in ontology/domains.json.
+SYSTEM_DOMAIN_NAME = "General"
+SYSTEM_DOMAIN_TAG_KEY = "system.general_domain"
+
+# --- REST endpoints used by the apply wrapper (no SQL warehouse) -----------
+DOMAINS_REST_PATH = "/api/2.0/domains"
+PAGES_REST_PATH = "/api/2.0/knowledge/pages"
 
 # --- Genie Agent configuration ---------------------------------------------
 AGENT_REQUIRED_FIELDS = frozenset(

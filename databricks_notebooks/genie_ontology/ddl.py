@@ -1,53 +1,1155 @@
-"""Idempotent DDL/diff plan for the Genie ontology.
+"""Idempotent DDL/diff plan for the Genie ontology (spec 016, T-04).
 
-T-02 stub: validates the configuration and returns an empty plan with
-``0 changes``. The real DDL for metric views, certification tags and
-domains/Pages is implemented in T-04; this module never applies changes.
+Pure module (standard library only): no Spark, no network, no Databricks calls.
+It validates the versioned configuration, compares it with a live-state snapshot
+and computes the minimal set of SQL statements (metric views and certification
+tags) and REST operations (domains and Pages) required to converge. Nothing is
+applied here: the job wrapper reads the live state on the job cluster (never a
+SQL warehouse) and executes the returned plan.
+
+Managed objects (metric views, domains, Pages) missing in the live state are
+created by the plan. Source/referenced objects (catalog, gold schema, gold
+tables/columns, metric views referenced by certification or agents that are not
+declared in the configuration) must exist; otherwise the plan fails without
+emitting any statement or REST operation.
 """
 from __future__ import annotations
 
-from genie_ontology import loader, model, validate
+import json
+from pathlib import Path
+from typing import Any, Dict, Iterable, List, Optional, Tuple
+
+from genie_ontology import loader, model, render, validate
+
+SUMMARY_KEYS: Tuple[str, ...] = (
+    "metric_view_create",
+    "metric_view_update",
+    "certification_tag",
+    "domain_create",
+    "domain_update",
+    "page_create",
+    "page_update",
+)
+
+
+def _empty_summary() -> Dict[str, int]:
+    return {key: 0 for key in SUMMARY_KEYS}
+
+
+def _empty_live_state() -> dict:
+    return {
+        "catalog_exists": False,
+        "schema_exists": False,
+        "tables": {},
+        "metric_views": {},
+        "domains": [],
+        "pages": [],
+    }
+
+
+def quote_identifier(name: str) -> str:
+    """Quote a SQL identifier with backticks, doubling embedded backticks."""
+    if not isinstance(name, str) or not name:
+        raise ValueError("identificador vacío")
+    for char in name:
+        if ord(char) < 32 or ord(char) == 127:
+            raise ValueError("el identificador contiene caracteres de control no permitidos")
+    return "`" + name.replace("`", "``") + "`"
+
+
+def quote_literal(value: str) -> str:
+    """Quote a Databricks SQL string literal (backslash escape sequences)."""
+    if not isinstance(value, str):
+        raise ValueError("el literal SQL debe ser texto")
+    escaped = []
+    for char in value:
+        code = ord(char)
+        if char == "\\":
+            escaped.append("\\\\")
+        elif char == "'":
+            escaped.append("\\'")
+        elif char == "\n":
+            escaped.append("\\n")
+        elif char == "\r":
+            escaped.append("\\r")
+        elif char == "\t":
+            escaped.append("\\t")
+        elif code < 32 or code == 127:
+            raise ValueError("el literal SQL contiene caracteres de control no permitidos")
+        else:
+            escaped.append(char)
+    return "'" + "".join(escaped) + "'"
+
+
+def _normalize_text(value) -> Optional[str]:
+    if not isinstance(value, str):
+        return None
+    return render.normalize_yaml_text(value).strip()
+
+
+def extract_metric_view_yaml(text) -> Optional[str]:
+    """Extract the YAML body from a live view definition or DDL text."""
+    if not isinstance(text, str):
+        return None
+    normalized = render.normalize_yaml_text(text).strip()
+    if not normalized:
+        return None
+    if "$$" in normalized:
+        start = normalized.find("$$")
+        end = normalized.rfind("$$")
+        if end > start:
+            inner = normalized[start + 2 : end].strip()
+            if inner:
+                return inner
+    return normalized
+
+
+def _looks_like_metric_view_yaml(text) -> bool:
+    """Return True when a live definition looks like a metric view YAML 1.x."""
+    extracted = extract_metric_view_yaml(text)
+    return bool(extracted) and extracted.lstrip().startswith("version:")
+
+
+def _normalize_column_list(columns, path: str) -> List[str]:
+    if columns is None:
+        return []
+    if isinstance(columns, dict):
+        return [str(name) for name in columns]
+    if isinstance(columns, (set, frozenset, tuple, list)):
+        names = []
+        for item in columns:
+            if isinstance(item, str):
+                names.append(item)
+            elif isinstance(item, dict) and isinstance(item.get("name"), str):
+                names.append(item["name"])
+            else:
+                raise ValueError(
+                    f"estado vivo inválido en '{path}': cada columna debe ser texto o un objeto con 'name'"
+                )
+        return names
+    raise ValueError(f"estado vivo inválido en '{path}': se esperaba una lista o un objeto de columnas")
+
+
+def _normalize_tags(tags, path: str) -> Dict[str, Any]:
+    if tags is None:
+        return {}
+    if not isinstance(tags, dict):
+        raise ValueError(f"estado vivo inválido en '{path}': 'tags' debe ser un objeto")
+    return {str(key): value for key, value in tags.items()}
+
+
+def normalize_live_state(raw) -> dict:
+    """Validate a live-state snapshot and return the normalized shape."""
+    if raw is None:
+        return _empty_live_state()
+    if not isinstance(raw, dict):
+        raise ValueError("estado vivo inválido: debe ser un objeto JSON")
+    state = _empty_live_state()
+    for key in ("catalog_exists", "schema_exists"):
+        if key in raw:
+            if not isinstance(raw[key], bool):
+                raise ValueError(f"estado vivo inválido: '{key}' debe ser booleano")
+            state[key] = raw[key]
+
+    tables_raw = raw.get("tables") or {}
+    if not isinstance(tables_raw, dict):
+        raise ValueError("estado vivo inválido: 'tables' debe ser un objeto")
+    for name, entry in tables_raw.items():
+        path = f"tables.{name}"
+        if not isinstance(name, str) or not name.strip():
+            raise ValueError("estado vivo inválido en 'tables': nombre de tabla vacío")
+        if not isinstance(entry, dict):
+            raise ValueError(f"estado vivo inválido en '{path}': debe ser un objeto")
+        table_type = entry.get("table_type", entry.get("type"))
+        if table_type is not None and not isinstance(table_type, str):
+            raise ValueError(f"estado vivo inválido en '{path}.table_type': debe ser texto o null")
+        state["tables"][name] = {
+            "table_type": table_type,
+            "columns": set(_normalize_column_list(entry.get("columns"), f"{path}.columns")),
+            "tags": _normalize_tags(entry.get("tags"), f"{path}.tags"),
+        }
+
+    metric_views_raw = raw.get("metric_views") or {}
+    if not isinstance(metric_views_raw, dict):
+        raise ValueError("estado vivo inválido: 'metric_views' debe ser un objeto")
+    for name, entry in metric_views_raw.items():
+        path = f"metric_views.{name}"
+        if not isinstance(name, str) or not name.strip():
+            raise ValueError("estado vivo inválido en 'metric_views': nombre vacío")
+        if not isinstance(entry, dict):
+            raise ValueError(f"estado vivo inválido en '{path}': debe ser un objeto")
+        view_text = entry.get("view_text")
+        if view_text is None:
+            view_text = entry.get("view_definition", entry.get("definition"))
+        if view_text is not None and not isinstance(view_text, str):
+            raise ValueError(f"estado vivo inválido en '{path}.view_text': debe ser texto o null")
+        state["metric_views"][name] = {
+            "type": entry.get("type", entry.get("table_type")),
+            "view_text": view_text,
+            "tags": _normalize_tags(entry.get("tags"), f"{path}.tags"),
+        }
+
+    domains_raw = raw.get("domains") or []
+    if not isinstance(domains_raw, list):
+        raise ValueError("estado vivo inválido: 'domains' debe ser una lista")
+    for index, domain in enumerate(domains_raw):
+        if not isinstance(domain, dict):
+            raise ValueError(f"estado vivo inválido en 'domains[{index}]': debe ser un objeto")
+        state["domains"].append(dict(domain))
+
+    pages_raw = raw.get("pages") or []
+    if not isinstance(pages_raw, list):
+        raise ValueError("estado vivo inválido: 'pages' debe ser una lista")
+    for index, page in enumerate(pages_raw):
+        if not isinstance(page, dict):
+            raise ValueError(f"estado vivo inválido en 'pages[{index}]': debe ser un objeto")
+        state["pages"].append(dict(page))
+    return state
+
+
+def _iter_metric_view_table_refs(raw_view: dict):
+    if not isinstance(raw_view, dict):
+        return
+    source = raw_view.get("source")
+    if isinstance(source, dict) and isinstance(source.get("table"), str):
+        yield source["table"]
+
+    def _walk(joins):
+        if not isinstance(joins, list):
+            return
+        for join in joins:
+            if not isinstance(join, dict):
+                continue
+            join_source = join.get("source")
+            if isinstance(join_source, dict) and isinstance(join_source.get("table"), str):
+                yield join_source["table"]
+            yield from _walk(join.get("joins"))
+
+    yield from _walk(raw_view.get("joins"))
+
+
+def collect_referenced_gold_tables(bundle) -> List[str]:
+    """Collect every gold table declared/referenced across the configuration."""
+    referenced = set()
+    for raw in bundle.metric_views.values():
+        referenced.update(_iter_metric_view_table_refs(raw))
+    if isinstance(bundle.certification, dict):
+        for obj in bundle.certification.get("objects", []) or []:
+            if isinstance(obj, dict) and obj.get("type") == "table" and isinstance(obj.get("name"), str):
+                referenced.add(obj["name"])
+    if isinstance(bundle.domains, dict):
+        for domain in bundle.domains.get("domains", []) or []:
+            if not isinstance(domain, dict):
+                continue
+            for obj in domain.get("objects", []) or []:
+                if isinstance(obj, dict) and obj.get("type") == "table" and isinstance(obj.get("name"), str):
+                    referenced.add(obj["name"])
+    for raw_page in bundle.pages.values():
+        if not isinstance(raw_page, dict):
+            continue
+        for obj in raw_page.get("related_objects", []) or []:
+            if isinstance(obj, dict) and obj.get("type") == "table" and isinstance(obj.get("name"), str):
+                referenced.add(obj["name"])
+    if isinstance(bundle.agent, dict):
+        data_sources = bundle.agent.get("data_sources")
+        if isinstance(data_sources, dict):
+            for table in data_sources.get("tables", []) or []:
+                if isinstance(table, str):
+                    referenced.add(table)
+        joins = bundle.agent_joins
+        if isinstance(joins, dict):
+            for join in joins.get("joins", []) or []:
+                if not isinstance(join, dict):
+                    continue
+                for side_name in ("left", "right"):
+                    side = join.get(side_name)
+                    if isinstance(side, dict) and side.get("type") == "table" and isinstance(side.get("name"), str):
+                        referenced.add(side["name"])
+    if isinstance(bundle.benchmark_questions, dict):
+        for question in bundle.benchmark_questions.get("questions", []) or []:
+            if not isinstance(question, dict):
+                continue
+            for table in question.get("tables", []) or []:
+                if isinstance(table, str):
+                    referenced.add(table)
+            for table in question.get("joins", []) or []:
+                if isinstance(table, str):
+                    referenced.add(table)
+    return sorted(referenced)
+
+
+def _pages_use_system_domain(bundle) -> bool:
+    for raw_page in bundle.pages.values():
+        if isinstance(raw_page, dict) and raw_page.get("domain") == model.SYSTEM_DOMAIN_NAME:
+            return True
+    return False
+
+
+def _managed_objects(bundle, report) -> List[str]:
+    summary = report.get("summary") if isinstance(report, dict) else None
+    if isinstance(summary, dict) and isinstance(summary.get("managed_objects"), list):
+        return sorted(summary["managed_objects"])
+    managed = []
+    for raw in bundle.metric_views.values():
+        if isinstance(raw, dict) and isinstance(raw.get("name"), str):
+            managed.append(f"metric_view:{raw['name']}")
+    if isinstance(bundle.domains, dict):
+        for domain in bundle.domains.get("domains", []) or []:
+            if isinstance(domain, dict) and isinstance(domain.get("name"), str):
+                managed.append(f"domain:{domain['name']}")
+    for raw_page in bundle.pages.values():
+        if isinstance(raw_page, dict) and isinstance(raw_page.get("name"), str):
+            managed.append(f"page:{raw_page['name']}")
+    return sorted(set(managed))
+
+
+def _referenced_objects(bundle) -> List[str]:
+    referenced = {f"gold_table:{name}" for name in collect_referenced_gold_tables(bundle)}
+    if _pages_use_system_domain(bundle):
+        referenced.add(f"system_domain:{model.SYSTEM_DOMAIN_NAME}")
+    return sorted(referenced)
+
+
+def _invalid_plan(
+    bundle,
+    report,
+    catalog_name,
+    errors,
+    warnings=None,
+):
+    return {
+        "ok": False,
+        "dry_run": True,
+        "catalog": catalog_name,
+        "changes": 0,
+        "statements": [],
+        "rest_operations": [],
+        "managed_objects": _managed_objects(bundle, report) if bundle is not None else [],
+        "referenced_objects": _referenced_objects(bundle) if bundle is not None else [],
+        "errors": list(errors),
+        "warnings": list(warnings if warnings is not None else (report or {}).get("warnings", [])),
+        "summary": _empty_summary(),
+    }
+
+
+def _check_referenced_live_objects(bundle, gold_metadata, state, catalog_name, errors):
+    if not state["catalog_exists"]:
+        errors.append(
+            {
+                "path": "catalog",
+                "message": (
+                    f"objeto fuente/referenciado ausente: el catálogo '{catalog_name}' "
+                    "no existe en el estado vivo"
+                ),
+            }
+        )
+        return
+    if not state["schema_exists"]:
+        errors.append(
+            {
+                "path": "schema",
+                "message": (
+                    f"objeto fuente/referenciado ausente: el esquema "
+                    f"'{catalog_name}.gold' no existe en el estado vivo"
+                ),
+            }
+        )
+        return
+    tables = gold_metadata.get("tables", {}) if isinstance(gold_metadata, dict) else {}
+    for table_name in collect_referenced_gold_tables(bundle):
+        if table_name not in state["tables"]:
+            errors.append(
+                {
+                    "path": f"gold.{table_name}",
+                    "message": (
+                        f"objeto fuente/referenciado ausente: la tabla 'gold.{table_name}' "
+                        "no existe en el estado vivo"
+                    ),
+                }
+            )
+            continue
+        expected_columns = tables.get(table_name, {}).get("columns", {})
+        live_columns = state["tables"][table_name]["columns"]
+        missing_columns = sorted(
+            column for column in expected_columns if column not in live_columns
+        )
+        if missing_columns:
+            errors.append(
+                {
+                    "path": f"gold.{table_name}.columns",
+                    "message": (
+                        f"objeto fuente/referenciado ausente: la tabla 'gold.{table_name}' "
+                        "no tiene en el estado vivo las columnas: "
+                        + ", ".join(missing_columns[:10])
+                    ),
+                }
+            )
+    for view_name in sorted(
+        {
+            raw.get("name")
+            for raw in bundle.metric_views.values()
+            if isinstance(raw, dict) and isinstance(raw.get("name"), str)
+        }
+    ):
+        if view_name in state["tables"] and view_name not in state["metric_views"]:
+            errors.append(
+                {
+                    "path": f"gold.{view_name}",
+                    "message": (
+                        f"objeto gestionado conflictivo: el nombre '{view_name}' existe en el "
+                        "estado vivo como tabla/vista y no como metric view"
+                    ),
+                }
+            )
+        live_view = state["metric_views"].get(view_name)
+        if live_view is not None and live_view.get("type") not in (None, "METRIC_VIEW"):
+            errors.append(
+                {
+                    "path": f"gold.{view_name}",
+                    "message": (
+                        f"objeto gestionado conflictivo: '{view_name}' existe en el estado vivo "
+                        f"con tipo '{live_view.get('type')}' y no como metric view"
+                    ),
+                }
+            )
+
+
+def _metric_view_statements(bundle, state, catalog_name, statements, summary, errors):
+    if not bundle.metric_views:
+        return
+    for name in sorted(bundle.metric_views):
+        raw = bundle.metric_views[name]
+        if not isinstance(raw, dict):
+            continue
+        full_name = f"{catalog_name}.{model.ALLOWED_LAYER}.{name}"
+        yaml_text = render.render_metric_view(raw, catalog_name)
+        if "$$" in yaml_text:
+            errors.append(
+                {
+                    "path": f"metric_views/{name}.json",
+                    "message": "el YAML renderizado contiene '$$' y no puede delimitarse con $$",
+                }
+            )
+            continue
+        live = state["metric_views"].get(name)
+        if live is None:
+            statements.append(
+                f"CREATE VIEW {full_name} WITH METRICS LANGUAGE YAML AS $${yaml_text}$$"
+            )
+            summary["metric_view_create"] += 1
+            continue
+        live_yaml = extract_metric_view_yaml(live.get("view_text"))
+        if live_yaml is None:
+            # Existing metric view whose live definition could not be read:
+            # replace it with the versioned definition so the job converges.
+            statements.append(f"ALTER VIEW {full_name} AS $${yaml_text}$$")
+            summary["metric_view_update"] += 1
+            continue
+        if _normalize_text(live_yaml) != _normalize_text(yaml_text):
+            statements.append(f"ALTER VIEW {full_name} AS $${yaml_text}$$")
+            summary["metric_view_update"] += 1
+
+
+def _certification_statements(bundle, state, catalog_name, statements, summary):
+    if not isinstance(bundle.certification, dict):
+        return
+    tag_key = bundle.certification.get("tag_key", model.CERTIFICATION_TAG_KEY)
+    tag_value = bundle.certification.get("tag_value", model.CERTIFICATION_TAG_VALUE)
+    for obj in bundle.certification.get("objects", []) or []:
+        if not isinstance(obj, dict):
+            continue
+        object_type = obj.get("type")
+        name = obj.get("name")
+        if not isinstance(name, str):
+            continue
+        if object_type == "table":
+            live_tags = state["tables"].get(name, {}).get("tags", {})
+        elif object_type == "metric_view":
+            live_tags = state["metric_views"].get(name, {}).get("tags", {})
+        else:
+            continue
+        full_name = f"{catalog_name}.{model.ALLOWED_LAYER}.{name}"
+        current = live_tags.get(tag_key)
+        if current == tag_value:
+            continue
+        if current is not None:
+            # Replace only our declared certification key; foreign tags are
+            # never inspected or removed.
+            statements.append(
+                f"UNSET TAG ON TABLE {full_name} {quote_identifier(tag_key)}"
+            )
+            summary["certification_tag"] += 1
+        statements.append(
+            f"SET TAG ON TABLE {full_name} {quote_identifier(tag_key)} = {quote_identifier(tag_value)}"
+        )
+        summary["certification_tag"] += 1
+
+
+def _resolve_live_domains(state):
+    by_tag_key = {}
+    by_name = {}
+    for domain in state["domains"]:
+        name = domain.get("name")
+        tag_key = domain.get("tag_key")
+        if isinstance(name, str) and name:
+            by_name[name] = domain
+        if isinstance(tag_key, str) and tag_key and tag_key not in by_tag_key:
+            by_tag_key[tag_key] = domain
+    return by_tag_key, by_name
+
+
+def _declared_domains(bundle) -> Dict[str, dict]:
+    declared = {}
+    if isinstance(bundle.domains, dict):
+        for domain in bundle.domains.get("domains", []) or []:
+            if isinstance(domain, dict) and isinstance(domain.get("name"), str):
+                declared[domain["name"]] = domain
+    return declared
+
+
+def _plan_domains(bundle, state, rest_operations, summary, errors):
+    declared = _declared_domains(bundle)
+    live_by_tag, live_by_name = _resolve_live_domains(state)
+    resolved = {}
+    for name in sorted(declared):
+        domain = declared[name]
+        tag_key = domain.get("tag_key")
+        description = domain.get("description")
+        resource_name = f"domains/{name}"
+        live = live_by_tag.get(tag_key)
+        if live is None:
+            if resource_name in live_by_name:
+                errors.append(
+                    {
+                        "path": f"{model.DOMAINS_FILE}.domains.{name}",
+                        "message": (
+                            f"objeto gestionado conflictivo: '{resource_name}' existe en el "
+                            "estado vivo con otro tag_key"
+                        ),
+                    }
+                )
+                continue
+            rest_operations.append(
+                {
+                    "method": "POST",
+                    "path": model.DOMAINS_REST_PATH,
+                    "query": {"domain_id": name},
+                    "body": {"tag_key": tag_key, "description": description},
+                }
+            )
+            summary["domain_create"] += 1
+            resolved[name] = resource_name
+            continue
+        live_name = live.get("name")
+        resource_name = live_name if isinstance(live_name, str) and live_name else resource_name
+        resolved[name] = resource_name
+        if _normalize_text(live.get("description")) != _normalize_text(description):
+            rest_operations.append(
+                {
+                    "method": "PATCH",
+                    "path": f"/api/2.0/{resource_name}",
+                    "query": {"update_mask": "description"},
+                    "body": {"tag_key": tag_key, "description": description},
+                }
+            )
+            summary["domain_update"] += 1
+    return declared, resolved, live_by_tag
+
+
+def _page_domain_resource(
+    domain_name,
+    declared,
+    resolved,
+    live_by_tag,
+    errors,
+    path,
+):
+    if domain_name == model.SYSTEM_DOMAIN_NAME:
+        live = live_by_tag.get(model.SYSTEM_DOMAIN_TAG_KEY)
+        live_name = live.get("name") if isinstance(live, dict) else None
+        if not isinstance(live_name, str) or not live_name:
+            errors.append(
+                {
+                    "path": path,
+                    "message": (
+                        "objeto fuente/referenciado ausente: el dominio de sistema "
+                        f"'{model.SYSTEM_DOMAIN_NAME}' ({model.SYSTEM_DOMAIN_TAG_KEY}) "
+                        "no existe en el estado vivo"
+                    ),
+                }
+            )
+            return None
+        return live_name
+    if domain_name in resolved:
+        return resolved[domain_name]
+    if domain_name not in declared:
+        errors.append(
+            {
+                "path": path,
+                "message": f"referencia rota: dominio no declarado: '{domain_name}'",
+            }
+        )
+    return None
+
+
+def _page_payload(domain_resource, page):
+    return {
+        "domain": domain_resource,
+        "display_name": page.get("display_name"),
+        "description": page.get("description"),
+        "body": page.get("body"),
+        "synonyms": render.combined_synonyms(page.get("synonyms")),
+        "state": page.get("state"),
+    }
+
+
+def _synonym_set(values):
+    if not isinstance(values, list):
+        return set()
+    return {item.strip() for item in values if isinstance(item, str)}
+
+
+def _plan_pages(bundle, state, declared_domains, resolved_domains, live_by_tag, rest_operations, summary, errors):
+    for stem in sorted(bundle.pages):
+        page = bundle.pages[stem]
+        if not isinstance(page, dict):
+            continue
+        label = bundle.page_files.get(stem, f"{model.PAGES_DIR}/{stem}.json")
+        domain_resource = _page_domain_resource(
+            page.get("domain"),
+            declared_domains,
+            resolved_domains,
+            live_by_tag,
+            errors,
+            f"{label}.domain",
+        )
+        if domain_resource is None:
+            continue
+        desired = _page_payload(domain_resource, page)
+        matches = [
+            live_page
+            for live_page in state["pages"]
+            if isinstance(live_page, dict)
+            and live_page.get("domain") == domain_resource
+            and live_page.get("display_name") == desired["display_name"]
+        ]
+        if not matches:
+            rest_operations.append(
+                {
+                    "method": "POST",
+                    "path": model.PAGES_REST_PATH,
+                    "body": desired,
+                }
+            )
+            summary["page_create"] += 1
+            continue
+        existing = sorted(
+            matches, key=lambda item: str(item.get("name", ""))
+        )[0]
+        changed = []
+        if _normalize_text(existing.get("description")) != _normalize_text(desired["description"]):
+            changed.append("description")
+        if _normalize_text(existing.get("body")) != _normalize_text(desired["body"]):
+            changed.append("body")
+        if _synonym_set(existing.get("synonyms")) != _synonym_set(desired["synonyms"]):
+            changed.append("synonyms")
+        if existing.get("state") != desired["state"]:
+            changed.append("state")
+        if not changed:
+            continue
+        page_name = existing.get("name")
+        if not isinstance(page_name, str) or not page_name:
+            errors.append(
+                {
+                    "path": label,
+                    "message": (
+                        "estado vivo inválido: la Page existente no tiene nombre de recurso 'pages/<id>'"
+                    ),
+                }
+            )
+            continue
+        rest_operations.append(
+            {
+                "method": "PATCH",
+                "path": f"/api/2.0/knowledge/{page_name}",
+                "query": {"update_mask": ",".join(changed)},
+                "body": desired,
+            }
+        )
+        summary["page_update"] += 1
+
+
+def build_plan(
+    bundle,
+    gold_metadata,
+    catalog=None,
+    live_state=None,
+    require_complete=False,
+):
+    """Validate the configuration and compute the idempotent diff plan."""
+    catalog_name = catalog or model.DEFAULT_CATALOG
+    if not isinstance(catalog_name, str) or not model.CATALOG_PATTERN.match(catalog_name):
+        raise ValueError(f"catálogo inválido: {catalog_name!r}")
+    state = normalize_live_state(live_state)
+    report = validate.validate_bundle(
+        bundle, gold_metadata, require_complete=require_complete
+    )
+    if not report["ok"]:
+        return _invalid_plan(
+            bundle,
+            report,
+            catalog_name,
+            report["errors"],
+            report["warnings"],
+        )
+
+    errors = []
+    _check_referenced_live_objects(bundle, gold_metadata, state, catalog_name, errors)
+    if errors:
+        return _invalid_plan(bundle, report, catalog_name, errors, report["warnings"])
+
+    statements: List[str] = []
+    rest_operations: List[dict] = []
+    summary = _empty_summary()
+    _metric_view_statements(bundle, state, catalog_name, statements, summary, errors)
+    if errors:
+        return _invalid_plan(bundle, report, catalog_name, errors, report["warnings"])
+    _certification_statements(bundle, state, catalog_name, statements, summary)
+    declared_domains, resolved_domains, live_by_tag = _plan_domains(
+        bundle, state, rest_operations, summary, errors
+    )
+    _plan_pages(
+        bundle,
+        state,
+        declared_domains,
+        resolved_domains,
+        live_by_tag,
+        rest_operations,
+        summary,
+        errors,
+    )
+    if errors:
+        return _invalid_plan(bundle, report, catalog_name, errors, report["warnings"])
+    changes = len(statements) + len(rest_operations)
+    return {
+        "ok": True,
+        "dry_run": True,
+        "catalog": catalog_name,
+        "changes": changes,
+        "statements": statements,
+        "rest_operations": rest_operations,
+        "managed_objects": _managed_objects(bundle, report),
+        "referenced_objects": _referenced_objects(bundle),
+        "errors": [],
+        "warnings": list(report["warnings"]),
+        "summary": summary,
+    }
 
 
 def build_plan_from_directory(
-    config_dir, catalog=None, gold_metadata_path=None, require_complete=False
+    config_dir,
+    catalog=None,
+    gold_metadata_path=None,
+    require_complete=False,
+    live_state=None,
 ):
-    """Validate the configuration and return the dry-run plan (T-02 stub)."""
+    """Load the configuration and live-state snapshot and compute the plan."""
     catalog_name = catalog or model.DEFAULT_CATALOG
     if not isinstance(catalog_name, str) or not model.CATALOG_PATTERN.match(catalog_name):
         raise ValueError(f"catálogo inválido: {catalog_name!r}")
     bundle = loader.load_config_dir(config_dir)
     gold_metadata = loader.load_gold_metadata(gold_metadata_path)
-    report = validate.validate_bundle(
-        bundle, gold_metadata, require_complete=require_complete
+    raw_state = live_state
+    if isinstance(live_state, (str, Path)):
+        raw_state = loader.load_json(live_state, "estado vivo")
+    return build_plan(
+        bundle,
+        gold_metadata,
+        catalog=catalog_name,
+        live_state=raw_state,
+        require_complete=require_complete,
     )
-    if not report["ok"]:
-        return {
-            "ok": False,
-            "stub": True,
-            "dry_run": True,
-            "catalog": catalog_name,
-            "changes": 0,
-            "statements": [],
-            "managed_objects": [],
-            "referenced_objects": [],
-            "errors": report["errors"],
-            "warnings": report["warnings"],
-        }
-    summary = report["summary"]
-    return {
-        "ok": True,
-        "stub": True,
-        "dry_run": True,
-        "catalog": catalog_name,
-        "changes": 0,
-        "statements": [],
-        "managed_objects": summary["managed_objects"],
-        "referenced_objects": summary["referenced_objects"],
-        "errors": [],
-        "warnings": report["warnings"],
-        "note": (
-            "Stub T-02: la aplicación DDL real (metric views, certificación y "
-            "dominios/Pages) se implementa en T-04; no se aplica ningún cambio."
+
+
+# --- Live state readers (pure builders; the wrapper/CLI execute the IO) -----
+def build_live_state_queries(catalog: str, metric_view_names: Iterable[str] = ()) -> Dict[str, str]:
+    """Build read-only Spark SQL queries to read the live state on the job cluster."""
+    if not isinstance(catalog, str) or not model.CATALOG_PATTERN.match(catalog):
+        raise ValueError(f"catálogo inválido: {catalog!r}")
+    catalog_ref = quote_identifier(catalog)
+    queries = {
+        "catalog": f"SHOW CATALOGS LIKE {quote_literal(catalog)}",
+        "schema": f"SHOW SCHEMAS IN {catalog_ref} LIKE 'gold'",
+        "tables": (
+            f"SELECT table_schema, table_name, table_type FROM {catalog_ref}.information_schema.tables "
+            "WHERE table_schema = 'gold'"
+        ),
+        "columns": (
+            f"SELECT table_name, column_name FROM {catalog_ref}.information_schema.columns "
+            "WHERE table_schema = 'gold' ORDER BY table_name, ordinal_position"
+        ),
+        "table_tags": (
+            f"SELECT table_name, tag_name, tag_value FROM {catalog_ref}.information_schema.table_tags "
+            "WHERE schema_name = 'gold'"
         ),
     }
+    for name in sorted(set(metric_view_names or ())):
+        if not isinstance(name, str) or not model.NAME_PATTERN.match(name):
+            raise ValueError(f"nombre de metric view inválido: {name!r}")
+        queries[f"metric_view:{name}"] = (
+            f"DESCRIBE TABLE EXTENDED {catalog_ref}.{model.ALLOWED_LAYER}.{quote_identifier(name)} AS JSON"
+        )
+    return queries
+
+
+def _row_value(row: Any, key: str):
+    if isinstance(row, dict):
+        if key in row:
+            return row[key]
+        for candidate, value in row.items():
+            if isinstance(candidate, str) and candidate.lower() == key.lower():
+                return value
+        return None
+    as_dict = getattr(row, "asDict", None)
+    if callable(as_dict):
+        try:
+            return _row_value(as_dict(recursive=True), key)
+        except Exception:
+            return None
+    if isinstance(row, (list, tuple)) and len(row) == 1:
+        return _row_value(row[0], key)
+    return None
+
+
+def parse_describe_table_json(rows: Iterable[Any]) -> Optional[dict]:
+    """Extract the JSON object returned by ``DESCRIBE TABLE EXTENDED ... AS JSON``."""
+    for row in rows or ():
+        payload = row
+        as_dict = getattr(payload, "asDict", None)
+        if callable(as_dict):
+            try:
+                payload = as_dict(recursive=True)
+            except Exception:
+                pass
+        if isinstance(payload, str):
+            try:
+                parsed = json.loads(payload)
+            except ValueError:
+                continue
+            if isinstance(parsed, dict):
+                return parsed
+            continue
+        if isinstance(payload, dict):
+            if any(key in payload for key in ("view_text", "view_definition", "type", "table_type")):
+                return payload
+            for value in payload.values():
+                if isinstance(value, str) and value.strip().startswith("{"):
+                    try:
+                        parsed = json.loads(value)
+                    except ValueError:
+                        continue
+                    if isinstance(parsed, dict):
+                        return parsed
+        elif isinstance(payload, (list, tuple)):
+            for value in payload:
+                if isinstance(value, str) and value.strip().startswith("{"):
+                    try:
+                        parsed = json.loads(value)
+                    except ValueError:
+                        continue
+                    if isinstance(parsed, dict):
+                        return parsed
+    return None
+
+
+def parse_tag_assignments(payload) -> Dict[str, Any]:
+    """Normalize CLI/REST tag-assignment payloads into ``{tag_key: tag_value}``."""
+    if payload is None:
+        return {}
+    if isinstance(payload, dict):
+        for key in ("assignments", "tags", "tag_assignments"):
+            if key in payload and isinstance(payload[key], (list, dict)):
+                payload = payload[key]
+                break
+    if isinstance(payload, list):
+        tags = {}
+        for item in payload:
+            if not isinstance(item, dict):
+                continue
+            tag_key = item.get("tag_key", item.get("key", item.get("name")))
+            if not isinstance(tag_key, str) or not tag_key:
+                continue
+            tag_value = item.get("tag_value") if "tag_value" in item else item.get("value")
+            tags[tag_key] = tag_value
+        return tags
+    if isinstance(payload, dict):
+        if "tag_key" in payload and isinstance(payload.get("tag_key"), str):
+            return {
+                payload["tag_key"]: payload.get(
+                    "tag_value", payload.get("value")
+                )
+            }
+        return {
+            str(key): value
+            for key, value in payload.items()
+            if isinstance(key, str)
+        }
+    return {}
+
+
+def parse_domains_payload(payload) -> List[dict]:
+    """Normalize a ``GET /api/2.0/domains`` response (or list) into a list."""
+    if payload is None:
+        return []
+    if isinstance(payload, dict):
+        raw_domains = payload.get("domains", [])
+    elif isinstance(payload, list):
+        raw_domains = payload
+    else:
+        return []
+    domains = []
+    for item in raw_domains or []:
+        if not isinstance(item, dict):
+            continue
+        domain = dict(item)
+        if not domain.get("name") and isinstance(domain.get("domain_id"), str):
+            domain["name"] = f"domains/{domain['domain_id']}"
+        domains.append(domain)
+    return domains
+
+
+def parse_pages_payload(payload) -> List[dict]:
+    """Normalize a ``GET /api/2.0/knowledge/pages`` response (or list)."""
+    if payload is None:
+        return []
+    if isinstance(payload, dict):
+        if "pages" in payload and isinstance(payload["pages"], list):
+            raw_pages = payload["pages"]
+        elif "name" in payload and "display_name" in payload:
+            raw_pages = [payload]
+        else:
+            raw_pages = []
+    elif isinstance(payload, list):
+        raw_pages = payload
+    else:
+        return []
+    return [dict(item) for item in raw_pages if isinstance(item, dict)]
+
+
+def build_live_state_from_spark_rows(
+    catalog: str,
+    rows: Dict[str, Any],
+    metric_view_names: Iterable[str] = (),
+    domains_payload=None,
+    pages_payload=None,
+) -> dict:
+    """Build the normalized live-state snapshot from Spark SQL result rows."""
+    if not isinstance(catalog, str) or not model.CATALOG_PATTERN.match(catalog):
+        raise ValueError(f"catálogo inválido: {catalog!r}")
+    rows = rows or {}
+
+    def _rows(key):
+        value = rows.get(key)
+        if value is None:
+            return []
+        if isinstance(value, list):
+            return value
+        return [value]
+
+    catalog_exists = bool(_rows("catalog"))
+    schema_exists = catalog_exists and bool(_rows("schema"))
+    table_types = {}
+    for row in _rows("tables"):
+        table_name = _row_value(row, "table_name")
+        if isinstance(table_name, str) and table_name.strip():
+            table_types[table_name] = _row_value(row, "table_type")
+    columns: Dict[str, List[str]] = {}
+    for row in _rows("columns"):
+        table_name = _row_value(row, "table_name")
+        column_name = _row_value(row, "column_name")
+        if isinstance(table_name, str) and isinstance(column_name, str):
+            columns.setdefault(table_name, []).append(column_name)
+    tags: Dict[str, Dict[str, Any]] = {}
+    for row in _rows("table_tags"):
+        table_name = _row_value(row, "table_name")
+        tag_name = _row_value(row, "tag_name")
+        if not isinstance(table_name, str) or not isinstance(tag_name, str) or not tag_name:
+            continue
+        tags.setdefault(table_name, {})[tag_name] = _row_value(row, "tag_value")
+
+    tables = {}
+    metric_views = {}
+    for name in sorted(table_types):
+        if table_types[name] == "METRIC_VIEW":
+            continue
+        tables[name] = {
+            "table_type": table_types[name],
+            "columns": columns.get(name, []),
+            "tags": tags.get(name, {}),
+        }
+    candidate_views = set(metric_view_names or ()) | {
+        name for name, table_type in table_types.items() if table_type == "METRIC_VIEW"
+    }
+    for name in sorted(candidate_views):
+        description = parse_describe_table_json(_rows(f"metric_view:{name}"))
+        merged_tags = dict(tags.get(name, {}))
+        if isinstance(description, dict):
+            description_tags = description.get("tags")
+            if isinstance(description_tags, dict):
+                merged_tags.update(
+                    {str(key): value for key, value in description_tags.items()}
+                )
+            description_type = description.get("type") or description.get("table_type")
+            view_text = (
+                description.get("view_text")
+                if description.get("view_text") is not None
+                else description.get("view_definition", description.get("definition"))
+            )
+            confirmed_metric_view = (
+                isinstance(description_type, str)
+                and description_type.upper() == "METRIC_VIEW"
+            ) or (
+                description_type is None and _looks_like_metric_view_yaml(view_text)
+            )
+            if confirmed_metric_view:
+                # DESCRIBE confirms the object is a metric view even if
+                # information_schema.tables reported another table_type: it
+                # must live only in metric_views (never in both maps).
+                tables.pop(name, None)
+                metric_views[name] = {
+                    "type": "METRIC_VIEW",
+                    "view_text": view_text,
+                    "tags": merged_tags,
+                }
+            elif name in table_types:
+                tables[name] = {
+                    "table_type": description_type or table_types.get(name),
+                    "columns": columns.get(name, []),
+                    "tags": merged_tags,
+                }
+        elif table_types.get(name) == "METRIC_VIEW":
+            metric_views[name] = {
+                "type": "METRIC_VIEW",
+                "view_text": None,
+                "tags": merged_tags,
+            }
+    return normalize_live_state(
+        {
+            "catalog_exists": catalog_exists,
+            "schema_exists": schema_exists,
+            "tables": tables,
+            "metric_views": metric_views,
+            "domains": parse_domains_payload(domains_payload),
+            "pages": parse_pages_payload(pages_payload),
+        }
+    )
+
+
+def build_live_state_from_databricks_payloads(
+    catalog: str,
+    payloads: Dict[str, Any],
+    metric_view_names: Iterable[str] = (),
+) -> dict:
+    """Build the normalized live state from read-only Databricks CLI payloads."""
+    if not isinstance(catalog, str) or not model.CATALOG_PATTERN.match(catalog):
+        raise ValueError(f"catálogo inválido: {catalog!r}")
+    payloads = payloads or {}
+    catalog_exists = bool(payloads.get("catalog"))
+    schema_exists = catalog_exists and bool(payloads.get("schema"))
+    raw_tables = payloads.get("tables")
+    if isinstance(raw_tables, dict):
+        table_entries = raw_tables.get("tables", [])
+    elif isinstance(raw_tables, list):
+        table_entries = raw_tables
+    else:
+        table_entries = []
+    details = payloads.get("table_details") or {}
+    if not isinstance(details, dict):
+        details = {}
+    tag_payloads = payloads.get("tags") or {}
+    if not isinstance(tag_payloads, dict):
+        tag_payloads = {}
+
+    def _detail_for(name):
+        detail = details.get(name)
+        return detail if isinstance(detail, dict) else None
+
+    def _columns_for(entry, detail):
+        source = detail if isinstance(detail, dict) and detail.get("columns") else entry
+        if not isinstance(source, dict):
+            return []
+        columns = source.get("columns") or []
+        names = []
+        for column in columns:
+            if isinstance(column, str):
+                names.append(column)
+            elif isinstance(column, dict) and isinstance(column.get("name"), str):
+                names.append(column["name"])
+        return names
+
+    tables = {}
+    metric_views = {}
+    for entry in table_entries:
+        if not isinstance(entry, dict):
+            continue
+        name = entry.get("name")
+        if not isinstance(name, str) or not name:
+            full_name = entry.get("full_name")
+            if isinstance(full_name, str) and "." in full_name:
+                name = full_name.rsplit(".", 1)[-1]
+        if not isinstance(name, str) or not name:
+            continue
+        detail = _detail_for(name)
+        table_type = (detail or {}).get("table_type") or entry.get("table_type")
+        tags = parse_tag_assignments(tag_payloads.get(name))
+        columns = _columns_for(entry, detail)
+        view_definition = (detail or {}).get("view_definition") or (detail or {}).get("view_text")
+        if table_type == "METRIC_VIEW" or (
+            table_type != "METRIC_VIEW" and _looks_like_metric_view_yaml(view_definition)
+        ):
+            tables.pop(name, None)
+            metric_views[name] = {
+                "type": "METRIC_VIEW",
+                "view_text": view_definition,
+                "tags": tags,
+            }
+        else:
+            tables[name] = {"table_type": table_type, "columns": columns, "tags": tags}
+
+    for name in sorted(set(metric_view_names or ())):
+        detail = _detail_for(name)
+        tags = parse_tag_assignments(tag_payloads.get(name))
+        if name in metric_views:
+            if not metric_views[name].get("view_text") and detail:
+                metric_views[name]["view_text"] = detail.get("view_definition") or detail.get("view_text")
+            if not metric_views[name].get("tags") and tags:
+                metric_views[name]["tags"] = tags
+            continue
+        if detail is not None:
+            table_type = detail.get("table_type")
+            view_definition = detail.get("view_definition") or detail.get("view_text")
+            if table_type == "METRIC_VIEW" or (
+                table_type != "METRIC_VIEW" and _looks_like_metric_view_yaml(view_definition)
+            ):
+                tables.pop(name, None)
+                metric_views[name] = {
+                    "type": "METRIC_VIEW",
+                    "view_text": view_definition,
+                    "tags": tags,
+                }
+            elif table_type and name not in tables:
+                tables[name] = {
+                    "table_type": table_type,
+                    "columns": _columns_for(detail, detail),
+                    "tags": tags,
+                }
+    return normalize_live_state(
+        {
+            "catalog_exists": catalog_exists,
+            "schema_exists": schema_exists,
+            "tables": tables,
+            "metric_views": metric_views,
+            "domains": parse_domains_payload(payloads.get("domains")),
+            "pages": parse_pages_payload(payloads.get("pages")),
+        }
+    )

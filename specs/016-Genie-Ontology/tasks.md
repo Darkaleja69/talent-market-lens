@@ -184,8 +184,10 @@
     en las tablas gold expuestas y en las metric views; registrar la paridad
     calculada en el job y anotar coste en `docs/costs.md`; warehouse `STOPPED`
     antes y después.
-  - **Comprobación:** `bundle run genie_ontology -t dev` ×2, `cli.py ddl --dry-run
-    --catalog job_offers_dev` 0 cambios, `databricks tables get … --profile vs_code -o json`,
+  - **Comprobación:** `bundle run genie_ontology -t dev` ×2,
+    `python databricks_notebooks/genie_ontology/cli.py ddl --dry-run --config-dir databricks_notebooks/genie_ontology --catalog job_offers_dev`
+    0 cambios (lee el estado vivo en solo lectura con el CLI de Databricks o con
+    `--live-state <json>`, sin SQL warehouse), `databricks tables get … --profile vs_code -o json`,
     `databricks warehouses list --profile vs_code -o json`; evidencia en
     `evidence/t05-dev-run.md`.
   - **Coste:** DBU de 2–3 runs cortos del job (base 0,75 €/h; medir; techo
@@ -193,10 +195,12 @@
   - **Estimación:** 1–2 h.
 
 - [ ] **T-06 — 3 Pages (y dominio si se aprueba) dev y Genie Agent dev + humo (ventana SQL #1)**
-  - **Objetivo:** diseñar/cerrar el contenido de las **3 Pages aprobadas**
-    (metodología/frescura; modelo semántico/KPIs; relaciones entre tablas y
-    recetas ES/EN; en `ontology/pages/*.json`, sin PII/`description_clean`) y
-    aplicarlas por REST en dev (`/api/2.0/knowledge/pages`); el **dominio solo
+  - **Objetivo:** aplicar y verificar las **3 Pages aprobadas** ya
+    versionadas en T-04 (`ontology/pages/*.json`: metodología/frescura; modelo
+    semántico/KPIs; relaciones entre tablas y recetas ES/EN; sin PII ni la
+    columna interna prohibida; dominio de sistema `General`, estado `DRAFT`
+    hasta confirmar permisos de publicación) por REST en dev
+    (`/api/2.0/knowledge/pages`); el **dominio solo
     se aplica si la persona aprueba su diseño** tras explicarle su beneficio (si
     no, registrar desviación aprobada en `convergence.md` sin bloquear Pages);
     si falla la escritura REST de Pages, documentar desviación aprobada y pasos
@@ -222,8 +226,10 @@
 - [ ] **T-07 — Aplicación en prod (aprobación explícita) y verificación**
   - **Objetivo:** con aprobación explícita de la persona, `bundle validate -t prod`,
     deploy prod y ejecución manual de `genie_ontology`; verificar metric views,
-    certificación y paridad en `job_offers`; `ddl --dry-run --catalog job_offers`
-    con 0 cambios (sin segundo run de pago en prod; idempotencia de dev en T-05);
+    certificación y paridad en `job_offers`;
+    `python databricks_notebooks/genie_ontology/cli.py ddl --dry-run --config-dir databricks_notebooks/genie_ontology --catalog job_offers`
+    con 0 cambios (solo lectura CLI/REST o `--live-state <json>`, sin SQL
+    warehouse; sin segundo run de pago en prod; idempotencia de dev en T-05);
     warehouse `STOPPED`; coste anotado.
   - **Comprobación:** `databricks bundle validate -t prod --profile vs_code`,
     `databricks bundle deploy -t prod --profile vs_code`,

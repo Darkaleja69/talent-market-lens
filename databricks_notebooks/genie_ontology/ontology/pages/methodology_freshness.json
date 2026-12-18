@@ -1,0 +1,21 @@
+{
+  "schema_version": 1,
+  "name": "methodology_freshness",
+  "display_name": "Methodology and data freshness",
+  "description": "How the Talent Market Lens snapshot is built, how fresh it is, which tolerances apply and which data is intentionally out of scope.",
+  "domain": "General",
+  "synonyms": {
+    "es": [
+      "metodología y frescura",
+      "frescura de los datos",
+      "metodología del snapshot"
+    ],
+    "en": [
+      "methodology and freshness",
+      "data freshness",
+      "snapshot methodology"
+    ]
+  },
+  "state": "DRAFT",
+  "body": "# Methodology and data freshness\n\n## What this snapshot is\n\nTalent Market Lens analyses public job offers collected by several scrapers and curated through bronze, silver and gold layers. The analytical snapshot is rebuilt by the weekly Databricks job that runs on Sunday evening (Europe/Madrid). The dashboard and the Genie ontology are refreshed from that same weekly snapshot, so answers describe the last completed weekly run rather than real-time postings.\n\n## Freshness\n\nThe snapshot date is the `data_date` recorded in the dashboard export metadata and in the versioned parity reference. Always state the snapshot date when a question is sensitive to time, such as 'the last 30 days' or a monthly trend. Last-period measures use the latest posting date available in the snapshot (global anchor), not the calendar date of the question.\n\n## Normalization and quality\n\n- Salaries are normalized to annual EUR amounts using the currency table snapshot and period multipliers (hourly by 2080, daily by 260, weekly by 52, monthly by 12).\n- Salary quality flags distinguish valid salaries from missing, unknown-period, invalid and outlier-review values. Missing values are not imputed and are not treated as zero.\n- Role category, work mode and experience level are derived from offer titles and text by deterministic rules; unknown values remain explicit.\n- Company names are deduplicated with a normalized key; only public, aggregate company information is exposed.\n\n## Tolerances and intended use\n\nAnswers should report counts exactly, percentages in percentage points with a tolerance of plus or minus 0.1 pp, and EUR amounts with a tolerance of plus or minus 1 EUR for rounding. Questions about AI adoption must remember that null AI fields mean the extraction was not accepted or abstained; null is never the same as false.\n\n## Scope and privacy\n\nOnly the certified gold business tables and metric views are exposed. Bronze, silver and operations objects are out of scope. The internal cleaned offer text is never exposed in the ontology, the semantic layer or the public dashboard; use aggregated metrics and declared dimensions instead. No personal data is included in the snapshot.\n"
+}

@@ -1465,6 +1465,10 @@ def validate_pages(
         domain = raw.get("domain")
         if not isinstance(domain, str) or not domain.strip():
             _add(errors, f"{label}.domain", "debe ser texto no vacío")
+        elif domain == model.SYSTEM_DOMAIN_NAME:
+            # Pages may use the existing Databricks system domain General
+            # (system.general_domain) without declaring a custom domain.
+            pass
         elif not domains_present:
             _add(
                 errors,
@@ -2229,6 +2233,16 @@ def check_privacy(files, errors):
                         break
 
 
+def _pages_use_only_system_domain(bundle):
+    """Return True when present Pages only reference the system domain General."""
+    if not bundle.pages:
+        return False
+    for raw in bundle.pages.values():
+        if not isinstance(raw, dict) or raw.get("domain") != model.SYSTEM_DOMAIN_NAME:
+            return False
+    return True
+
+
 def validate_bundle(bundle, gold_metadata, require_complete=False):
     """Validate a loaded configuration bundle against the gold inventory."""
     inventory = build_gold_inventory(gold_metadata)
@@ -2242,7 +2256,18 @@ def validate_bundle(bundle, gold_metadata, require_complete=False):
         )
     for section in bundle.missing_sections:
         label = model.SECTION_LABELS[section]
-        if require_complete:
+        if section == "domains" and _pages_use_only_system_domain(bundle):
+            # Domain approval is pending (RF-8): Pages live in the existing
+            # system domain General (system.general_domain); no custom domain
+            # section is required.
+            _warn(
+                warnings,
+                label,
+                "sección 'domains' opcional: las Pages usan el dominio de sistema "
+                f"'{model.SYSTEM_DOMAIN_NAME}' ({model.SYSTEM_DOMAIN_TAG_KEY}); "
+                "no se declara dominio propio",
+            )
+        elif require_complete:
             _add(
                 errors,
                 label,

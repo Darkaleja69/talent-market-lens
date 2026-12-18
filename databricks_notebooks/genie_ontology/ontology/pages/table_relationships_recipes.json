@@ -1,0 +1,21 @@
+{
+  "schema_version": 1,
+  "name": "table_relationships_recipes",
+  "display_name": "Table relationships and question recipes",
+  "description": "Business relationships between certified gold tables and bilingual question recipes with filters and cross-table answers.",
+  "domain": "General",
+  "synonyms": {
+    "es": [
+      "relaciones entre tablas y recetas",
+      "recetas de preguntas",
+      "cruces entre tablas"
+    ],
+    "en": [
+      "table relationships and recipes",
+      "question recipes",
+      "cross-table questions"
+    ]
+  },
+  "state": "DRAFT",
+  "body": "# Table relationships and question recipes\n\n## How the certified assets relate\n\nThe business model is centred on one row per job offer in `fact_offers`. Each offer can mention several catalogued skills: `fact_offer_skills` holds one row per offer and skill, and `dim_skill_list` provides the reporting skill name and category used to group and compare skills. Posting dates connect offers to `dim_calendar` for monthly and calendar analysis. Company context comes from `companies_complete_catalog`, keyed by normalized company name. Benefits, certifications and languages have their own gold bridge tables, and the AI-extracted skill bridge plus the combined skill view expose deterministic and AI skills with provenance.\n\nThe metric views encode these relationships for day-to-day answers. Use the relationships below to understand which assets to combine and which metric view to prefer; technical join definitions live in the metric views and in the Genie Agent configuration, not in this page.\n\n## Recipes with filters and crossings\n\n### Role, country and month\n\n- ES: ¿Cuántas ofertas de Data Engineer hay en España en noviembre de 2026?\n- EN: How many Data Engineer offers are there in Spain in November 2026?\n\nFilter `offer_volume` by role category, country and posting month. The same recipe works for any role category, country and month combination.\n\n### Skill, role, country and salary\n\n- ES: ¿Cuál es la mediana salarial de Data Engineer en España con Python en noviembre de 2026?\n- EN: What is the median salary for Data Engineer offers in Spain requiring Python in November 2026?\n\nCross offers and skills through `offer_skills` (or combine `offer_skills` with `offer_salary` in the same filter context), filtering by skill, role category, country and posting month. Report the pair-grain caveat for multi-skill filters.\n\n### Company with most offers for a skill in a country\n\n- ES: ¿Qué empresa publica más ofertas de Data Analyst en Países Bajos con SQL?\n- EN: Which company has the most Data Analyst offers in the Netherlands with SQL?\n\nGroup `offer_skills` by company name with filters for skill, role category and country, order by skill demand and return the leading company.\n\n### AI offers in remote work for a country\n\n- ES: ¿Cuántas ofertas de IA en remoto hay en España en los últimos 30 días?\n- EN: How many remote AI offers are there in Spain in the last 30 days?\n\nUse `offer_ai_adoption` with the AI usage filter set to true, remote work mode, country and a posting date range anchored on the snapshot's latest posting date; state the exact dates used.\n\n### Monthly trend for a role or country\n\n- ES: ¿Cómo evoluciona la oferta de Data Analyst en Países Bajos por meses?\n- EN: How has Data Analyst demand in the Netherlands evolved by month?\n\nUse `offer_monthly_trend` grouped by posting month with role and country filters; remember that trend measures use the same weekly snapshot date.\n\n## Answering checklist\n\n- Prefer certified metric views and state the filters, grouping and snapshot date.\n- Report counts exactly, percentages in percentage points and EUR amounts with the declared tolerances.\n- Mention when a measure is global-only or when the requested context is approximated from gold geography columns.\n- Never include individual offer text, personal data or internal columns in an answer.\n"
+}
