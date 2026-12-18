@@ -1,0 +1,333 @@
+{
+  "schema_version": 1,
+  "name": "offer_work_mode",
+  "display_name": "Offer work mode",
+  "comment": "Job offer counts and shares by work mode bucket under the dashboard salary-range defaults.",
+  "synonyms": {
+    "es": [
+      "modalidad de trabajo",
+      "modalidad de las ofertas",
+      "remoto e híbrido"
+    ],
+    "en": [
+      "work mode",
+      "offer work mode",
+      "remote and hybrid"
+    ]
+  },
+  "source": {
+    "table": "fact_offers"
+  },
+  "filter": "COALESCE(SalaryMaxAnnual_EUR, 0) BETWEEN 0 AND 20000000",
+  "dimensions": [
+    {
+      "name": "work_mode",
+      "expr": "WorkModeBucket",
+      "display_name": "Work mode",
+      "comment": "Work mode bucket of the offer: Remote, Hybrid, On-site or (Not specified).",
+      "synonyms": {
+        "es": [
+          "modalidad",
+          "modalidad de trabajo",
+          "tipo de trabajo"
+        ],
+        "en": [
+          "work mode",
+          "remote policy",
+          "workplace type"
+        ]
+      }
+    },
+    {
+      "name": "country",
+      "expr": "location_country",
+      "display_name": "Country",
+      "comment": "Country of the job offer as normalized in gold (location_country; empty when unknown).",
+      "synonyms": {
+        "es": [
+          "país",
+          "pais",
+          "nación"
+        ],
+        "en": [
+          "country",
+          "nation"
+        ]
+      }
+    },
+    {
+      "name": "region",
+      "expr": "location_region",
+      "display_name": "Region",
+      "comment": "Region, state or autonomous community of the job offer as normalized in gold.",
+      "synonyms": {
+        "es": [
+          "región",
+          "comunidad autónoma",
+          "provincia"
+        ],
+        "en": [
+          "region",
+          "state",
+          "province"
+        ]
+      }
+    },
+    {
+      "name": "role_category",
+      "expr": "role_category",
+      "display_name": "Role category",
+      "comment": "Role category derived from the job title by the gold enrichment rules.",
+      "synonyms": {
+        "es": [
+          "rol",
+          "categoría de rol",
+          "categoría profesional"
+        ],
+        "en": [
+          "role category",
+          "role",
+          "job family"
+        ]
+      }
+    },
+    {
+      "name": "posted_month",
+      "expr": "PostedYearMonth",
+      "display_name": "Posting month",
+      "comment": "Posting year and month in yyyy-MM format derived from posted_date.",
+      "synonyms": {
+        "es": [
+          "mes de publicación",
+          "mes"
+        ],
+        "en": [
+          "posting month",
+          "month",
+          "year month"
+        ]
+      }
+    },
+    {
+      "name": "experience_level",
+      "expr": "experience_level",
+      "display_name": "Experience level",
+      "comment": "Seniority category inferred for the offer by the gold enrichment rules.",
+      "synonyms": {
+        "es": [
+          "experiencia",
+          "nivel de experiencia",
+          "seniority"
+        ],
+        "en": [
+          "experience level",
+          "seniority",
+          "experience"
+        ]
+      }
+    },
+    {
+      "name": "source_scraper",
+      "expr": "source_scraper",
+      "display_name": "Source",
+      "comment": "Source scraper or portal that produced the offer.",
+      "synonyms": {
+        "es": [
+          "fuente",
+          "origen",
+          "portal"
+        ],
+        "en": [
+          "source",
+          "scraper",
+          "portal"
+        ]
+      }
+    },
+    {
+      "name": "company_name",
+      "expr": "company_name",
+      "display_name": "Company",
+      "comment": "Company name of the job offer as normalized in gold.",
+      "synonyms": {
+        "es": [
+          "empresa",
+          "compañía",
+          "compania"
+        ],
+        "en": [
+          "company",
+          "employer",
+          "company name"
+        ]
+      }
+    },
+    {
+      "name": "uses_ai",
+      "expr": "ai_uses_ai",
+      "display_name": "Uses AI",
+      "comment": "Whether the accepted AI extraction marks the offer as using AI; NULL means no extraction or abstention, not false.",
+      "synonyms": {
+        "es": [
+          "usa IA",
+          "uso de IA",
+          "menciona IA"
+        ],
+        "en": [
+          "uses AI",
+          "AI usage",
+          "AI"
+        ]
+      }
+    }
+  ],
+  "measures": [
+    {
+      "name": "remote_offers",
+      "expr": "COUNT(*) FILTER (WHERE WorkModeBucket = 'Remote')",
+      "display_name": "Remote offers",
+      "comment": "Offers classified as remote.",
+      "synonyms": {
+        "es": [
+          "ofertas remotas",
+          "ofertas en remoto"
+        ],
+        "en": [
+          "remote offers",
+          "remote jobs"
+        ]
+      },
+      "format": {
+        "type": "number",
+        "decimal_places": 0
+      },
+      "parity_kpi": "remote_offers"
+    },
+    {
+      "name": "hybrid_offers",
+      "expr": "COUNT(*) FILTER (WHERE WorkModeBucket = 'Hybrid')",
+      "display_name": "Hybrid offers",
+      "comment": "Offers classified as hybrid.",
+      "synonyms": {
+        "es": [
+          "ofertas híbridas",
+          "ofertas en híbrido"
+        ],
+        "en": [
+          "hybrid offers",
+          "hybrid jobs"
+        ]
+      },
+      "format": {
+        "type": "number",
+        "decimal_places": 0
+      },
+      "parity_kpi": "hybrid_offers"
+    },
+    {
+      "name": "on_site_offers",
+      "expr": "COUNT(*) FILTER (WHERE WorkModeBucket = 'On-site')",
+      "display_name": "On-site offers",
+      "comment": "Offers classified as on-site.",
+      "synonyms": {
+        "es": [
+          "ofertas presenciales",
+          "ofertas en presencial"
+        ],
+        "en": [
+          "on-site offers",
+          "onsite offers"
+        ]
+      },
+      "format": {
+        "type": "number",
+        "decimal_places": 0
+      },
+      "parity_kpi": "on_site_offers"
+    },
+    {
+      "name": "remote_share_pct",
+      "expr": "100.0 * COUNT(*) FILTER (WHERE WorkModeBucket = 'Remote') / NULLIF(COUNT(*), 0)",
+      "display_name": "Remote share",
+      "comment": "Percentage of offers classified as remote (percentage points 0-100).",
+      "synonyms": {
+        "es": [
+          "porcentaje remoto",
+          "cuota remota"
+        ],
+        "en": [
+          "remote share",
+          "remote percentage"
+        ]
+      },
+      "format": {
+        "type": "percentage",
+        "decimal_places": 1
+      },
+      "parity_kpi": "remote_share_pct"
+    },
+    {
+      "name": "hybrid_share_pct",
+      "expr": "100.0 * COUNT(*) FILTER (WHERE WorkModeBucket = 'Hybrid') / NULLIF(COUNT(*), 0)",
+      "display_name": "Hybrid share",
+      "comment": "Percentage of offers classified as hybrid (percentage points 0-100).",
+      "synonyms": {
+        "es": [
+          "porcentaje híbrido",
+          "cuota híbrida"
+        ],
+        "en": [
+          "hybrid share",
+          "hybrid percentage"
+        ]
+      },
+      "format": {
+        "type": "percentage",
+        "decimal_places": 1
+      },
+      "parity_kpi": "hybrid_share_pct"
+    },
+    {
+      "name": "on_site_share_pct",
+      "expr": "100.0 * COUNT(*) FILTER (WHERE WorkModeBucket = 'On-site') / NULLIF(COUNT(*), 0)",
+      "display_name": "On-site share",
+      "comment": "Percentage of offers classified as on-site (percentage points 0-100).",
+      "synonyms": {
+        "es": [
+          "porcentaje presencial",
+          "cuota presencial"
+        ],
+        "en": [
+          "on-site share",
+          "onsite percentage"
+        ]
+      },
+      "format": {
+        "type": "percentage",
+        "decimal_places": 1
+      },
+      "parity_kpi": "on_site_share_pct"
+    },
+    {
+      "name": "remote_friendly_share_pct",
+      "expr": "100.0 * COUNT(*) FILTER (WHERE WorkModeBucket IN ('Remote', 'Hybrid')) / NULLIF(COUNT(*), 0)",
+      "display_name": "Remote-friendly share",
+      "comment": "Percentage of offers classified as remote or hybrid (percentage points 0-100).",
+      "synonyms": {
+        "es": [
+          "porcentaje favorable a remoto",
+          "cuota remoto o híbrido"
+        ],
+        "en": [
+          "remote-friendly share",
+          "remote or hybrid share"
+        ]
+      },
+      "format": {
+        "type": "percentage",
+        "decimal_places": 1
+      },
+      "parity_kpi": "remote_friendly_share_pct"
+    }
+  ]
+}

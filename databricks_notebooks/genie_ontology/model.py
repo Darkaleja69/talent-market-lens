@@ -397,7 +397,14 @@ PARITY_KPI_REQUIRED_FIELDS = frozenset(
     }
 )
 PARITY_KPI_OPTIONAL_FIELDS = frozenset(
-    {"notes", "comparison", "source_columns", "source_table"}
+    {
+        "notes",
+        "comparison",
+        "source_columns",
+        "source_table",
+        "metric_view",
+        "measure",
+    }
 )
 PARITY_KPI_ALLOWED_FIELDS = PARITY_KPI_REQUIRED_FIELDS | PARITY_KPI_OPTIONAL_FIELDS
 

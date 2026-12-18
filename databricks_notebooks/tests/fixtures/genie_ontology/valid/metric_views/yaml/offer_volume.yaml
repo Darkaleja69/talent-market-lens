@@ -92,7 +92,7 @@ measures:
       type: "number"
       decimal_places: 0
   - name: "offers_last_7_days"
-    expr: "COUNT(*) FILTER (WHERE posted_date > (SELECT MAX(posted_date) FROM fact_offers) - INTERVAL 7 DAYS)"
+    expr: "COUNT(*) FILTER (WHERE posted_date > (SELECT MAX(posted_date) FROM ${var.catalog}.gold.fact_offers) - INTERVAL 7 DAYS)"
     comment: "Offers posted in the last 7 days relative to the latest posting date."
     display_name: "Offers last 7 days"
     synonyms: ["ofertas últimos 7 días", "offers last 7 days"]
@@ -100,7 +100,7 @@ measures:
       type: "number"
       decimal_places: 0
   - name: "offers_last_30_days"
-    expr: "COUNT(*) FILTER (WHERE posted_date > (SELECT MAX(posted_date) FROM fact_offers) - INTERVAL 30 DAYS)"
+    expr: "COUNT(*) FILTER (WHERE posted_date > (SELECT MAX(posted_date) FROM ${var.catalog}.gold.fact_offers) - INTERVAL 30 DAYS)"
     comment: "Offers posted in the last 30 days relative to the latest posting date."
     display_name: "Offers last 30 days"
     synonyms: ["ofertas últimos 30 días", "offers last 30 days"]

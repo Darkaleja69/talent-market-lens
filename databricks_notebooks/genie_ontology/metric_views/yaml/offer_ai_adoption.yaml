@@ -1,0 +1,113 @@
+version: 1.1
+source: "${var.catalog}.gold.fact_offers"
+comment: "AI extraction coverage and AI usage adoption from the nullable AI extraction columns; NULL means no extraction or abstention, not false."
+filter: "COALESCE(SalaryMaxAnnual_EUR, 0) BETWEEN 0 AND 20000000"
+fields:
+  - name: "uses_ai"
+    expr: "ai_uses_ai"
+    comment: "Whether the accepted AI extraction marks the offer as using AI; NULL means no extraction or abstention, not false."
+    display_name: "Uses AI"
+    synonyms: ["usa IA", "uso de IA", "menciona IA", "uses AI", "AI usage", "AI"]
+  - name: "ai_usage_type"
+    expr: "ai_usage_type"
+    comment: "AI usage type extracted for the offer; NULL when not extracted or abstained."
+    display_name: "AI usage type"
+    synonyms: ["tipo de uso de IA", "uso de IA", "AI usage type", "AI type"]
+  - name: "ai_confidence"
+    expr: "ai_confidence"
+    comment: "Minimum confidence of accepted AI extraction values: high, medium or low; NULL without accepted extraction."
+    display_name: "AI confidence"
+    synonyms: ["confianza IA", "confianza de extracción", "AI confidence", "extraction confidence"]
+  - name: "ai_prompt_version"
+    expr: "ai_prompt_version"
+    comment: "Prompt version of the accepted AI extraction (v6 for the active contract); NULL without extraction."
+    display_name: "AI prompt version"
+    synonyms: ["versión de prompt IA", "versión de extracción", "AI prompt version", "prompt version"]
+  - name: "work_mode"
+    expr: "WorkModeBucket"
+    comment: "Work mode bucket of the offer: Remote, Hybrid, On-site or (Not specified)."
+    display_name: "Work mode"
+    synonyms: ["modalidad", "modalidad de trabajo", "tipo de trabajo", "work mode", "remote policy", "workplace type"]
+  - name: "country"
+    expr: "location_country"
+    comment: "Country of the job offer as normalized in gold (location_country; empty when unknown)."
+    display_name: "Country"
+    synonyms: ["país", "pais", "nación", "country", "nation"]
+  - name: "region"
+    expr: "location_region"
+    comment: "Region, state or autonomous community of the job offer as normalized in gold."
+    display_name: "Region"
+    synonyms: ["región", "comunidad autónoma", "provincia", "region", "state", "province"]
+  - name: "role_category"
+    expr: "role_category"
+    comment: "Role category derived from the job title by the gold enrichment rules."
+    display_name: "Role category"
+    synonyms: ["rol", "categoría de rol", "categoría profesional", "role category", "role", "job family"]
+  - name: "posted_date"
+    expr: "posted_date"
+    comment: "Posting date used for analysis; filled from the scrape date when the original date is missing."
+    display_name: "Posting date"
+    synonyms: ["fecha de publicación", "fecha", "posting date", "posted date", "date"]
+    format:
+      type: "date"
+  - name: "posted_month"
+    expr: "PostedYearMonth"
+    comment: "Posting year and month in yyyy-MM format derived from posted_date."
+    display_name: "Posting month"
+    synonyms: ["mes de publicación", "mes", "posting month", "month", "year month"]
+  - name: "experience_level"
+    expr: "experience_level"
+    comment: "Seniority category inferred for the offer by the gold enrichment rules."
+    display_name: "Experience level"
+    synonyms: ["experiencia", "nivel de experiencia", "seniority", "experience level", "experience"]
+  - name: "source_scraper"
+    expr: "source_scraper"
+    comment: "Source scraper or portal that produced the offer."
+    display_name: "Source"
+    synonyms: ["fuente", "origen", "portal", "source", "scraper"]
+  - name: "company_name"
+    expr: "company_name"
+    comment: "Company name of the job offer as normalized in gold."
+    display_name: "Company"
+    synonyms: ["empresa", "compañía", "compania", "company", "employer", "company name"]
+measures:
+  - name: "ai_extracted_offers"
+    expr: "COUNT(*) FILTER (WHERE ai_prompt_version = 'v6')"
+    comment: "Offers with an accepted AI extraction under the active prompt version contract."
+    display_name: "AI extracted offers"
+    synonyms: ["ofertas con extracción IA", "ofertas extraídas por IA", "AI extracted offers", "extracted offers"]
+    format:
+      type: "number"
+      decimal_places: 0
+  - name: "ai_uses_ai_offers"
+    expr: "COUNT(*) FILTER (WHERE ai_uses_ai = true)"
+    comment: "Offers whose accepted AI extraction marks AI usage as true; NULL is not false and unextracted offers are not counted."
+    display_name: "Offers using AI"
+    synonyms: ["ofertas que usan IA", "ofertas con uso de IA", "offers using AI", "AI offers"]
+    format:
+      type: "number"
+      decimal_places: 0
+  - name: "ai_does_not_use_ai_offers"
+    expr: "COUNT(*) FILTER (WHERE ai_uses_ai = false)"
+    comment: "Offers whose accepted AI extraction explicitly marks AI usage as false; NULL means no extraction or abstention, not false."
+    display_name: "Offers not using AI"
+    synonyms: ["ofertas que no usan IA", "ofertas sin uso de IA", "offers not using AI", "non-AI offers"]
+    format:
+      type: "number"
+      decimal_places: 0
+  - name: "ai_uses_ai_share_pct"
+    expr: "100.0 * COUNT(*) FILTER (WHERE ai_uses_ai = true) / NULLIF(COUNT(*) FILTER (WHERE ai_prompt_version = 'v6'), 0)"
+    comment: "Share of offers with an accepted AI extraction whose extraction marks AI usage as true (percentage points 0-100)."
+    display_name: "AI usage share among extracted offers"
+    synonyms: ["cuota de uso de IA", "porcentaje de ofertas con IA", "AI usage share", "AI adoption share"]
+    format:
+      type: "percentage"
+      decimal_places: 1
+  - name: "ai_extraction_coverage_pct"
+    expr: "100.0 * COUNT(*) FILTER (WHERE ai_prompt_version = 'v6') / NULLIF(COUNT(*), 0)"
+    comment: "Share of offers in the current filter context that have an accepted AI extraction (percentage points 0-100)."
+    display_name: "AI extraction coverage"
+    synonyms: ["cobertura de extracción IA", "cobertura IA", "AI extraction coverage", "AI coverage"]
+    format:
+      type: "percentage"
+      decimal_places: 2

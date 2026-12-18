@@ -65,6 +65,48 @@
 > parcial `metric_views` es obligatoria (el resto de secciones ausentes son
 > avisos); un fichero presente con JSON `null`/`{}` es inválido, no ausente. Los
 > fixtures están en `databricks_notebooks/tests/fixtures/genie_ontology/`.
+>
+> **Actualización T-03 (2026-12-18) — contenido real de metric views y paridad
+> (detalle en `evidence/t03-metric-views.md`; correcciones de verificación
+> aplicadas):** 6 metric views sobre `gold`
+> (`offer_volume`, `offer_work_mode`, `offer_salary`, `offer_skills`,
+> `offer_ai_adoption`, `offer_monthly_trend`) con su YAML 1.1 versionado; cubren
+> los 17 KPIs obligatorios, las 13 dimensiones obligatorias y los cruces de
+> skills (`fact_offer_skills` + `dim_skill_list`) y calendario (`dim_calendar`).
+> Contexto por defecto: global del dashboard con dimensiones país/región/ciudad
+> (excepción `offer_skills`, sin filtro raíz salarial porque sus medidas DAX no
+> aplican el what-if); geografía con
+> `location_country`/`location_region`/`location_city` de gold
+> (`GeoCountry`/`GeoRegion` solo existen en el export; el filtro fiel de Salary
+> Insights, 9 891 ofertas, no es reproducible sin `GeoRegion`: los 6 KPIs
+> `salary_insights_spain_*` quedan como referencia export-only con
+> `metric_view`/`measure` null, frente a la aproximación país 10 973). Se
+> amplía mínimamente el contrato de `parity.json` con los campos opcionales
+> `metric_view`/`measure` (validados contra las views/medidas declaradas) y se
+> añaden los 4 `example_*` de RF-10 a `kpis[]` y a
+> `reference_lists.rf10_mandatory_examples`: Data Engineer España nov-2026 291;
+> mediana salarial Data Engineer España con Python nov-2026 36 500 EUR; empresa
+> top Data Analyst & BI Países Bajos con SQL Randstad; IA remoto España último
+> mes (30 días, filtro estructurado `posted_date between 2026-11-17..2026-12-16`)
+> 1 oferta (alternativa mes natural 2026-11: 2). Semántica de skills corregida:
+> se retira `skill_share_pct` (denominador global fijo) y se usa
+> `offer_volume.python_offer_share_pct` a grano oferta con denominador sensible
+> a filtros (global 4 635/38 886 = 11,92 %; corte Data Engineer España nov-2026
+> 19/291 = 6,53 %; específica de Python); la mediana de skills se renombra
+> `offer_skills.skill_pair_median_salary_eur` (grano par oferta-skill: coincide
+> con el dashboard con una sola skill —Python 75 000 EUR, ejemplo 36 500 EUR— y
+> difiere en categorías multi-skill —Data & AI 83 200 vs 77 286 EUR a grano
+> oferta—, limitación documentada). Todas las referencias a tablas en
+> expresiones usan `${var.catalog}.gold.<tabla>` y `render.py` sustituye el
+> placeholder en `source`/`join.source`/`filter`/`expr`/`on` con catálogo
+> concreto (probado con `job_offers_dev`) y el validador rechaza tablas gold
+> sin cualificar tras `FROM`/`JOIN` (p. ej. `FROM fact_offers`); el ancla de
+> `offers_last_7_days`/`offers_last_30_days` es el máximo global del snapshot
+> (no se recalcula por filtros, documentado). Cobertura IA del snapshot:
+> 62 extraídas / 36 `ai_uses_ai=true` / 26 NULL (`NULL` ≠ `false`); medidas sin
+> `parity_kpi` (IA, tendencia mensual, ofertas por skill con salario) quedan
+> fuera de la paridad automática. Coste 0 € (medición local con DuckDB sobre el
+> export; ejecución real y paridad viva `[NO VERIFICADO]` hasta T-05/T-07).
 
 ## 1. Arquitectura en una frase
 

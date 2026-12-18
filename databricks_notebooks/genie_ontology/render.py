@@ -73,11 +73,18 @@ def _render_format(format_spec: dict, indent: int) -> List[str]:
     return lines
 
 
-def _render_member(member: dict, indent: int, include_parity: bool) -> List[str]:
+def _substitute_catalog(expression: str, catalog: str) -> str:
+    """Replace the versioned ${var.catalog} placeholder with a concrete catalog."""
+    if not isinstance(expression, str) or catalog == model.CATALOG_PLACEHOLDER:
+        return expression
+    return expression.replace(model.CATALOG_PLACEHOLDER, catalog)
+
+
+def _render_member(member: dict, catalog: str, indent: int, include_parity: bool) -> List[str]:
     prefix = " " * indent
     lines = [
         f"{prefix}- name: {_quote(member['name'])}",
-        f"{prefix}  expr: {_quote(member['expr'])}",
+        f"{prefix}  expr: {_quote(_substitute_catalog(member['expr'], catalog))}",
         f"{prefix}  comment: {_quote(member['comment'])}",
         f"{prefix}  display_name: {_quote(member['display_name'])}",
         f"{prefix}  synonyms: [{', '.join(_quote(item) for item in combined_synonyms(member['synonyms']))}]",
@@ -95,7 +102,7 @@ def _render_join(join: dict, catalog: str, indent: int) -> List[str]:
     lines = [
         f"{prefix}- name: {_quote(join['name'])}",
         f"{prefix}  source: {_quote(_render_source(join['source'], catalog))}",
-        f"{prefix}  on: {_quote(join['on'])}",
+        f"{prefix}  on: {_quote(_substitute_catalog(join['on'], catalog))}",
     ]
     nested = join.get("joins") or []
     if nested:
@@ -133,7 +140,7 @@ def render_metric_view(view: dict, catalog: str = model.DEFAULT_CATALOG) -> str:
     ]
     filter_expression = view.get("filter")
     if filter_expression is not None:
-        lines.append(f"filter: {_quote(filter_expression)}")
+        lines.append(f"filter: {_quote(_substitute_catalog(filter_expression, catalog))}")
     joins = view.get("joins") or []
     if joins:
         lines.append("joins:")
@@ -141,10 +148,10 @@ def render_metric_view(view: dict, catalog: str = model.DEFAULT_CATALOG) -> str:
             lines.extend(_render_join(join, catalog, 2))
     lines.append("fields:")
     for dimension in view.get("dimensions", []):
-        lines.extend(_render_member(dimension, 2, include_parity=False))
+        lines.extend(_render_member(dimension, catalog, 2, include_parity=False))
     lines.append("measures:")
     for measure in view.get("measures", []):
-        lines.extend(_render_member(measure, 2, include_parity=True))
+        lines.extend(_render_member(measure, catalog, 2, include_parity=True))
     return "\n".join(lines) + "\n"
 
 

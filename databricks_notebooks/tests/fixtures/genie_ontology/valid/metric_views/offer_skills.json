@@ -164,7 +164,7 @@
     },
     {
       "name": "skill_share_pct",
-      "expr": "100.0 * COUNT(*) / NULLIF((SELECT COUNT(*) FROM fact_offers), 0)",
+      "expr": "100.0 * COUNT(*) / NULLIF((SELECT COUNT(*) FROM ${var.catalog}.gold.fact_offers), 0)",
       "display_name": "Skill share",
       "comment": "Share of job offers mentioning the skill.",
       "synonyms": {

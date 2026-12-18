@@ -249,7 +249,7 @@
     },
     {
       "name": "offers_last_7_days",
-      "expr": "COUNT(*) FILTER (WHERE posted_date > (SELECT MAX(posted_date) FROM fact_offers) - INTERVAL 7 DAYS)",
+      "expr": "COUNT(*) FILTER (WHERE posted_date > (SELECT MAX(posted_date) FROM ${var.catalog}.gold.fact_offers) - INTERVAL 7 DAYS)",
       "display_name": "Offers last 7 days",
       "comment": "Offers posted in the last 7 days relative to the latest posting date.",
       "synonyms": {
@@ -268,7 +268,7 @@
     },
     {
       "name": "offers_last_30_days",
-      "expr": "COUNT(*) FILTER (WHERE posted_date > (SELECT MAX(posted_date) FROM fact_offers) - INTERVAL 30 DAYS)",
+      "expr": "COUNT(*) FILTER (WHERE posted_date > (SELECT MAX(posted_date) FROM ${var.catalog}.gold.fact_offers) - INTERVAL 30 DAYS)",
       "display_name": "Offers last 30 days",
       "comment": "Offers posted in the last 30 days relative to the latest posting date.",
       "synonyms": {

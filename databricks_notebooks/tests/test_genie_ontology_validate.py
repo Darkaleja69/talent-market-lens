@@ -10,6 +10,7 @@ import copy
 import json
 import os
 from pathlib import Path
+import re
 import shutil
 import subprocess
 import sys
@@ -27,6 +28,21 @@ INVALID_FIXTURE = FIXTURES / "invalid"
 PENDING_CONVERGENCE = FIXTURES / "convergence_pending.md"
 REAL_CONFIG = REPO_ROOT / "databricks_notebooks" / "genie_ontology"
 REAL_PARITY = REAL_CONFIG / "benchmark" / "parity.json"
+REAL_VIEWS_DIR = REAL_CONFIG / "metric_views"
+REAL_VIEW_NAMES = {
+    "offer_volume",
+    "offer_work_mode",
+    "offer_salary",
+    "offer_skills",
+    "offer_ai_adoption",
+    "offer_monthly_trend",
+}
+REAL_MANDATORY_EXAMPLE_IDS = {
+    "role_country_month": "example_role_country_month",
+    "skill_role_country": "example_skill_role_country",
+    "company_skill": "example_company_skill",
+    "ai_remote_country": "example_ai_remote_country",
+}
 REAL_GOLD = (
     REPO_ROOT
     / "databricks_notebooks"
@@ -217,27 +233,30 @@ def test_load_repo_config_dir_partial_validation_uses_real_parity(tmp_path):
     assert report["ok"] is False
     assert report["summary"]["sections_present"] == ["benchmark_parity"]
     assert report["summary"]["parity_data_date"] == "2026-12-16"
-    assert report["summary"]["parity_kpis"] == 33
+    assert report["summary"]["parity_kpis"] == 37
     assert report["errors"]
     assert all(error["path"] == "metric_views" for error in report["errors"])
     assert any("sección núcleo 'metric_views'" in error["message"] for error in report["errors"])
     assert any("benchmark_parity" in warning["message"] or "pendiente" in warning["message"] for warning in report["warnings"])
 
     real = validate.validate_directory(REAL_CONFIG, require_complete=False)
+    assert real["ok"] is True, real["errors"]
+    assert real["summary"]["sections_present"] == ["metric_views", "benchmark_parity"]
     assert "benchmark_parity" in real["summary"]["sections_present"]
     assert real["summary"]["parity_data_date"] == "2026-12-16"
-    if "metric_views" not in real["summary"]["sections_present"]:
-        assert any(
-            error["path"] == "metric_views"
-            and "sección núcleo 'metric_views'" in error["message"]
-            for error in real["errors"]
-        )
-    else:
-        assert not any(
-            error["path"] == "metric_views"
-            and "sección núcleo 'metric_views'" in error["message"]
-            for error in real["errors"]
-        )
+    assert real["summary"]["parity_kpis"] == 37
+    assert real["summary"]["metric_views"] == 6
+    assert real["summary"]["required_dashboard_kpis_covered"] == sorted(
+        model.REQUIRED_DASHBOARD_KPIS
+    )
+    assert set(real["summary"]["metric_view_yaml_files"]) == set(
+        real["summary"]["metric_view_names"]
+    )
+    assert not any(
+        error["path"] == "metric_views"
+        and "sección núcleo 'metric_views'" in error["message"]
+        for error in real["errors"]
+    )
 
 
 def test_load_present_null_section_is_invalid_not_missing(tmp_path):
@@ -1059,7 +1078,7 @@ def test_parity_repo_reference_is_valid():
     info = validate.validate_parity(parity, errors)
     assert errors == []
     assert info["data_date"] == "2026-12-16"
-    assert info["kpi_count"] == 33
+    assert info["kpi_count"] == 37
     assert set(model.REQUIRED_DASHBOARD_KPIS) <= info["kpi_ids"]
 
 
@@ -1814,3 +1833,571 @@ def test_cli_help_works_with_cp1252_pipe():
         assert completed.returncode == 0, stderr
         assert "usage:" in stdout.lower()
         assert "Traceback" not in stderr
+
+
+# --- T-03 real metric views and parity reference ---------------------------
+def _real_views():
+    return {
+        path.stem: _read_json(path)
+        for path in sorted(REAL_VIEWS_DIR.glob("*.json"))
+    }
+
+
+def test_metric_views_repo_real_config_is_valid_and_covers_dashboard_kpis():
+    report = validate.validate_directory(REAL_CONFIG, require_complete=False)
+    assert report["ok"] is True, report["errors"]
+    assert report["errors"] == []
+    summary = report["summary"]
+    assert set(summary["metric_view_names"]) == REAL_VIEW_NAMES
+    assert summary["metric_views"] == len(REAL_VIEW_NAMES)
+    assert 5 <= summary["metric_views"] <= 8
+    assert set(model.REQUIRED_METRIC_VIEW_DIMENSIONS) <= set(summary["dimensions"])
+    assert summary["required_dashboard_kpis_covered"] == sorted(
+        model.REQUIRED_DASHBOARD_KPIS
+    )
+    assert summary["parity_kpis"] == 37
+    assert summary["parity_data_date"] == "2026-12-16"
+    assert summary["sections_missing"] == [
+        "certification",
+        "domains",
+        "pages",
+        "agents",
+        "benchmark_questions",
+    ]
+    assert all(
+        warning["message"].startswith("sección pendiente")
+        for warning in report["warnings"]
+    )
+
+
+def test_metric_views_repo_synonyms_display_names_and_format_are_complete():
+    views = _real_views()
+    assert set(views) == REAL_VIEW_NAMES
+    for name, view in views.items():
+        assert view["name"] == name
+        assert view["display_name"].strip()
+        assert view["comment"].strip()
+        for lang in model.SYNONYM_LANGS:
+            assert view["synonyms"][lang]
+            assert all(item.strip() for item in view["synonyms"][lang])
+        assert view["dimensions"]
+        assert view["measures"]
+        for kind in ("dimensions", "measures"):
+            for member in view[kind]:
+                for field_name in ("display_name", "comment"):
+                    assert member[field_name].strip(), (name, kind, member["name"])
+                for lang in model.SYNONYM_LANGS:
+                    values = member["synonyms"][lang]
+                    assert values, (name, member["name"], lang)
+                    assert all(value.strip() for value in values)
+                total = {
+                    item.strip().casefold()
+                    for lang in model.SYNONYM_LANGS
+                    for item in member["synonyms"][lang]
+                }
+                assert len(total) <= model.MAX_SYNONYMS_TOTAL
+                if kind == "measures":
+                    assert member["format"]["type"] in model.FORMAT_TYPES
+
+
+def test_metric_views_repo_skills_and_calendar_joins_use_gold_tables():
+    views = _real_views()
+    skills = views["offer_skills"]
+    assert skills["source"] == {"table": "fact_offer_skills"}
+    joins = {join["name"]: join for join in skills["joins"]}
+    assert set(joins) == {"offers", "skill_catalog"}
+    assert joins["offers"]["source"] == {"table": "fact_offers"}
+    assert joins["skill_catalog"]["source"] == {"table": "dim_skill_list"}
+    assert "source.JobID" in joins["offers"]["on"]
+    assert "offers.job_id" in joins["offers"]["on"]
+    assert "source.Skill" in joins["skill_catalog"]["on"]
+    assert "skill_catalog.SkillName" in joins["skill_catalog"]["on"]
+    dims = {dim["name"]: dim for dim in skills["dimensions"]}
+    assert {"skill", "skill_category"} <= set(dims)
+    assert "skill_catalog.SkillName" in dims["skill"]["expr"]
+    assert "skill_catalog.SkillCategory" in dims["skill_category"]["expr"]
+    required_across_views = set(model.REQUIRED_METRIC_VIEW_DIMENSIONS)
+    all_dim_names = {
+        dim["name"] for view in views.values() for dim in view["dimensions"]
+    }
+    assert required_across_views <= all_dim_names
+
+    monthly = views["offer_monthly_trend"]
+    assert monthly["source"] == {"table": "fact_offers"}
+    monthly_joins = {join["name"]: join for join in monthly["joins"]}
+    assert monthly_joins["calendar"]["source"] == {"table": "dim_calendar"}
+    assert monthly_joins["calendar"]["on"] == "source.posted_date = calendar.Date"
+    assert "calendar.YearMonth" in {
+        dim["expr"] for dim in monthly["dimensions"] if dim["name"] == "posted_month"
+    }
+
+    # No export-only columns or forbidden internal column in any SQL expression.
+    gold = loader.load_gold_metadata(REAL_GOLD)
+    inventory = validate.build_gold_inventory(gold)
+    for view in views.values():
+        assert view["source"]["table"] in inventory
+        for join in view.get("joins") or []:
+            assert join["source"]["table"] in inventory
+        sql_parts = [view.get("filter") or ""]
+        sql_parts.extend(m["expr"] for m in view["dimensions"])
+        sql_parts.extend(m["expr"] for m in view["measures"])
+        sql_parts.extend(join["on"] for join in view.get("joins") or [])
+        for expression in sql_parts:
+            assert "GeoCountry" not in expression
+            assert "GeoRegion" not in expression
+            assert FORBIDDEN_TOKEN not in expression
+
+
+def test_metric_views_repo_versioned_yaml_is_synced_byte_for_byte():
+    bundle = loader.load_config_dir(REAL_CONFIG)
+    assert set(bundle.metric_views) == REAL_VIEW_NAMES
+    assert set(bundle.metric_view_yamls) == REAL_VIEW_NAMES
+    for stem, raw in bundle.metric_views.items():
+        expected = render.render_versioned_metric_view(raw)
+        assert render.normalize_yaml_text(bundle.metric_view_yamls[stem]) == expected
+        assert "${var.catalog}.gold." in expected
+        assert "fields:" in expected
+        assert "measures:" in expected
+        assert "parity_kpi" not in expected
+    completed = subprocess.run(
+        [
+            sys.executable,
+            str(_cli_path()),
+            "render",
+            "--check",
+            "--config-dir",
+            str(REAL_CONFIG),
+        ],
+        cwd=REPO_ROOT,
+        capture_output=True,
+    )
+    assert completed.returncode == 0, completed.stderr.decode("utf-8", errors="replace")
+    assert "6 fichero(s)" in completed.stderr.decode("utf-8", errors="replace")
+
+
+def test_metric_views_and_parity_repo_pass_privacy_scanner_without_errors():
+    bundle = loader.load_config_dir(REAL_CONFIG)
+    errors = []
+    validate.check_privacy(bundle.files, errors)
+    assert errors == []
+    for stem, view in bundle.metric_views.items():
+        serialized = json.dumps(view, ensure_ascii=False)
+        assert FORBIDDEN_TOKEN not in serialized, stem
+        assert FORBIDDEN_TOKEN not in bundle.metric_view_yamls[stem], stem
+
+
+def test_parity_repo_kpi_metric_view_references_resolve_to_declared_measures():
+    views = _real_views()
+    parity = loader.load_json(REAL_PARITY, "referencia de paridad")
+    assert len(parity["kpis"]) == 37
+    kpis = {kpi["id"]: kpi for kpi in parity["kpis"]}
+    for kpi_id, kpi in kpis.items():
+        assert "metric_view" in kpi, kpi_id
+        assert "measure" in kpi, kpi_id
+        view_name = kpi["metric_view"]
+        measure_name = kpi["measure"]
+        if view_name is None:
+            assert measure_name is None, kpi_id
+            assert kpi_id.startswith("salary_insights_spain_"), kpi_id
+            continue
+        assert view_name in views, kpi_id
+        measures = {m["name"] for m in views[view_name]["measures"]}
+        assert measure_name in measures, kpi_id
+    for required in model.REQUIRED_DASHBOARD_KPIS:
+        assert kpis[required]["metric_view"] is not None, required
+        assert kpis[required]["measure"] is not None, required
+    for example_id in REAL_MANDATORY_EXAMPLE_IDS.values():
+        assert kpis[example_id]["metric_view"] is not None
+        assert kpis[example_id]["measure"] is not None
+    assert kpis["top_skill_name"]["metric_view"] == "offer_skills"
+    assert kpis["top_skill_share_pct"]["metric_view"] == "offer_volume"
+    assert kpis["top_skill_share_pct"]["measure"] == "python_offer_share_pct"
+    assert kpis["top_skill_median_salary_eur"]["metric_view"] == "offer_skills"
+    assert kpis["top_skill_median_salary_eur"]["measure"] == "skill_pair_median_salary_eur"
+
+
+def test_parity_repo_rf10_mandatory_examples_have_expected_values_and_filters():
+    parity = loader.load_json(REAL_PARITY, "referencia de paridad")
+    kpis = {kpi["id"]: kpi for kpi in parity["kpis"]}
+    expected = {
+        "example_role_country_month": (291, "offers", 0),
+        "example_skill_role_country": (36500.0, "EUR", 1.0),
+        "example_company_skill": ("Randstad", "company", 0),
+        "example_ai_remote_country": (1, "offers", 0),
+    }
+    for kpi_id, (value, unit, tolerance) in expected.items():
+        kpi = kpis[kpi_id]
+        assert kpi["value"] == value
+        assert kpi["unit"] == unit
+        assert kpi["tolerance"] == tolerance
+        assert kpi["data_date"] == "2026-12-16"
+        assert kpi["measured_from"] == "gold/pbi_export"
+        assert kpi["sql"].strip()
+        assert kpi["definition"].strip()
+        assert kpi["dashboard_ref"].strip()
+        assert kpi["metric_view"] in REAL_VIEW_NAMES
+
+    items = parity["reference_lists"]["rf10_mandatory_examples"]["items"]
+    assert len(items) == 4
+    by_mandatory = {item["mandatory_example"]: item for item in items}
+    assert set(by_mandatory) == set(REAL_MANDATORY_EXAMPLE_IDS)
+    for mandatory, item in by_mandatory.items():
+        assert item["id"] == REAL_MANDATORY_EXAMPLE_IDS[mandatory]
+        assert item["parity_kpi_ref"] == f"parity.json#{item['id']}"
+        assert item["filters"]
+        assert isinstance(item["tables"], list) and item["tables"]
+        assert isinstance(item["joins"], list)
+        assert item["question"]["es"].strip()
+        assert item["question"]["en"].strip()
+        assert item["sql"].strip()
+        assert item["metric_view"] in REAL_VIEW_NAMES
+        dims = {f["dimension"] for f in item["filters"]}
+        dims.update(item.get("group_by", []))
+        assert set(model.MANDATORY_EXAMPLE_DIMENSIONS[mandatory]) <= dims
+    assert "posted_date" in {
+        f["dimension"] for f in by_mandatory["ai_remote_country"]["filters"]
+    }
+    temporal = [
+        f for f in by_mandatory["ai_remote_country"]["filters"]
+        if f["dimension"] == "posted_date"
+    ]
+    assert temporal == [
+        {
+            "dimension": "posted_date",
+            "operator": "between",
+            "value": ["2026-11-17", "2026-12-16"],
+        }
+    ]
+    alternative = by_mandatory["ai_remote_country"]["alternatives"][0]
+    assert alternative["value"] == 2
+    assert any(
+        f["dimension"] == "posted_month" and f["value"] == "2026-11"
+        for f in alternative["filters"]
+    )
+    assert "last 30 days" in by_mandatory["ai_remote_country"]["definition"]
+    assert kpis["example_ai_remote_country"]["value"] == 1
+
+
+def test_parity_metric_view_reference_fields_validate_against_declared_views(tmp_path):
+    config_dir = _copy_valid(tmp_path / "unknown_view")
+    def bad_view(parity):
+        parity["kpis"][0]["metric_view"] = "ghost_view"
+        parity["kpis"][0]["measure"] = "total_job_offers"
+    _mutate(config_dir, "benchmark/parity.json", bad_view)
+    report = _validate(config_dir)
+    _assert_error(
+        report,
+        "benchmark/parity.json.kpis[0].metric_view",
+        "metric view no declarada",
+    )
+
+    config_dir = _copy_valid(tmp_path / "unknown_measure")
+    def bad_measure(parity):
+        parity["kpis"][0]["metric_view"] = "offer_volume"
+        parity["kpis"][0]["measure"] = "ghost_measure"
+    _mutate(config_dir, "benchmark/parity.json", bad_measure)
+    report = _validate(config_dir)
+    _assert_error(
+        report,
+        "benchmark/parity.json.kpis[0].measure",
+        "no está declarada en la metric view",
+    )
+
+    config_dir = _copy_valid(tmp_path / "measure_without_view")
+    def measure_without_view(parity):
+        parity["kpis"][0]["metric_view"] = None
+        parity["kpis"][0]["measure"] = "total_job_offers"
+    _mutate(config_dir, "benchmark/parity.json", measure_without_view)
+    report = _validate(config_dir)
+    _assert_error(report, "benchmark/parity.json.kpis[0].measure", "requiere 'metric_view'")
+
+    config_dir = _copy_valid(tmp_path / "valid_refs")
+    def valid_refs(parity):
+        parity["kpis"][0]["metric_view"] = "offer_volume"
+        parity["kpis"][0]["measure"] = "total_job_offers"
+    _mutate(config_dir, "benchmark/parity.json", valid_refs)
+    report = _validate(config_dir)
+    assert report["ok"] is True, report["errors"]
+
+
+def test_cli_validate_render_and_ddl_stub_on_real_repo_config():
+    validate_completed = subprocess.run(
+        [
+            sys.executable,
+            str(_cli_path()),
+            "validate",
+            "--config-dir",
+            str(REAL_CONFIG),
+        ],
+        cwd=REPO_ROOT,
+        capture_output=True,
+    )
+    assert validate_completed.returncode == 0, validate_completed.stderr.decode(
+        "utf-8", errors="replace"
+    )
+    try:
+        stdout_text = validate_completed.stdout.decode("utf-8")
+    except UnicodeDecodeError:
+        stdout_text = validate_completed.stdout.decode("cp1252", errors="replace")
+    payload = json.loads(stdout_text)
+    assert payload["ok"] is True
+    assert payload["summary"]["metric_views"] == 6
+    assert payload["summary"]["parity_kpis"] == 37
+    assert payload["summary"]["required_dashboard_kpis_covered"] == sorted(
+        model.REQUIRED_DASHBOARD_KPIS
+    )
+
+    ddl_completed = subprocess.run(
+        [
+            sys.executable,
+            str(_cli_path()),
+            "ddl",
+            "--dry-run",
+            "--config-dir",
+            str(REAL_CONFIG),
+            "--catalog",
+            "job_offers_dev",
+        ],
+        cwd=REPO_ROOT,
+        capture_output=True,
+    )
+    assert ddl_completed.returncode == 0, ddl_completed.stderr.decode(
+        "utf-8", errors="replace"
+    )
+    assert ddl_completed.stdout.decode("utf-8").strip() == "0 changes"
+    assert "stub T-02" in ddl_completed.stderr.decode("utf-8", errors="replace")
+
+
+def _render_sql_lines(yaml_text):
+    """Extract rendered SQL expressions/filters/join conditions from a YAML artifact."""
+    sql_lines = []
+    for line in yaml_text.splitlines():
+        stripped = line.strip()
+        for prefix in ("expr: ", "filter: ", "on: "):
+            if stripped.startswith(prefix):
+                value = stripped[len(prefix):].strip()
+                if value.startswith('"') and value.endswith('"'):
+                    sql_lines.append(json.loads(value))
+                else:
+                    sql_lines.append(value)
+    return sql_lines
+
+
+def test_metric_view_render_substitutes_catalog_in_sources_filters_exprs_and_on():
+    view = {
+        "schema_version": 1,
+        "name": "demo_catalog",
+        "display_name": "Demo catalog",
+        "comment": "Demo view for catalog placeholder substitution tests.",
+        "synonyms": {"es": ["prueba"], "en": ["test"]},
+        "source": {"table": "fact_offers"},
+        "filter": (
+            "COALESCE(SalaryMaxAnnual_EUR, 0) BETWEEN 0 AND "
+            "(SELECT MAX(SalaryMaxAnnual_EUR) FROM ${var.catalog}.gold.fact_offers)"
+        ),
+        "joins": [
+            {
+                "name": "calendar",
+                "source": {"table": "dim_calendar"},
+                "on": (
+                    "source.posted_date = calendar.Date AND EXISTS "
+                    "(SELECT 1 FROM ${var.catalog}.gold.dim_calendar)"
+                ),
+            }
+        ],
+        "dimensions": [
+            {"name": "posted_date", "expr": "posted_date", "display_name": "Posting date",
+             "comment": "Posting date of the offer.", "synonyms": {"es": ["fecha"], "en": ["date"]}}
+        ],
+        "measures": [
+            {
+                "name": "recent_offers",
+                "expr": (
+                    "COUNT(*) FILTER (WHERE posted_date > (SELECT MAX(posted_date) "
+                    "FROM ${var.catalog}.gold.fact_offers) - INTERVAL 7 DAYS)"
+                ),
+                "display_name": "Recent offers",
+                "comment": "Recent offers using the global snapshot anchor.",
+                "synonyms": {"es": ["ofertas recientes"], "en": ["recent offers"]},
+                "format": {"type": "number", "decimal_places": 0},
+            }
+        ],
+    }
+    versioned = render.render_versioned_metric_view(view)
+    assert 'source: "${var.catalog}.gold.fact_offers"' in versioned
+    versioned_sql = _render_sql_lines(versioned)
+    assert any("FROM ${var.catalog}.gold.fact_offers" in sql for sql in versioned_sql)
+    assert any("FROM ${var.catalog}.gold.dim_calendar" in sql for sql in versioned_sql)
+    assert versioned.count("${var.catalog}.gold.") >= 4
+
+    dev = render.render_metric_view(view, "job_offers_dev")
+    assert "${" not in dev
+    assert 'source: "job_offers_dev.gold.fact_offers"' in dev
+    assert 'source: "job_offers_dev.gold.dim_calendar"' in dev
+    sql_lines = _render_sql_lines(dev)
+    assert any("FROM job_offers_dev.gold.fact_offers" in sql for sql in sql_lines)
+    assert any("FROM job_offers_dev.gold.dim_calendar" in sql for sql in sql_lines)
+    for sql in sql_lines:
+        assert not re.search(
+            r"\bFROM\s+(?!job_offers_dev\.gold\.)[A-Za-z_][A-Za-z0-9_.]*", sql
+        ), sql
+
+
+def test_metric_views_repo_render_for_dev_qualifies_all_table_references():
+    views = _real_views()
+    for stem, raw in views.items():
+        versioned = render.render_versioned_metric_view(raw)
+        dev = render.render_metric_view(raw, "job_offers_dev")
+        assert "${" not in dev, stem
+        assert "job_offers.gold" not in dev, stem
+        assert "job_offers_dev.gold." in dev, stem
+        source_lines = [
+            line.strip() for line in dev.splitlines()
+            if line.strip().startswith("source: ")
+        ]
+        assert source_lines, stem
+        for line in source_lines:
+            value = json.loads(line.split(":", 1)[1].strip())
+            assert value.startswith("job_offers_dev.gold."), (stem, value)
+        for sql in _render_sql_lines(dev):
+            for match in re.finditer(
+                r"\b(?:FROM|JOIN)\s+([A-Za-z_][A-Za-z0-9_.]*)", sql
+            ):
+                target = match.group(1)
+                assert not target.startswith("${"), (stem, target)
+                assert target.startswith("job_offers_dev.gold."), (stem, target)
+            assert not re.search(
+                r"\bFROM\s+(fact_offers|fact_offer_skills|dim_skill_list|dim_calendar|companies_complete_catalog)\b",
+                sql,
+            ), (stem, sql)
+        for sql in _render_sql_lines(versioned):
+            for match in re.finditer(
+                r"\b(?:FROM|JOIN)\s+(\$\{[^}]+\}\.[A-Za-z0-9_.]+|[A-Za-z_][A-Za-z0-9_.]*)",
+                sql,
+            ):
+                assert match.group(1).startswith("${var.catalog}.gold."), (stem, sql)
+
+    volume_yaml = (REAL_VIEWS_DIR / "yaml" / "offer_volume.yaml").read_text(encoding="utf-8")
+    assert volume_yaml.count("FROM ${var.catalog}.gold.fact_offers") == 2
+    assert not re.search(r"\bFROM\s+fact_offers\b", volume_yaml)
+    volume_dev = render.render_metric_view(_real_views()["offer_volume"], "job_offers_dev")
+    assert volume_dev.count("FROM job_offers_dev.gold.fact_offers") == 2
+
+
+def test_metric_view_validator_allows_catalog_placeholder_and_rejects_other_variables(tmp_path):
+    replacement = (
+        "COUNT(*) FILTER (WHERE posted_date > "
+        "(SELECT MAX(posted_date) FROM ${var.catalog}.gold.fact_offers) - INTERVAL 7 DAYS)"
+    )
+    config_dir = _copy_valid(tmp_path / "ok")
+    _mutate(
+        config_dir,
+        "metric_views/offer_salary.json",
+        lambda view: view["measures"][0].update({"expr": replacement}),
+    )
+    _sync_yaml(config_dir)
+    report = _validate(config_dir)
+    assert report["ok"] is True, report["errors"]
+
+    for index, expression in enumerate(
+        (
+            "COUNT(*) FILTER (WHERE posted_date > (SELECT MAX(posted_date) FROM ${var.other}.gold.fact_offers))",
+            "COUNT(*) FILTER (WHERE posted_date > (SELECT MAX(posted_date) FROM ${var.catalog}.bronze.fact_offers))",
+        )
+    ):
+        config_dir = _copy_valid(tmp_path / f"bad{index}")
+        _mutate(
+            config_dir,
+            "metric_views/offer_salary.json",
+            lambda view, expression=expression: view["measures"][0].update({"expr": expression}),
+        )
+        _sync_yaml(config_dir)
+        report = _validate(config_dir)
+        assert report["ok"] is False
+
+
+def test_metric_view_validator_rejects_unqualified_gold_tables_after_from_join(tmp_path):
+    cases = [
+        (
+            "COUNT(*) FILTER (WHERE posted_date > (SELECT MAX(posted_date) FROM fact_offers) - INTERVAL 7 DAYS)",
+            "FROM fact_offers",
+        ),
+        ("SUM((SELECT COUNT(*) FROM fact_offers))", "subconsulta SUM"),
+        (
+            "COUNT(*) FILTER (WHERE EXISTS (SELECT 1 FROM ${var.catalog}.gold.fact_offers JOIN dim_calendar ON TRUE))",
+            "JOIN dim_calendar",
+        ),
+        (
+            "COUNT(*) FILTER (WHERE EXISTS (SELECT 1 FROM job_offers.gold.fact_offers))",
+            "catálogo hardcodeado",
+        ),
+    ]
+    for index, (expression, label) in enumerate(cases):
+        config_dir = _copy_valid(tmp_path / f"bad{index}")
+        _mutate(
+            config_dir,
+            "metric_views/offer_volume.json",
+            lambda view, expression=expression: view["measures"][0].update({"expr": expression}),
+            )
+        _sync_yaml(config_dir)
+        report = _validate(config_dir)
+        _assert_error(report, "measures[0].expr", "sin cualificar")
+
+    config_dir = _copy_valid(tmp_path / "alias")
+    def rename_alias(view):
+        for join in view["joins"]:
+            if join["name"] == "fact_offers":
+                join["name"] = "offers"
+                join["on"] = join["on"].replace("fact_offers.", "offers.")
+        for member in view["dimensions"] + view["measures"]:
+            member["expr"] = member["expr"].replace("fact_offers.", "offers.")
+    _mutate(config_dir, "metric_views/offer_skills.json", rename_alias)
+    _sync_yaml(config_dir)
+    report = _validate(config_dir)
+    assert report["ok"] is True, report["errors"]
+
+
+def test_metric_views_repo_skill_share_and_pair_median_semantics_are_explicit():
+    views = _real_views()
+    volume = views["offer_volume"]
+    volume_measures = {m["name"]: m for m in volume["measures"]}
+    assert "python_offer_share_pct" in volume_measures
+    share = volume_measures["python_offer_share_pct"]
+    assert "array_contains(skills, 'Python')" in share["expr"]
+    assert "NULLIF(COUNT(*), 0)" in share["expr"]
+    assert "SELECT COUNT(*)" not in share["expr"]
+    assert share["parity_kpi"] == "top_skill_share_pct"
+    assert "filter context" in share["comment"]
+    assert "Python-specific" in share["comment"]
+
+    skills = views["offer_skills"]
+    assert "share" not in skills["comment"].lower()
+    assert "pair-grain" in skills["comment"]
+    skill_measures = {m["name"]: m for m in skills["measures"]}
+    assert "skill_share_pct" not in skill_measures
+    assert "skill_median_salary_eur" not in skill_measures
+    assert "skill_pair_median_salary_eur" in skill_measures
+    median = skill_measures["skill_pair_median_salary_eur"]
+    assert "pair grain" in median["comment"]
+    assert "single skill" in median["comment"]
+    assert median["parity_kpi"] == "top_skill_median_salary_eur"
+    assert "filter" not in skills
+
+    parity = loader.load_json(REAL_PARITY, "referencia de paridad")
+    kpis = {kpi["id"]: kpi for kpi in parity["kpis"]}
+    assert kpis["top_skill_share_pct"]["metric_view"] == "offer_volume"
+    assert kpis["top_skill_share_pct"]["measure"] == "python_offer_share_pct"
+    assert "19/291" in kpis["top_skill_share_pct"]["notes"]
+    assert kpis["top_skill_median_salary_eur"]["measure"] == "skill_pair_median_salary_eur"
+    assert "pair" in kpis["top_skill_median_salary_eur"]["notes"]
+    assert kpis["example_skill_role_country"]["measure"] == "skill_pair_median_salary_eur"
+
+    last7 = volume_measures["offers_last_7_days"]
+    last30 = volume_measures["offers_last_30_days"]
+    assert "${var.catalog}.gold.fact_offers" in last7["expr"]
+    assert "${var.catalog}.gold.fact_offers" in last30["expr"]
+    assert "global maximum" in last7["comment"]
+    assert "global maximum" in last30["comment"]
+    assert "not recomputed" in last7["comment"]
+    assert "global snapshot anchor" in kpis["offers_last_7_days"]["notes"]
+    assert "global snapshot anchor" in kpis["offers_last_30_days"]["notes"]

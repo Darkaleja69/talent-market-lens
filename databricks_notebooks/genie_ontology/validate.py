@@ -355,13 +355,59 @@ def _strip_sql_literals(expression):
 
 def _check_expression_features(errors, path, stripped):
     """Reject metric view features that require DBR > 17.3."""
+    # The catalog placeholder is the only allowed ${...} token; replace it
+    # before checking so other ${...} parameters are still rejected.
+    sanitized = stripped.replace(model.CATALOG_PLACEHOLDER, model.DEFAULT_CATALOG)
     for label, pattern in _ABOVE_17_3_PATTERNS:
-        if pattern.search(stripped):
+        if pattern.search(sanitized):
             _add(
                 errors,
                 path,
                 f"{label} no permitido: requiere DBR > 17.3",
             )
+
+
+_TABLE_REFERENCE_PATTERN = re.compile(
+    r"(?i)\b(?:FROM|JOIN)\s+([^\s,;()]+)"
+)
+
+
+def _check_table_references(errors, path, stripped, inventory):
+    """Reject gold table references after FROM/JOIN that are not catalog-qualified."""
+    seen = set()
+    for match in _TABLE_REFERENCE_PATTERN.finditer(stripped):
+        reference_token = match.group(1)
+        if reference_token.startswith("${"):
+            if reference_token.startswith(model.CATALOG_PLACEHOLDER + "."):
+                remainder = reference_token[len(model.CATALOG_PLACEHOLDER) + 1:]
+                parts = remainder.split(".")
+                if (
+                    len(parts) == 2
+                    and parts[0].lower() == model.ALLOWED_LAYER
+                    and parts[1].lower() in inventory
+                ):
+                    continue
+            key = ("placeholder", reference_token.lower())
+            if key not in seen:
+                seen.add(key)
+                _add(
+                    errors,
+                    path,
+                    f"referencia a tabla no válida en expresión: '{reference_token}' "
+                    f"(usar {model.CATALOG_PLACEHOLDER}.gold.<tabla>)",
+                )
+            continue
+        last_part = reference_token.split(".")[-1].lower()
+        if last_part in inventory:
+            key = ("unqualified", last_part)
+            if key not in seen:
+                seen.add(key)
+                _add(
+                    errors,
+                    path,
+                    "referencia a tabla gold sin cualificar con "
+                    f"{model.CATALOG_PLACEHOLDER}.gold.<tabla>: '{reference_token}'",
+                )
 
 
 def _validate_expression(
@@ -372,11 +418,13 @@ def _validate_expression(
         return
     stripped = _strip_sql_literals(expression)
     _check_expression_features(errors, path, stripped)
+    _check_table_references(errors, path, stripped, inventory)
+    sanitized = stripped.replace(model.CATALOG_PLACEHOLDER, model.DEFAULT_CATALOG)
     seen_errors = set()
-    for match in _IDENTIFIER_CHAIN_PATTERN.finditer(stripped):
+    for match in _IDENTIFIER_CHAIN_PATTERN.finditer(sanitized):
         chain = match.group(0)
         end = match.end()
-        remainder = stripped[end:].lstrip()
+        remainder = sanitized[end:].lstrip()
         if "." not in chain:
             lower = chain.lower()
             if remainder.startswith("("):
@@ -993,6 +1041,33 @@ def validate_parity(parity, errors):
                         )
         if "source_table" in kpi:
             _check_text_range(errors, kpi["source_table"], f"{kpi_path}.source_table", 1, 200, require_letter=False)
+        for ref_field in ("metric_view", "measure"):
+            if ref_field not in kpi:
+                continue
+            ref_value = kpi[ref_field]
+            if ref_value is None:
+                continue
+            if (
+                not isinstance(ref_value, str)
+                or not model.NAME_PATTERN.match(ref_value)
+            ):
+                _add(
+                    errors,
+                    f"{kpi_path}.{ref_field}",
+                    "debe ser un identificador snake_case o null",
+                )
+        if kpi.get("metric_view") is None and kpi.get("measure") is not None:
+            _add(
+                errors,
+                f"{kpi_path}.measure",
+                "requiere 'metric_view' no nulo",
+            )
+        if kpi.get("metric_view") is not None and kpi.get("measure") is None:
+            _add(
+                errors,
+                f"{kpi_path}.measure",
+                "debe informar la medida de la metric view referenciada (o null en ambos)",
+            )
     info["kpi_count"] = len(kpis)
     missing_kpis = [
         kpi for kpi in model.REQUIRED_DASHBOARD_KPIS if kpi not in info["kpi_ids"]
@@ -1004,6 +1079,40 @@ def validate_parity(parity, errors):
             "faltan KPIs de referencia obligatorios: " + ", ".join(missing_kpis),
         )
     return info
+
+
+def validate_parity_references(parity, views_present, views_info, errors):
+    """Check optional parity KPI metric_view/measure references against declared views."""
+    if not views_present or not isinstance(parity, dict):
+        return
+    kpis = parity.get("kpis")
+    if not isinstance(kpis, list):
+        return
+    label = model.BENCHMARK_PARITY_FILE
+    for index, kpi in enumerate(kpis):
+        if not isinstance(kpi, dict):
+            continue
+        view_name = kpi.get("metric_view")
+        measure_name = kpi.get("measure")
+        if view_name is None:
+            continue
+        path = f"{label}.kpis[{index}].metric_view"
+        if not isinstance(view_name, str) or view_name not in views_info["names_set"]:
+            _add(
+                errors,
+                path,
+                f"metric view no declarada en metric_views/*.json: '{view_name}'",
+            )
+            continue
+        if isinstance(measure_name, str):
+            view_info = views_info["views"].get(view_name)
+            if view_info is None or measure_name not in view_info["measures"]:
+                _add(
+                    errors,
+                    f"{label}.kpis[{index}].measure",
+                    f"la medida '{measure_name}' no está declarada en la "
+                    f"metric view '{view_name}'",
+                )
 
 
 def validate_certification(certification, views_info, views_present, inventory, errors):
@@ -2186,6 +2295,10 @@ def validate_bundle(bundle, gold_metadata, require_complete=False):
             "duplicate_parity_kpis": set(),
         }
     )
+    if parity_present:
+        validate_parity_references(
+            bundle.benchmark_parity, views_present, views_info, errors
+        )
     certification_present = bundle.has_section("certification")
     certification_info = (
         validate_certification(

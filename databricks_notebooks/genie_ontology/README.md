@@ -62,7 +62,11 @@ Reglas de sincronización (sin doble verdad):
 - El YAML versionado usa `${var.catalog}` como catálogo
   (`source: "${var.catalog}.gold.fact_offers"`), de modo que es único para dev
   y prod; el job de T-04 sustituye `${var.catalog}` por el catálogo destino (o
-  re-renderiza desde el JSON con `render_metric_view(view, catalog)`).
+  re-renderiza desde el JSON con `render_metric_view(view, catalog)`). La
+  sustitución de catálogo se aplica de forma determinista a `source`, `joins[].source`,
+  `filter`, `dimensions[].expr`, `measures[].expr` y `joins[].on`; en las
+  expresiones SQL toda referencia a tabla del catálogo debe escribirse como
+  `${var.catalog}.gold.<tabla>` (p. ej. subconsultas escalares y anclas).
 - No se usa PyYAML ni un parser YAML propio: los escalares de texto se emiten
   como literales JSON entre comillas dobles (subconjunto válido de YAML), con
   orden de claves e indentación fijos, sin tabuladores y con salto de línea
@@ -75,8 +79,8 @@ Correspondencia JSON → YAML de Unity Catalog:
 |---|---|
 | `schema_version` | `version: 1.1` (constante del renderer) |
 | `source: {"table": "fact_offers"}` | `source: "${var.catalog}.gold.fact_offers"` (el job sustituye `${var.catalog}`) |
-| `comment`, `filter` | `comment`, `filter` (si `filter` no es `null`) |
-| `joins[]` (`name`, `source`, `on`, `joins[]` anidados) | `joins:` con `name`, `source`, `on`, `joins:` (snowflake) |
+| `comment`, `filter` | `comment`, `filter` (si `filter` no es `null`; `${var.catalog}` sustituido si el catálogo es concreto) |
+| `joins[]` (`name`, `source`, `on`, `joins[]` anidados) | `joins:` con `name`, `source`, `on`, `joins:` (snowflake; `${var.catalog}` sustituido en `source` y en las expresiones con catálogo concreto) |
 | `dimensions[]` | `fields:` (nombre preferido en la documentación de Unity Catalog; `dimensions` es equivalente) |
 | `measures[]` | `measures:` |
 | `display_name`, `comment`, `synonyms` (`es` + `en`), `format` | `display_name`, `comment`, `synonyms` (lista ES y luego EN, deduplicada), `format` |
@@ -88,13 +92,16 @@ recibe `comment` a nivel raíz (los metadatos de agente por campo/medida sí se
 renderizan). `source` y cada join deben ser de la capa `gold`.
 
 No se permiten features que exijan DBR > 17.3: sin wildcards en
-identificadores (`source.*`), sin parámetros (`:param`, `${...}`), sin joins
-`one_to_many` (el contrato JSON no los admite), sin LOD/`PARTITION BY`, sin
-ventanas (`OVER`), sin `QUALIFY` ni relaciones entre metric views. La
-validación de expresiones rechaza `OVER`, `PARTITION BY`, `QUALIFY`,
-parámetros y wildcards de identificador **fuera de literales y comentarios**;
-las cadenas como `RLIKE(location_country, '.*Spain')` o literales que contengan
-`OVER (...)` son válidas.
+identificadores (`source.*`), sin parámetros (`:param`, `${...}` distinto del
+placeholder de catálogo `${var.catalog}`), sin joins `one_to_many` (el contrato
+JSON no los admite), sin LOD/`PARTITION BY`, sin ventanas (`OVER`), sin
+`QUALIFY` ni relaciones entre metric views. La validación de expresiones
+rechaza `OVER`, `PARTITION BY`, `QUALIFY`, parámetros y wildcards de
+identificador **fuera de literales y comentarios**; `${var.catalog}` se admite
+solo como prefijo de catálogo de una tabla de `gold` (`${var.catalog}.gold.<tabla>`)
+y se sanea a un catálogo conocido para validar columnas. Las cadenas como
+`RLIKE(location_country, '.*Spain')` o literales que contengan `OVER (...)` son
+válidas.
 
 ## 3. `metric_views/<name>.json`
 
@@ -130,7 +137,14 @@ desconocidos.
   privacidad (`model.FORBIDDEN_COLUMNS`), `GeoCountry`/`GeoRegion` (solo
   existen en el export PBI, no en `gold.fact_offers`) y las features > DBR
   17.3 indicadas en la sección 2 (comprobadas tras quitar literales y
-  comentarios SQL).
+  comentarios SQL). Las referencias a tablas dentro de expresiones (subconsultas,
+  anclas) se escriben calificadas con `${var.catalog}.gold.<tabla>`;
+  `validate` rechaza las referencias a tablas del inventario gold sin
+  cualificar tras `FROM`/`JOIN` (p. ej. `FROM fact_offers` o
+  `JOIN dim_calendar`), respetando alias y subconsultas;
+  `render_metric_view(view, catalog)` sustituye el placeholder por el catálogo
+  concreto en todas las expresiones y `render --check` valida el YAML versionado
+  con `${var.catalog}`.
 
 Cobertura mínima (constantes en `model.py`):
 
@@ -313,7 +327,15 @@ para no necesitar un parser YAML.
 con `id` único, `label`, `definition`, `sql`, `value` numérico finito o texto
 no vacío, `unit`, `tolerance` ≥ 0, `measured_from`, `data_date` igual al del
 fichero, `dashboard_ref`; opcionales `notes`, `comparison`, `source_columns`,
-`source_table`). Debe contener los 17 `REQUIRED_DASHBOARD_KPIS`.
+`source_table`, `metric_view`, `measure`). Debe contener los 17
+`REQUIRED_DASHBOARD_KPIS`. Los campos opcionales `metric_view` y `measure`
+referencian la metric view y medida declaradas que reproducen el KPI (ambos
+`null` en los KPIs de contexto solo-export como `salary_insights_spain_*`,
+que no se reproducen exactamente desde gold); si se informan, se comprueba que
+la metric view existe en `metric_views/*.json` y que la medida está declarada
+en ella. Los KPIs extra (p. ej. los 4 ejemplos obligatorios de RF-10 con id
+`example_*`) están permitidos; `reference_lists` documenta listas de apoyo
+(incluidas las de `rf10_mandatory_examples`).
 
 ## 8. Privacidad
 
