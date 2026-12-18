@@ -699,3 +699,23 @@ job de Databricks ni el informe; el primer run nocturno con el flag
   de la spec 016:** T-05 ~0,423 € + T-06 ~0,43 € = **~0,85 €** de 2 €; quedan
   T-07 (techo 0,25 €) y las ventanas SQL #2/#3 (2 × ~0,43 €): peor caso por
   techos ~1,963 € (margen ~0,037 €, no holgado).
+- **T-07 — aplicación prod (2026-12-18, aprobación explícita): ~0,126 €
+  estimados; factura real `[NO VERIFICADO]`.** 1 run manual del job
+  `genie_ontology` prod (id `384666574116605`), run `233543431980875` (tarea
+  `815851621613111`), **SUCCESS**, duración total **603,603 s (10 min 03,6 s)**
+  = setup 442 s + ejecución 161 s; clúster de job single-node clásico,
+  `Standard_D4ds_v4`/DBR 17.3, sin SQL warehouse. Coste estimado: 603,603 s ×
+  0,75 €/h = **~0,126 € ≈ 0,13 €** (techo parcial 0,25 € **no superado**).
+  Aplicó **23 cambios** (6 metric views + 17 tags de certificación; 0 REST) y
+  la paridad estricta fue conforme (31/31 evaluados; 0 desviaciones, 0
+  errores). `bundle deploy -t prod` fue parcial (rc=1): creó el job y subió
+  156 ficheros, pero no creó `genie_spaces.talent_market_lens` (T-08) con 403
+  y mensaje de tablas metric view inexistentes (aún no creadas); sin gasto
+  adicional ni SQL.
+  **Verificación:** CLI/API de solo lectura (0 €), `ddl --dry-run` prod 0
+  changes, warehouse `STOPPED` (`num_clusters=0`) antes y después; 0
+  ventanas SQL consumidas en T-07 (**1/3** acumuladas en la spec). **Acumulado
+  estimado de la spec 016:** T-05 ~0,423 € + T-06 ~0,43 € + T-07 ~0,126 € =
+  **~0,98 € de 2 €** (remanente nominal ~1,02 €); con las 2 ventanas SQL
+  pendientes (#2/#3, ~0,86 €), peor caso por techos **~1,84 €** (margen
+  ~0,16 €). Detalle en `specs/016-Genie-Ontology/evidence/t07-prod-run.md`.

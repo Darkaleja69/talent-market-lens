@@ -293,6 +293,42 @@
   - **Coste:** DBU de 1 run de prod (base 0,75 €/h; medir; techo parcial
     **0,25 €**; techo acumulado hasta aquí ≤ 1,08 €).
   - **Estimación:** 1–2 h.
+  - **Resultado T-07 (2026-12-18, evidencia en `evidence/t07-prod-run.md`):**
+    aprobación explícita de la persona; `bundle validate -t prod` OK;
+    `bundle deploy -t prod` **parcial rc=1**: creó el job `genie_ontology` prod
+    (id `384666574116605`, sin schedule, clúster single-node) y permisos y subió
+    156 ficheros, pero falló al crear `genie_spaces.talent_market_lens` (T-08)
+    con 403 y mensaje de tablas metric view inexistentes (aún no creadas; sin
+    SQL ni acciones extra; T-08 redesplegará). **1 run manual**
+    `233543431980875` (tarea
+    `815851621613111`) **SUCCESS** en **603,603 s (10 min 03,6 s)** (setup 442 s
+    + ejecución 161 s): **23 cambios reales** = 6 metric views (`CREATE VIEW ...
+    WITH METRICS LANGUAGE YAML`) + 17 tags de certificación (11 tablas/vistas
+    gold de negocio + 6 metric views), 23/23 SQL y 0 REST; dominio/Pages a 0
+    (ya coincidían a nivel workspace/cuenta desde T-06; no se aplicó nada de
+    Pages/dominio/agente prod en T-07). Wrapper/API 2.1 desplegado y ejecutado
+    (metadatos leídos por API 2.1 en el wrapper; las views aún no existían al
+    crear → fallback canónico; stdout no expuesto; API 2.1 viva confirmada
+    post-run por GET directo y `ddl --dry-run` CLI). **Paridad estricta OK:**
+    `mode=strict`, `strict=true`, `ok=true`, `blocking=false`; 37 KPIs, **31
+    evaluados, 31 conformes, 0 desviaciones, 6 omitidos solo-export, 0
+    errores** (`data_date 2026-12-16`). Verificación viva: 18 objetos en
+    `job_offers.gold` (10 tablas, 2 vistas, 6 metric views `METRIC_VIEW` con
+    `version: 1.1`), **17 certificados** (`system.certification_status =
+    certified`), `v_ai_review_sample` sin certificar, **44 tags ajenos
+    preservados** y tags de catálogo/esquema intactos; API 2.1 devuelve
+    `display_name`/`format`/`synonyms` y comentarios en todas las columnas de
+    las 6 metric views; `cli.py ddl --dry-run ... --catalog job_offers
+    --profile vs_code` **rc=0, 0 changes** (0 SQL/REST; aviso
+    `benchmark/questions.json` T-09). Tests offline **170 passed**
+    (`test_genie_ontology_validate.py` + `test_genie_ontology_ddl.py` +
+    `test_genie_ontology_agents.py`); `cli.py validate` rc=0. Warehouse
+    `STOPPED` (`num_clusters=0`) antes y después; 0 SQL. Coste **~0,126 €
+    estimados** (603,603 s × 0,75 €/h; techo parcial 0,25 € no superado;
+    acumulado spec ~0,98 € de 2 €; peor caso con 2 ventanas pendientes ~1,84 €;
+    factura real `[NO VERIFICADO]`), anotado en `docs/costs.md`. Pendiente
+    `verifier`, T-08 (redespliegue del Genie space prod y verificación),
+    T-09/T-10/T-11.
 
 - [ ] **T-08 — 3 Pages y dominio del catálogo aprobado prod, Genie Agent prod y `AGENTS.md`**
   - **Objetivo:** aplicar/verificar las **3 Pages aprobadas** y el **dominio
@@ -310,8 +346,12 @@
     el test `-k prod` (RF-7) que valida configuración/objetos del agente de prod
     y los campos de la evidencia.
   - **Comprobación:** `python -m pytest databricks_notebooks/tests/test_genie_ontology_agents.py -q -k prod`,
-    evidencia del agente (export/API/UI saneada), diff aprobado de `AGENTS.md`,
-    recuento de objetos ≤ límite confirmado; `evidence/t08-prod-agent.md`.
+    `databricks bundle deploy -t prod --profile vs_code` **rc=0** (cerrar el
+    deploy parcial de T-07 creando `genie_spaces.talent_market_lens` con las 6
+    metric views ya existentes; registrar la salida exacta y, si reaparece 403,
+    tratarlo como permisos), evidencia del agente (export/API/UI saneada), diff
+    aprobado de `AGENTS.md`, recuento de objetos ≤ límite confirmado;
+    `evidence/t08-prod-agent.md`.
   - **Coste: 0 €** (sin SQL; configuración por API/CLI/UI). **Estimación:** 2–3 h.
 
 - [ ] **T-09 — Benchmark de aceptación en prod (ventana SQL #2)**

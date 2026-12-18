@@ -256,6 +256,40 @@
 > `ddl --dry-run` dev **0 changes** y `bundle validate -t dev` OK. Pendiente
 > `verifier`, prod (T-07/T-08), benchmark (T-09), vídeo (T-10) y ejecución del
 > wrapper/API 2.1 en un run `[NO VERIFICADO]` hasta T-07.
+>
+> **Actualización T-07 (2026-12-18) — aplicación prod y paridad estricta
+> (detalle en `evidence/t07-prod-run.md`):** con aprobación explícita de la
+> persona, `bundle validate -t prod` OK y `bundle deploy -t prod` **parcial
+> (rc=1)**: creó el job `genie_ontology` prod (id `384666574116605`, sin
+> schedule, clúster de job single-node), sus permisos y subió 156 ficheros,
+> pero el recurso `genie_spaces.talent_market_lens` (T-08) falló con 403
+> `PERMISSION_DENIED` y mensaje de tablas metric view inexistentes (las 6
+> metric views aún no se habían creado); espacio no desplegado; no se ejecutó
+> nada adicional ni SQL y **T-08 deberá redesplegar prod** tras existir las
+> views. **1 run manual** (`233543431980875`, tarea `815851621613111`)
+> **SUCCESS** en **603,603 s (10 min 03,6 s)** (setup 442 s + ejecución 161 s)
+> con **23 cambios reales** (6 `CREATE VIEW ... WITH METRICS LANGUAGE YAML` +
+> 17 `SET TAG` de certificación; 23/23 SQL, 0 REST): dominio y Pages quedaron a
+> 0 cambios porque ya coincidían a nivel workspace/cuenta desde T-06 (no se
+> aplicó Pages/dominio/agente prod en T-07). El wrapper/API 2.1 (L-1) está
+> desplegado y ejecutado; las lecturas previas a la creación caen al fallback
+> canónico por inexistencia, sin stdout expuesto por `get-run-output`; la API
+> 2.1 viva se confirma post-run (metadatos `display_name`/`format`/`synonyms` y
+> comentarios en todas las columnas de las 6 metric views) y `cli.py ddl
+> --dry-run ... --catalog job_offers` da **0 changes** (rc=0, sin SQL
+> warehouse). **Paridad estricta OK** (`mode=strict`, `strict=true`, `ok=true`,
+> `blocking=false`): 37 KPIs, **31 evaluados, 31 conformes, 0 desviaciones, 6
+> omitidos solo-export, 0 errores** (`data_date 2026-12-16`). Verificación viva:
+> 18 objetos en `job_offers.gold` (10 tablas, 2 vistas, 6 `METRIC_VIEW` con
+> `version: 1.1`), **17 certificados** (11 tablas/vistas + 6 metric views),
+> `v_ai_review_sample` sin certificar, **44 tags ajenos preservados** y tags de
+> catálogo/esquema intactos. Warehouse **`STOPPED`** antes y después (0 SQL,
+> 1/3 ventanas SQL). Coste **~0,126 € estimados** (603,603 s × 0,75 €/h; techo
+> parcial 0,25 € no superado; acumulado spec ~0,98 € de 2 €; peor caso con 2
+> ventanas pendientes ~1,84 €; factura real `[NO VERIFICADO]`); tests offline
+> **170 passed**; `cli.py validate` rc=0. `[NO VERIFICADO]` hasta T-08: Genie
+> space prod y verificación de agente/Pages/dominio; hasta T-09/T-10:
+> benchmark y vídeo.
 
 ## 1. Arquitectura en una frase
 
