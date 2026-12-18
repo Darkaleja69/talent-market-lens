@@ -61,7 +61,13 @@ def _live_state():
     return copy.deepcopy(_read_json(LIVE_FIXTURE))
 
 
-def _plan(config_dir=VALID_FIXTURE, live_state=None, catalog="job_offers_dev", require_complete=True):
+def _plan(
+    config_dir=VALID_FIXTURE,
+    live_state=None,
+    catalog="job_offers_dev",
+    require_complete=True,
+    force_metric_view_metadata=None,
+):
     if live_state is None:
         live_state = _live_state()
     return ddl.build_plan_from_directory(
@@ -69,7 +75,50 @@ def _plan(config_dir=VALID_FIXTURE, live_state=None, catalog="job_offers_dev", r
         catalog=catalog,
         live_state=live_state,
         require_complete=require_complete,
+        force_metric_view_metadata=force_metric_view_metadata,
     )
+
+
+def _api_like_metric_view_detail(raw):
+    """Build a synthetic UC API 2.1 table payload with agent metadata."""
+    columns = []
+    for member in (raw.get("dimensions") or []) + (raw.get("measures") or []):
+        metadata = {}
+        if "display_name" in member:
+            metadata["display_name"] = member["display_name"]
+        if "synonyms" in member:
+            metadata["synonyms"] = render.combined_synonyms(member["synonyms"])
+        format_spec = member.get("format")
+        if isinstance(format_spec, dict):
+            format_type = format_spec.get("type")
+            body = {}
+            if "decimal_places" in format_spec:
+                body["decimal_places"] = {
+                    "type": model.FORMAT_DECIMAL_PLACES_TYPE.upper(),
+                    "places": int(format_spec["decimal_places"]),
+                }
+            if format_type == "number":
+                kind = "number_plain"
+            elif format_type == "percentage":
+                kind = "number_percent"
+            elif format_type == "currency":
+                kind = "number_currency"
+                body["currency_code"] = format_spec.get("currency_code")
+            elif format_type == "date":
+                kind = "date"
+                body["date_format"] = model.FORMAT_DATE_DEFAULT.upper()
+                body["leading_zeros"] = True
+            else:
+                kind = str(format_type)
+            metadata["format"] = {kind: body}
+        columns.append(
+            {
+                "name": member["name"],
+                "comment": member["comment"],
+                "metadata": metadata,
+            }
+        )
+    return {"comment": raw.get("comment"), "columns": columns}
 
 
 def _assert_plan_error(plan, path_part=None, message_part=None):
@@ -722,6 +771,101 @@ def test_ddl_build_live_state_from_spark_rows_and_describe_json():
     assert ddl.parse_describe_table_json([{"json": "not json"}]) is None
 
 
+def test_ddl_build_live_state_from_spark_rows_attaches_metric_view_metadata():
+    view_text = "version: 1.1\nsource: job_offers_dev.gold.fact_offers\n"
+    rows = {
+        "catalog": [{"catalog": "job_offers_dev"}],
+        "schema": [{"schema_name": "gold"}],
+        "tables": [{"table_name": "offer_volume", "table_type": "METRIC_VIEW"}],
+        "columns": [],
+        "table_tags": [],
+        "metric_view:offer_volume": [
+            {"json": json.dumps({"type": "METRIC_VIEW", "view_text": view_text})}
+        ],
+    }
+    raw = _read_json(VALID_FIXTURE / "metric_views" / "offer_volume.json")
+    detail = _api_like_metric_view_detail(raw)
+    state = ddl.build_live_state_from_spark_rows(
+        "job_offers_dev",
+        rows,
+        metric_view_names=["offer_volume"],
+        metric_view_details={"offer_volume": detail},
+    )
+    view = state["metric_views"]["offer_volume"]
+    assert view["view_text"] == view_text
+    assert view["comment"] == raw["comment"]
+    assert view["members"]["total_job_offers"]["display_name"] == raw["measures"][0][
+        "display_name"
+    ]
+    assert view["members"]["total_job_offers"]["format"] == {
+        "number_plain": {"decimal_places": {"type": "MAX", "places": 0}}
+    }
+
+
+def test_cli_fetch_live_state_reads_metric_view_metadata_api_21(monkeypatch):
+    calls = []
+    raw = _read_json(VALID_FIXTURE / "metric_views" / "offer_volume.json")
+    detail = _api_like_metric_view_detail(raw)
+    view_text = "version: 1.1\nsource: job_offers_dev.gold.fact_offers\n"
+
+    def fake_run(args, profile=None):
+        calls.append((tuple(args), profile))
+        if args == ["catalogs", "get", "job_offers_dev"]:
+            return {"name": "job_offers_dev"}, ""
+        if args == ["schemas", "get", "job_offers_dev.gold"]:
+            return {"name": "gold"}, ""
+        if args == ["tables", "list", "job_offers_dev", "gold"]:
+            return {
+                "tables": [{"name": "offer_volume", "table_type": "METRIC_VIEW"}]
+            }, ""
+        if args == ["tables", "get", "job_offers_dev.gold.offer_volume"]:
+            return {
+                "table_type": "METRIC_VIEW",
+                "view_definition": view_text,
+            }, ""
+        if args == [
+            "api",
+            "get",
+            "/api/2.1/unity-catalog/tables/job_offers_dev.gold.offer_volume",
+        ]:
+            return detail, ""
+        if args == [
+            "entity-tag-assignments",
+            "list",
+            "tables",
+            "job_offers_dev.gold.offer_volume",
+        ]:
+            return [
+                {
+                    "tag_key": "system.certification_status",
+                    "tag_value": "certified",
+                }
+            ], ""
+        if args == ["api", "get", "/api/2.0/domains"]:
+            return {"domains": []}, ""
+        if args == ["api", "get", "/api/2.0/knowledge/pages"]:
+            return {}, ""
+        raise AssertionError(args)
+
+    monkeypatch.setattr(cli, "_run_databricks_json", fake_run)
+    state = cli._fetch_live_state_from_databricks(
+        "job_offers_dev", ["offer_volume"], profile="demo"
+    )
+    api_call = (
+        "api",
+        "get",
+        "/api/2.1/unity-catalog/tables/job_offers_dev.gold.offer_volume",
+    )
+    assert api_call in [args for args, _ in calls]
+    assert all(profile == "demo" for _, profile in calls)
+    view = state["metric_views"]["offer_volume"]
+    assert view["view_text"] == view_text
+    assert view["comment"] == raw["comment"]
+    assert view["members"]["total_job_offers"]["display_name"] == raw["measures"][0][
+        "display_name"
+    ]
+
+
 def test_ddl_live_state_describe_metric_view_removes_duplicate_table_entry():
     view_text = "version: 1.1\nsource: job_offers_dev.gold.fact_offers\n"
     rows = {
@@ -812,6 +956,26 @@ def test_ddl_build_live_state_from_databricks_payloads_and_tag_parser():
                 "view_definition": "version: 1.1\nsource: job_offers_dev.gold.fact_offers\n",
             }
         },
+        "metric_view_details": {
+            "offer_volume": {
+                "comment": "Live comment",
+                "columns": [
+                    {
+                        "name": "total_job_offers",
+                        "comment": "Total offers",
+                        "metadata": {
+                            "display_name": "Total",
+                            "synonyms": ["total", "ofertas"],
+                            "format": {
+                                "number_plain": {
+                                    "decimal_places": {"type": "MAX", "places": 0}
+                                }
+                            },
+                        },
+                    }
+                ],
+            }
+        },
         "tags": {
             "fact_offers": [
                 {"tag_key": "layer", "tag_value": "gold"},
@@ -848,6 +1012,13 @@ def test_ddl_build_live_state_from_databricks_payloads_and_tag_parser():
     assert set(state["metric_views"]) == {"offer_volume"}
     assert state["metric_views"]["offer_volume"]["tags"] == {
         "system.certification_status": "certified"
+    }
+    assert state["metric_views"]["offer_volume"]["comment"] == "Live comment"
+    assert state["metric_views"]["offer_volume"]["members"]["total_job_offers"] == {
+        "comment": "Total offers",
+        "display_name": "Total",
+        "synonyms": ["total", "ofertas"],
+        "format": {"number_plain": {"decimal_places": {"type": "MAX", "places": 0}}},
     }
     assert state["domains"][0]["tag_key"] == model.SYSTEM_DOMAIN_TAG_KEY
     assert state["pages"] == []
@@ -1282,6 +1453,161 @@ def test_ddl_plan_is_zero_changes_with_canonical_live_metric_view_yaml():
     assert plan["statements"] == []
 
 
+def test_ddl_detects_metric_view_metadata_changes_from_uc_api_payload():
+    live = _live_state()
+    for stem in sorted(live["metric_views"]):
+        raw = _read_json(VALID_FIXTURE / "metric_views" / f"{stem}.json")
+        metadata = ddl.metric_view_metadata_from_detail(
+            _api_like_metric_view_detail(raw)
+        )
+        assert metadata is not None
+        live["metric_views"][stem]["comment"] = metadata["comment"]
+        live["metric_views"][stem]["members"] = metadata["members"]
+    plan = _plan(live_state=live)
+    assert plan["ok"] is True, plan["errors"]
+    assert plan["changes"] == 0
+    assert plan["statements"] == []
+
+    def changed_plan(mutator):
+        mutated = copy.deepcopy(live)
+        mutator(mutated)
+        result = _plan(live_state=mutated)
+        assert result["ok"] is True, result["errors"]
+        assert result["changes"] == 1
+        assert len(result["statements"]) == 1
+        assert result["statements"][0].startswith(
+            "ALTER VIEW job_offers_dev.gold.offer_volume AS $$"
+        )
+        assert not any("TAG" in statement for statement in result["statements"])
+        assert result["rest_operations"] == []
+        return result
+
+    changed_plan(
+        lambda state: state["metric_views"]["offer_volume"]["members"][
+            "total_job_offers"
+        ].update({"display_name": "Wrong display name"})
+    )
+    changed_plan(
+        lambda state: state["metric_views"]["offer_volume"]["members"][
+            "total_job_offers"
+        ].update({"synonyms": ["solo", "uno"]})
+    )
+    changed_plan(
+        lambda state: state["metric_views"]["offer_volume"]["members"][
+            "total_job_offers"
+        ].update(
+            {"format": {"number_plain": {"decimal_places": {"type": "MAX", "places": 2}}}}
+        )
+    )
+    changed_plan(
+        lambda state: state["metric_views"]["offer_volume"]["members"][
+            "total_job_offers"
+        ].update({"comment": "Changed member comment"})
+    )
+
+    def change_root_comment(state):
+        state["metric_views"]["offer_volume"]["comment"] = "Changed root comment"
+
+    changed_plan(change_root_comment)
+    legacy = _live_state()
+    assert _plan(live_state=legacy)["changes"] == 0
+
+
+def test_ddl_force_metric_view_metadata_emits_alter_and_preserves_tags():
+    live = _live_state()
+    baseline = _plan(live_state=live)
+    assert baseline["ok"] is True, baseline["errors"]
+    assert baseline["changes"] == 0
+    forced = _plan(live_state=live, force_metric_view_metadata="offer_volume")
+    assert forced["ok"] is True, forced["errors"]
+    assert forced["changes"] == 1
+    assert len(forced["statements"]) == 1
+    assert forced["statements"][0].startswith(
+        "ALTER VIEW job_offers_dev.gold.offer_volume AS $$"
+    )
+    assert not any("TAG" in statement for statement in forced["statements"])
+    assert forced["rest_operations"] == []
+    assert forced["summary"]["metric_view_update"] == 1
+    assert forced["summary"]["certification_tag"] == 0
+
+    all_plan = _plan(live_state=live, force_metric_view_metadata="all")
+    assert all_plan["ok"] is True, all_plan["errors"]
+    assert all_plan["changes"] == len(live["metric_views"])
+    assert all_plan["summary"]["metric_view_update"] == len(live["metric_views"])
+    assert all_plan["summary"]["certification_tag"] == 0
+    assert all(
+        statement.startswith("ALTER VIEW job_offers_dev.gold.")
+        for statement in all_plan["statements"]
+    )
+    assert not any("TAG" in statement for statement in all_plan["statements"])
+
+    selected = _plan(
+        live_state=live, force_metric_view_metadata=["offer_volume, offer_salary"]
+    )
+    assert selected["ok"] is True
+    assert selected["changes"] == 2
+
+    invalid = _plan(
+        live_state=live, force_metric_view_metadata="offer_volume,missing_view"
+    )
+    assert invalid["ok"] is False
+    assert invalid["changes"] == 0
+    assert invalid["statements"] == []
+    assert invalid["rest_operations"] == []
+    assert any(
+        "force_metric_view_metadata" in error["path"] for error in invalid["errors"]
+    )
+    assert any("missing_view" in error["message"] for error in invalid["errors"])
+
+
+def test_cli_ddl_dry_run_force_metric_view_metadata(capsys):
+    code = cli.main(
+        [
+            "ddl",
+            "--dry-run",
+            "--config-dir",
+            str(VALID_FIXTURE),
+            "--catalog",
+            "job_offers_dev",
+            "--live-state",
+            str(LIVE_FIXTURE),
+            "--force-metric-view-metadata",
+            "offer_volume",
+            "--json",
+        ]
+    )
+    captured = capsys.readouterr()
+    assert code == 0
+    payload = json.loads(captured.out)
+    assert payload["ok"] is True
+    assert payload["changes"] == 1
+    assert payload["statements"][0].startswith(
+        "ALTER VIEW job_offers_dev.gold.offer_volume AS $$"
+    )
+    assert payload["summary"]["metric_view_update"] == 1
+    assert payload["summary"]["certification_tag"] == 0
+    assert "TAG" not in payload["statements"][0]
+
+    code = cli.main(
+        [
+            "ddl",
+            "--dry-run",
+            "--config-dir",
+            str(VALID_FIXTURE),
+            "--catalog",
+            "job_offers_dev",
+            "--live-state",
+            str(LIVE_FIXTURE),
+            "--force-metric-view-metadata",
+            "missing_view",
+        ]
+    )
+    captured = capsys.readouterr()
+    assert code == 1
+    assert "DDL inválido" in captured.err
+    assert "missing_view" in captured.err
+
+
 def test_cli_fetches_page_details_after_listing(monkeypatch):
     calls = []
     detail_payload = {
@@ -1351,6 +1677,8 @@ def test_genie_ontology_job_resource_is_scheduled_free_and_warehouse_free():
     assert "17.3.x-scala2.13" in text
     assert "is_single_node: true" in text
     assert "notebook_path: ${workspace.file_path}/databricks_notebooks/genie_ontology_apply.ipynb" in text
+    assert "force_metric_view_metadata" in text
+    assert 'default: ""' in text
     lowered = text.lower()
     assert "schedule:" not in lowered
     assert "warehouse" not in lowered
@@ -1375,6 +1703,9 @@ def test_genie_ontology_wrapper_notebook_is_valid_and_uses_no_sql_warehouse():
     assert '"status": "parity_failed" if parity_blocking else "ok"' in source
     assert "ddl.parse_pages_payload" in source
     assert "/api/2.0/knowledge/{page_name}" in source
+    assert "force_metric_view_metadata" in source
+    assert "metric_view_details" in source
+    assert "/api/2.1/unity-catalog/tables/" in source
     assert "0 changes" in source
     assert "spark.sql" in source
     assert "/api/2.0/knowledge/pages" in source

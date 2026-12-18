@@ -48,9 +48,10 @@
 > para demostrar más contexto (documentación/contexto de negocio y recetas para
 > usuarios; las relaciones técnicas siguen en metric views/joins del agente);
 > se diseñan antes de T-06 y se aplican en dev (T-06) y prod (T-08), coste 0 €;
-> (3) **dominio:** sigue pendiente de explicación de beneficio y aprobación; si
-> no se aprueba, desviación aprobada en `convergence.md` sin bloquear las Pages
-> ni el resto.
+> (3) **dominio:** **aprobado por la persona el 2026-12-18** (actualización
+> posterior; se declara/implementa en `ontology/domains.json` y se aplica en
+> dev T-06 y prod T-08; si la escritura REST fallara por permisos, desviación
+> aprobada y pasos UI en RUNBOOK sin bloquear las Pages ni el resto).
 >
 > **Actualización T-02 (2026-12-18) — contrato y CLI definitivos:** módulo puro
 > `databricks_notebooks/genie_ontology/` (`model`, `loader`, `validate`,
@@ -74,14 +75,16 @@
 > diff real puro (metric views `CREATE/ALTER VIEW ... WITH METRICS LANGUAGE
 > YAML` comparando YAML normalizado; certificación solo añadiendo el tag que
 > falta o sustituyendo solo `system.certification_status`, sin tocar tags
-> ajenos; dominios condicionales y Pages por REST; fallo sin sentencias ni
+> ajenos; dominios gestionados (dominio del catálogo aprobado el 2026-12-18;
+> se implementa en T-06) y Pages por REST; fallo sin sentencias ni
 > operaciones REST si falta un objeto fuente/referenciado). `certification.json`
 > real con 11 objetos gold de negocio (sin `v_ai_review_sample`) + 6 metric
 > views; 3 Pages aprobadas en `ontology/pages/*.json` (inglés, sin PII ni
 > columna interna prohibida) con dominio de sistema `General`
 > (`system.general_domain`) y estado `DRAFT` (publicar requiere permisos
-> `[NO VERIFICADO]`); no se crea `ontology/domains.json` ni se aplica dominio
-> (dominio pendiente de aprobación, RF-8); `validate --require-complete` admite
+> `[NO VERIFICADO]`); en T-04 no se crea aún `ontology/domains.json` ni se
+> aplica dominio de catálogo (el dominio fue **aprobado el 2026-12-18** y se
+> implementará en T-06/T-08, RF-8); `validate --require-complete` admite
 > `domains` como opcional mientras las Pages usen `General`. `cli.py ddl
 > --dry-run` deja de ser stub: lee el estado vivo en solo lectura con el CLI de
 > Databricks (REST, sin SQL warehouse) o con `--live-state <json>`; el comando
@@ -111,38 +114,59 @@
 > CLI/API: 17 objetos gold (11 tablas/vistas + 6 metric views), certificación
 > en los 17, tags ajenos preservados, 3 Pages `DRAFT` en dominio `General`,
 > `ddl --dry-run` dev **0 changes**, warehouse `STOPPED` antes/después. Tests
-> offline 39 + 111 passed. Coste estimado **~0,42 €** (4 runs, 33,84 min ×
+> offline 44 + 111 passed. Coste estimado **~0,42 €** (4 runs, 33,84 min ×
 > 0,75 €/h; techo parcial 0,40 € superado marginalmente ~0,02 € por los 2 runs
 > fallidos; factura real `[NO VERIFICADO]`), anotado en `docs/costs.md`.
 > Pendiente de T-06/T-07: agente dev y humo, verificación/publicación de
 > Pages/dominio y aplicación prod/paridad estricta.
 >
 > **Corrección de verificación T-05 (M-1/m-1/m-2/m-3/i-2/i-3/i-4,
-> 2026-12-18):** se registra la **limitación L-1** de metadatos de agente no
-> visibles en la definición canónica viva (REST `tables get`) en RF-2/RF-4:
+> 2026-12-18) — limitación inicial L-1, mitigada después:** se registró la
+> **limitación L-1** de metadatos de agente no visibles en la definición
+> canónica viva (REST `tables get`) en RF-2/RF-4: en el snapshot sin metadatos,
 > un cambio solo de `display_name`/`synonyms`/`format`/comentarios de campo
-> devuelve 0 changes y no emite `ALTER VIEW`; responsable: persona
+> devolvía 0 changes y no emitía `ALTER VIEW`; responsable: persona
 > (aceptación) y orquestador; seguimiento en T-06/T-09 (ajustes de metadatos
 > del agente), con procedimiento manual seguro en `docs/RUNBOOK.md` §9.11
 > (T-11) y confirmación de exposición en `DESCRIBE` Spark `[NO VERIFICADO]`.
+> Esta limitación fue sustituida por el workaround aprobado del párrafo
+> siguiente (API REST 2.1 + forzado determinista).
 > En producción la paridad es estricta y bloqueante para cualquier catálogo
 > distinto de `job_offers_dev`, también si falta `benchmark/parity.json`
 > (m-2); en dev sigue informativa. Margen real del techo global por techos:
 > ~0,423 € (T-05) + 0,25 € (T-07) + 1,29 € (3 ventanas SQL) = ~1,963 € de 2 €
 > (margen ~0,037 €, no holgado); la superación del techo parcial de T-05 y los
 > 4 runs (2–3 previstos) requieren aprobación explícita de la persona antes
-> de T-06. Tests offline actualizados: 39 + 111 passed.
+> de T-06. Tests offline actualizados: 44 + 111 passed.
+>
+> **Workaround L-1 exigido por la persona y aprobado para T-06 (2026-12-18):**
+> la persona exige un workaround fiable para cambios solo de metadatos; sin
+> coste, sin deploy/run/SQL y sin escrituras: (1) la API REST 2.1 de Unity
+> Catalog (`GET /api/2.1/unity-catalog/tables/<full_name>`) expone en solo
+> lectura `columns[].metadata` (`display_name`, `synonyms`, `format`) y los
+> comentarios (verificado en dev con el perfil `vs_code`; `tables get` no los
+> expone en `view_definition`); el CLI y el wrapper la leen para comparar
+> metadatos y emitir `ALTER VIEW` cuando cambian; (2) forzado determinista
+> `cli.py ddl --dry-run --force-metric-view-metadata <nombres|all>` y parámetro
+> de job/wrapper `force_metric_view_metadata` (default vacío; sin él la
+> idempotencia sigue en 0 changes; nombres desconocidos fallan sin aplicar);
+> (3) procedimiento operativo en `docs/RUNBOOK.md` §9.11 como vía principal por
+> clúster de job, sin SQL manual ni SQL warehouse; tests offline 44 + 111.
+> **L-1 queda mitigada con forzado explícito** y seguimiento T-06/T-09; la
+> ejecución real del wrapper con la llamada API 2.1 queda `[NO VERIFICADO]`
+> hasta el próximo run. La persona también aprueba continuar con T-06 (ventana
+> SQL #1) y el dominio del catálogo (se implementará en T-06).
 
 | RF | Criterio resumido | Comando / prueba | Evidencia | Estado | Notas |
 |---|---|---|---|---|---|
 | RF-1 | Fuente única versionada en `genie_ontology/` | `cli.py validate --config-dir databricks_notebooks/genie_ontology` + `pytest test_genie_ontology_validate.py -q -k load` | — | Pendiente | Contrato fijado en T-02 (`README.md`; `metric_views/*.json` fuente única + `metric_views/yaml/*.yaml` versionado y verificado en sync; validación parcial por defecto y `--require-complete` final); contenido real en T-03+ |
-| RF-2 | 5-8 metric views con display_name, sinónimos ES/EN, dimensiones, medidas, filtros y joins (también para filtros/cruces del benchmark) | `pytest test_genie_ontology_validate.py -q -k "metric_view or synonyms or privacy"` + `cli.py validate` | `evidence/t03-metric-views.md`, `evidence/t05-dev-run.md` | En curso | T-03: 6 metric views reales + 6 YAML versionados; 17 KPIs obligatorios y 13 dimensiones cubiertos, joins de skills (`fact_offer_skills`+`dim_skill_list`) y calendario (`dim_calendar`); `python_offer_share_pct` con denominador sensible a filtros (Python) y `skill_pair_median_salary_eur` con grano par explícito; todas las referencias a tablas usan `${var.catalog}`, render sustituye catálogo y el validador rechaza tablas gold sin cualificar tras `FROM`/`JOIN`; descripción raíz de `offer_skills` actualizada; validación rc=0 y 111 tests en verde; **T-05**: 6 metric views creadas y verificadas en dev (`METRIC_VIEW`, definición `version: 1.1`); **limitación L-1 (M-1)**: un cambio solo de metadatos de agente no visible en la definición canónica viva da 0 changes y no emite `ALTER VIEW` (responsable: persona/orquestador; seguimiento T-06/T-09; forzado manual en `docs/RUNBOOK.md` §9.11/T-11; exposición Spark `[NO VERIFICADO]`); prod `[NO VERIFICADO]` hasta T-07 |
+| RF-2 | 5-8 metric views con display_name, sinónimos ES/EN, dimensiones, medidas, filtros y joins (también para filtros/cruces del benchmark) | `pytest test_genie_ontology_validate.py -q -k "metric_view or synonyms or privacy"` + `cli.py validate` | `evidence/t03-metric-views.md`, `evidence/t05-dev-run.md` | En curso | T-03: 6 metric views reales + 6 YAML versionados; 17 KPIs obligatorios y 13 dimensiones cubiertos, joins de skills (`fact_offer_skills`+`dim_skill_list`) y calendario (`dim_calendar`); `python_offer_share_pct` con denominador sensible a filtros (Python) y `skill_pair_median_salary_eur` con grano par explícito; todas las referencias a tablas usan `${var.catalog}`, render sustituye catálogo y el validador rechaza tablas gold sin cualificar tras `FROM`/`JOIN`; descripción raíz de `offer_skills` actualizada; validación rc=0 y 111 tests en verde; **T-05**: 6 metric views creadas y verificadas en dev (`METRIC_VIEW`, definición `version: 1.1`); **L-1 mitigada (2026-12-18)**: API REST 2.1 expone `columns[].metadata` (`display_name`/`synonyms`/`format`) y comentarios; el diff emite `ALTER VIEW` si cambian, y existe forzado determinista `--force-metric-view-metadata`/`force_metric_view_metadata`; responsable persona/orquestador, seguimiento T-06/T-09; RUNBOOK §9.11; exposición Spark `[NO VERIFICADO]`); prod `[NO VERIFICADO]` hasta T-07 |
 | RF-3 | Paridad de cifras con el dashboard/export dentro de tolerancia | `pytest test_genie_ontology_validate.py -q -k parity` + paridad en job | `evidence/t03-metric-views.md`, `evidence/t05-dev-run.md` | En curso | Referencias de T-01 (`parity.json`, `data_date 2026-12-16`); T-03 finaliza `parity.json` y mide en local con DuckDB; **T-05** paridad viva en el job dev contra la referencia prod en modo informativo/no bloqueante (31 evaluados, 17 conformes, 14 desviaciones de snapshot dev con delta −23 ofertas totales etc. — deltas en `evidence/t05-dev-run.md`; 6 omitidos export-only; 0 errores); paridad estricta de prod (bloqueante también si falta `benchmark/parity.json`) y contraste final `[NO VERIFICADO]` hasta T-07 |
-| RF-4 | Job `genie_ontology` idempotente, fallo seguro sin cambios parciales, sin schedule, sin SQL warehouse | `bundle validate -t dev` + doble `bundle run genie_ontology -t dev` + `cli.py ddl --dry-run --config-dir databricks_notebooks/genie_ontology --catalog job_offers_dev` (estado vivo solo lectura CLI/REST o `--live-state <json>`, sin SQL warehouse) | `evidence/t04-ddl.md`, `evidence/t05-dev-run.md` | En curso | T-04: diff/DDL/REST puro real en `ddl.py`, wrapper y job sin schedule ni warehouse; tests offline 37 passed y `bundle validate -t dev` OK; falla sin sentencias/operaciones REST si falta objeto fuente/referenciado; **T-05**: deploy dev y doble run final SUCCESS (26 cambios y **0 changes**), `ddl --dry-run` dev **0 changes** rc=0, sin SQL warehouse, warehouse `STOPPED`; **L-1 (M-1)**: cambio solo de metadatos de agente no visible en la definición canónica viva → 0 changes sin `ALTER VIEW` (responsable persona/orquestador; T-06/T-09; forzado manual `docs/RUNBOOK.md` §9.11); en prod la paridad bloquea también si falta `benchmark/parity.json` (m-2); run prod + `ddl --dry-run` prod `[NO VERIFICADO]` hasta T-07 |
+| RF-4 | Job `genie_ontology` idempotente, fallo seguro sin cambios parciales, sin schedule, sin SQL warehouse | `bundle validate -t dev` + doble `bundle run genie_ontology -t dev` + `cli.py ddl --dry-run --config-dir databricks_notebooks/genie_ontology --catalog job_offers_dev` (estado vivo solo lectura CLI/REST o `--live-state <json>`, sin SQL warehouse) | `evidence/t04-ddl.md`, `evidence/t05-dev-run.md` | En curso | T-04: diff/DDL/REST puro real en `ddl.py`, wrapper y job sin schedule ni warehouse; tests offline 37 passed y `bundle validate -t dev` OK; falla sin sentencias/operaciones REST si falta objeto fuente/referenciado; **T-05**: deploy dev y doble run final SUCCESS (26 cambios y **0 changes**), `ddl --dry-run` dev **0 changes** rc=0, sin SQL warehouse, warehouse `STOPPED`; **L-1 (M-1) mitigada (2026-12-18)**: API REST 2.1 expone metadatos de agente (`columns[].metadata` + comentarios) y el diff emite `ALTER VIEW` si cambian; forzado determinista explícito `--force-metric-view-metadata`/`force_metric_view_metadata` sin SQL warehouse (RUNBOOK §9.11; responsable persona/orquestador; T-06/T-09; vía principal por clúster de job; ejecución real del wrapper con API 2.1 `[NO VERIFICADO]` hasta próximo run); en prod la paridad bloquea también si falta `benchmark/parity.json` (m-2); run prod + `ddl --dry-run` prod `[NO VERIFICADO]` hasta T-07 |
 | RF-5 | Certificación `system.certification_status = certified` en gold expuestas + metric views | `pytest test_genie_ontology_ddl.py -q -k certification` + `tables get` + evidencia | `evidence/t04-ddl.md`, `evidence/t05-dev-run.md` | En curso | T-04: `certification.json` con 11 tablas/vistas gold de negocio (sin `v_ai_review_sample`) + 6 metric views; DDL solo añade el tag ausente o sustituye solo nuestra clave, sin tocar tags ajenos; **T-05**: aplicado y verificado en dev `system.certification_status = certified` en los 11 objetos gold y las 6 metric views (17), tags ajenos preservados; prod `[NO VERIFICADO]` hasta T-07 |
 | RF-6 | Genie Agent dev sobre `job_offers_dev.gold` + metric views (límite del producto confirmado en T-01: 50, las metric views cuentan), versionado o export | `pytest test_genie_ontology_agents.py -q` + export/evidencia + humo | — | Pendiente | T-01: soporte CLI/bundle (`genie_spaces` + `.geniespace.json`, `serialized_space` v2 con `metric_views`) y límite 50 confirmado (metric views cuentan); T-06 |
 | RF-7 | Genie Agent prod desde el mismo origen sobre `job_offers.gold` | `pytest test_genie_ontology_agents.py -q -k prod` + export/evidencia del agente | — | Pendiente | T-08; mismo mecanismo `genie_spaces`/serialized_space v2 |
-| RF-8 | **3 Pages aprobadas** declaradas y aplicadas; dominio solo si la persona aprueba su diseño tras explicarle el beneficio (si no, desviación aprobada) | `pytest test_genie_ontology_validate.py -q -k "domains or pages"` + CLI/API lectura | `evidence/t04-ddl.md`, `evidence/t05-dev-run.md` | En curso | Decisión 2026-12-18: **3 Pages aprobadas** versionadas en T-04 (`methodology_freshness`, `semantic_model_kpis`, `table_relationships_recipes`; inglés, sin PII ni columna interna prohibida; dominio de sistema `General`, estado `DRAFT`); no se crea `ontology/domains.json` ni se aplica dominio (pendiente de aprobación); **T-05**: el job dev creó las 3 Pages `DRAFT` en `General` por REST y el plan queda a 0 cambios (detalle leído por `GET` individual); verificación de contenido/publicación en T-06, agente y dominio aprobado `[NO VERIFICADO]` |
+| RF-8 | **3 Pages aprobadas** y **dominio del catálogo aprobado** declarados y aplicados; si falla la escritura REST por permisos, desviación aprobada y pasos UI en RUNBOOK | `pytest test_genie_ontology_validate.py -q -k "domains or pages"` + CLI/API lectura | `evidence/t04-ddl.md`, `evidence/t05-dev-run.md` | En curso | Decisión de la persona 2026-12-18: **3 Pages aprobadas** versionadas en T-04 (`methodology_freshness`, `semantic_model_kpis`, `table_relationships_recipes`; inglés, sin PII ni columna interna prohibida; dominio de sistema `General`, estado `DRAFT`) y **dominio del catálogo aprobado**, que se declara/implementa en `ontology/domains.json` y se aplica en dev (T-06) y prod (T-08) junto con las Pages (sincronizado en spec/plan/tasks/README); si la escritura REST del dominio o Pages fallara por permisos o disponibilidad, desviación aprobada y pasos UI en RUNBOOK sin bloquear el resto; **T-05**: el job dev creó las 3 Pages `DRAFT` en `General` por REST y el plan queda a 0 cambios (detalle leído por `GET` individual); verificación de contenido/publicación y dominio en T-06, agente `[NO VERIFICADO]` |
 | RF-9 | Sinónimos y bilingüismo ES/EN | `pytest test_genie_ontology_validate.py -q -k synonyms` + benchmark bilingüe | `evidence/t03-metric-views.md` | Pendiente | T-03: display_name, descripción y sinónimos ES/EN no vacíos en las 6 metric views, dimensiones y medidas; benchmark bilingüe T-09 |
 | RF-10 | Benchmark 15–20 preguntas en 5 categorías, bilingüe, con filtros/joins (≥ 50 % con 2+ filtros o cruces), ejemplos obligatorios y expected/tolerancia | `pytest test_genie_ontology_benchmark.py -q` + `evidence/t09-benchmark.md` | — | Pendiente | Ventana SQL #2 (T-09); ajuste de la persona 2026-12-18 |
 | RF-11 | Privacidad y evidencia saneada (sin `description_clean`, PII, tokens) | `pytest test_genie_ontology_validate.py -q -k privacy` + revisión `verifier` | — | Pendiente | T-02 y todas las evidencias |

@@ -670,7 +670,7 @@ job de Databricks ni el informe; el primer run nocturno con el flag
   `job_offers_dev.gold` (11 tablas/vistas + 6 metric views `METRIC_VIEW`),
   `system.certification_status = certified` en los 17, tags previos de
   catálogo/esquema/tablas preservados, 3 Pages `DRAFT` en dominio `General`,
-  `cli.py ddl --dry-run ... --catalog job_offers_dev` **0 changes**, 39 + 111
+  `cli.py ddl --dry-run ... --catalog job_offers_dev` **0 changes**, 44 + 111
   tests offline en verde; warehouse `STOPPED` (`num_clusters=0`) antes y
   después, 0 sesiones SQL. Evidencia en
   `specs/016-Genie-Ontology/evidence/t05-dev-run.md`.
@@ -678,3 +678,7 @@ job de Databricks ni el informe; el primer run nocturno con el flag
   aprobación previa de la persona por el exceso de T-05), T-07 (run prod con
   aprobación, paridad estricta), T-09/T-10 (ventanas SQL #2/#3) y factura real
   DBU/Azure `[NO VERIFICADO]`.
+- **Workaround L-1 (2026-12-18, T-05): 0 €.** Solo lecturas CLI/API de solo
+  lectura (API REST 2.1 de Unity Catalog), tests y CLI offline; sin deploy,
+  runs, SQL ni REST de escritura; warehouse `STOPPED` (`num_clusters=0`).
+  Implementación y verificación en `evidence/t05-dev-run.md` §9.

@@ -337,6 +337,27 @@ def _fetch_live_state_from_databricks(catalog, metric_view_names, profile=None):
                 "con el CLI de Databricks"
             )
         table_details[name] = detail
+    metric_view_details = {}
+    for name in sorted(
+        {item for item in (metric_view_names or []) if isinstance(item, str) and item}
+    ):
+        detail, error_text = _run_databricks_json(
+            [
+                "api",
+                "get",
+                f"/api/2.1/unity-catalog/tables/{catalog}.{model.ALLOWED_LAYER}.{name}",
+            ],
+            profile,
+        )
+        if detail is None:
+            if _is_not_found_error(error_text):
+                continue
+            raise RuntimeError(
+                f"no se pudieron leer los metadatos de la metric view "
+                f"'{catalog}.{model.ALLOWED_LAYER}.{name}' con el CLI de Databricks"
+            )
+        if isinstance(detail, dict):
+            metric_view_details[name] = detail
     tag_payloads = {}
     for name in sorted(set(entry_names) | set(table_details)):
         tags_payload, error_text = _run_databricks_json(
@@ -378,6 +399,7 @@ def _fetch_live_state_from_databricks(catalog, metric_view_names, profile=None):
             "schema": schema_payload,
             "tables": tables_payload,
             "table_details": table_details,
+            "metric_view_details": metric_view_details,
             "tags": tag_payloads,
             "domains": domains_payload,
             "pages": pages_payload,
@@ -417,6 +439,7 @@ def _ddl(args):
             catalog=catalog,
             gold_metadata_path=args.gold_metadata,
             live_state=live_state,
+            force_metric_view_metadata=args.force_metric_view_metadata,
         )
     except (loader.LoadError, ValueError, RuntimeError) as exc:
         print(f"DDL imposible: {exc}", file=sys.stderr)
@@ -547,6 +570,15 @@ def build_parser():
         "--profile",
         default=None,
         help="perfil del CLI de Databricks usado al leer el estado vivo",
+    )
+    ddl_parser.add_argument(
+        "--force-metric-view-metadata",
+        default=None,
+        metavar="NAMES|all",
+        help=(
+            "fuerza ALTER VIEW para las metric views indicadas ('all' o nombres separados por comas) "
+            "aunque la definición canónica coincida (p. ej. cambio solo de metadatos de agente)"
+        ),
     )
     ddl_parser.add_argument(
         "--json",

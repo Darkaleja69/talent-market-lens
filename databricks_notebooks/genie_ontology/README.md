@@ -26,7 +26,7 @@ databricks_notebooks/genie_ontology/
 ├── metric_views/<name>.json          # 5–8 metric views (fuente de verdad editable)
 ├── metric_views/yaml/<name>.yaml     # YAML 1.1 versionado (artefacto derivado determinista)
 ├── certification.json                # tablas gold expuestas + todas las metric views a certificar
-├── ontology/domains.json             # solo si la persona aprueba un dominio propio de catálogo
+├── ontology/domains.json             # dominio del catálogo aprobado (2026-12-18; se añade en T-06)
 ├── ontology/pages/<name>.json        # 3 Pages aprobadas de Unity Catalog (dominio General)
 ├── agents/agent.json                 # configuración única del agente (parametrizada por catálogo)
 ├── agents/instructions.md            # instrucciones del agente (ES/EN)
@@ -41,8 +41,8 @@ su job del bundle `resources/genie_ontology.job.yml` (clave `genie_ontology`,
 sin schedule, clúster de job single-node, sin SQL warehouse).
 
 Contenido real por tarea: T-03 (metric views, YAML versionados y paridad),
-T-04 (certificación, DDL/REST, 3 Pages y job), T-06/T-08 (agentes y aplicación
-de Pages en dev/prod; dominio propio solo si se aprueba) y T-09 (benchmark).
+T-04 (certificación, DDL/REST, 3 Pages y job), T-06/T-08 (agentes, 3 Pages y
+dominio del catálogo aprobado en dev/prod) y T-09 (benchmark).
 
 ## 2. Decisión de formato: JSON estructurado + YAML 1.1 versionado
 
@@ -278,18 +278,23 @@ vacío), `state` (`DRAFT`/`PUBLISHED`) y opcional `related_objects` (mismas
 reglas que los objetos de dominio). Las Pages se guardan en JSON (no `.md` con
 front matter) para no necesitar un parser YAML.
 
-**Dominio de sistema `General` (T-04, sin dominio de catálogo aprobado):** el
-dominio propio del catálogo sigue pendiente de aprobación (RF-8). Las 3 Pages
-aprobadas usan el dominio de sistema ya existente `General`
+**Dominio del catálogo aprobado (decisión de la persona 2026-12-18) y dominio
+de sistema `General`:** el dominio del catálogo está **aprobado**; se
+declara/implementa en `ontology/domains.json` y se aplica en dev (T-06) y prod
+(T-08) junto con las 3 Pages aprobadas, manteniendo la coherencia con ellas. Las
+3 Pages versionadas usan el dominio de sistema ya existente `General`
 (`system.general_domain`, T-01) y por eso `domain` puede ser `"General"` sin
 que exista `ontology/domains.json`. Si `domain` es otro valor, debe existir en
-`ontology/domains.json` (referencia rota en caso contrario). `domains.json`
-solo se declara si la persona aprueba un dominio propio; en ese caso
-`validate --require-complete` lo exige, y mientras todas las Pages usen
-`General` se considera sección opcional (aviso, no error). El estado por
-defecto de las 3 Pages es `DRAFT` porque publicar requiere permisos de Page
-Manager/Domain Admin (`[NO VERIFICADO]` hasta T-06); cambiar a `PUBLISHED`
-cuando se confirmen los permisos.
+`ontology/domains.json` (referencia rota en caso contrario). Mientras no exista
+`ontology/domains.json` y todas las Pages usen `General`, `validate
+--require-complete` trata `domains` como opcional (aviso, no error); cuando el
+dominio aprobado se declare en `ontology/domains.json`, la sección se valida y
+pasa a ser exigida por `--require-complete`. Si la escritura REST del dominio o
+de las Pages fallara por permisos o disponibilidad, se documentará desviación
+aprobada y pasos UI en `docs/RUNBOOK.md` sin bloquear Pages ni el resto
+(RF-8). El estado por defecto de las 3 Pages es `DRAFT` porque publicar requiere
+permisos de Page Manager/Domain Admin (`[NO VERIFICADO]` hasta T-06); cambiar a
+`PUBLISHED` cuando se confirmen los permisos.
 
 ## 6. `agents/`
 
@@ -384,8 +389,9 @@ metric view debe tener su YAML versionado sincronizado en
 
 `validate --require-complete` (validación final; la usará el cierre) convierte
 cada sección ausente en **error**, con la única excepción explícita de
-`domains` cuando todas las Pages presentes usan el dominio de sistema
-`General` (dominio propio no aprobado, RF-8): en ese caso queda como aviso.
+`domains` mientras no exista `ontology/domains.json` y todas las Pages
+presentes usen el dominio de sistema `General` (el dominio del catálogo está
+aprobado y se implementa en T-06): en ese caso queda como aviso.
 Así el desarrollo incremental por tareas puede validar lo presente (a partir de
 T-03 con las metric views) sin falsear contenido, y la validación final no se
 relaja. Un directorio sin ninguna sección reconocible siempre es error.
@@ -413,6 +419,9 @@ python databricks_notebooks/genie_ontology/cli.py ddl --dry-run --config-dir dat
 # Plan DDL/REST dry-run contra el estado vivo real (solo lecturas CLI/REST, sin SQL warehouse)
 python databricks_notebooks/genie_ontology/cli.py ddl --dry-run --config-dir databricks_notebooks/genie_ontology --catalog job_offers_dev [--profile vs_code]
 
+# Forzado determinista de ALTER VIEW para metadatos de agente (all o nombres separados por comas)
+python databricks_notebooks/genie_ontology/cli.py ddl --dry-run --config-dir databricks_notebooks/genie_ontology --catalog job_offers_dev --force-metric-view-metadata offer_volume [--profile vs_code]
+
 # Matriz de convergencia (y exigencia de verde en el cierre)
 python databricks_notebooks/genie_ontology/cli.py convergence --check specs/016-Genie-Ontology/convergence.md
 python databricks_notebooks/genie_ontology/cli.py convergence --check specs/016-Genie-Ontology/convergence.md --require-green
@@ -425,10 +434,15 @@ python -m pytest databricks_notebooks/tests/test_genie_ontology_ddl.py -q
 `ddl --dry-run` calcula el diff real y **no aplica nada**: sin `--live-state`
 lee el estado vivo en solo lectura con el CLI de Databricks (resuelve el perfil
 si hay uno válido o usa `--profile`; comandos REST `catalogs/schemas/tables
-get`, `tables list`, `entity-tag-assignments list` y `api get` de dominios y
-Pages; nunca SQL warehouse). Con `--live-state <json>` usa un snapshot JSON
-(offline, el que usan los tests y el que puede producirse desde el clúster).
-Devuelve `0 changes` cuando el estado vivo ya coincide.
+get`, `tables list`, `entity-tag-assignments list`, `GET
+/api/2.1/unity-catalog/tables/<full_name>` para metadatos de agente de las
+metric views y `api get` de dominios y Pages; nunca SQL warehouse). Con
+`--live-state <json>` usa un snapshot JSON (offline, el que usan los tests y el
+que puede producirse desde el clúster). Devuelve `0 changes` cuando el estado
+vivo ya coincide. `--force-metric-view-metadata <nombres|all>` fuerza
+`ALTER VIEW ... AS $$...$$` para las metric views indicadas aunque la
+definición canónica coincida; un nombre no declarado falla con `ok=false`,
+`changes=0` y sin sentencias.
 
 ## 11. Plan DDL/REST idempotente y wrapper (T-04)
 
@@ -440,14 +454,18 @@ offline y un snapshot del estado vivo normalizado (`normalize_live_state`):
   "catalog_exists": true,
   "schema_exists": true,
   "tables": {"fact_offers": {"table_type": "MANAGED", "columns": ["job_id"], "tags": {"system.certification_status": "certified"}}},
-  "metric_views": {"offer_volume": {"type": "METRIC_VIEW", "view_text": "version: 1.1\n...", "tags": {}}},
+  "metric_views": {"offer_volume": {"type": "METRIC_VIEW", "view_text": "version: 1.1\n...", "tags": {}, "comment": "...", "members": {"total_job_offers": {"comment": "...", "display_name": "...", "synonyms": ["..."], "format": {"number_plain": {"decimal_places": {"type": "MAX", "places": 0}}}}}}},
   "domains": [{"name": "domains/system-general-domain", "tag_key": "system.general_domain", "description": "..."}],
   "pages": [{"name": "pages/<id>", "domain": "domains/system-general-domain", "display_name": "...", "description": "...", "body": "...", "synonyms": [], "state": "DRAFT"}]
 }
 ```
 
 `columns` admite lista de nombres/objetos `{name}` o diccionario; `tags` es un
-mapa clave/valor (los tags ajenos se conservan siempre). El plan devuelve:
+mapa clave/valor (los tags ajenos se conservan siempre). En `metric_views`,
+`comment` y `members` (por campo/medida: `comment`, `display_name`, `synonyms`,
+`format`) son opcionales: cuando el snapshot vivo los incluye se comparan con
+la configuración; si faltan (snapshot antiguo o sin API 2.1) se compara solo la
+definición canónica. El plan devuelve:
 `ok`, `changes`, `statements` (SQL en orden de ejecución),
 `rest_operations` (operaciones REST que ejecuta el wrapper), `managed_objects`
 (`metric_view:*`, `domain:*`, `page:*`), `referenced_objects`
@@ -463,30 +481,37 @@ mapa clave/valor (los tags ajenos se conservan siempre). El plan devuelve:
   coincide: 0 sentencias. Un objeto existente con el mismo nombre que no sea
   metric view es conflicto (falla). La definición viva que devuelve Unity
   Catalog se re-serializa (líneas en blanco, escalares sin comillas, cadenas
-  largas plegadas) y la lectura REST (`tables get`) omite los metadatos de
-  agente (`comment` de campos, `display_name`, `synonyms`, `format`); el diff
-  compara primero el texto normalizado y, si difiere, parsea ambos YAML con un
-  subconjunto 1.1 propio (sin dependencias) y compara la definición ejecutable
-  (`version`, `source`, `filter`, `joins`, `dimensions`/`measures` con `name` y
-  `expr`, más comentarios/`display_name`/`synonyms`/`format` si el texto vivo
-  los expone). Así la segunda ejecución da 0 cambios; un cambio solo de
-  metadatos no visible en la definición canónica no provoca `ALTER VIEW` hasta
-  que cambie la parte ejecutable (limitación de la lectura viva de UC, T-05);
-  el procedimiento manual seguro para forzar una actualización solo de
-  metadatos está en `docs/RUNBOOK.md` §9.11.
+  largas plegadas) y `tables get` omite en `view_definition` los metadatos de
+  agente; el diff compara primero el texto normalizado y, si difiere, parsea
+  ambos YAML con un subconjunto 1.1 propio (sin dependencias) y compara la
+  definición ejecutable (`version`, `source`, `filter`, `joins`,
+  `dimensions`/`measures` con `name` y `expr`). Los metadatos de agente
+  (`comment` de campos, `display_name`, `synonyms`, `format`) y el `comment`
+  raíz se leen en solo lectura de `/api/2.1/unity-catalog/tables/<full_name>`
+  (`columns[].metadata` y comentarios; verificado en dev T-05) tanto en el CLI
+  como en el wrapper, y el diff emite `ALTER VIEW` si difieren. Si el snapshot
+  vivo no trae metadatos (p. ej. `--live-state` antiguo) o se quiere forzar el
+  cambio de forma determinista, `--force-metric-view-metadata <nombres|all>` /
+  el parámetro de job `force_metric_view_metadata` emiten `ALTER VIEW` para las
+  metric views indicadas aunque la definición canónica coincida; sin forzado
+  la segunda ejecución sigue dando `0 changes` y no se tocan tags ajenos. El
+  procedimiento operativo está en `docs/RUNBOOK.md` §9.11.
 - **Certificación:** solo se emite `SET TAG ON TABLE <catalog>.gold.<name>
   \`system.certification_status\` = \`certified\`` en tablas gold expuestas y
   metric views cuyo tag falte; si el mismo tag existe con otro valor se emite
   `UNSET TAG` + `SET TAG` solo para nuestra clave. Nunca se borran ni
   modifican tags ajenos.
-- **Dominios (gestionados, condicionales):** si `ontology/domains.json`
-  existe, por cada dominio se busca el dominio vivo por `tag_key`: si falta,
+- **Dominios (gestionados):** el dominio del catálogo está aprobado (decisión
+  2026-12-18) y se declara en `ontology/domains.json` (se implementa en dev
+  T-06 y prod T-08 junto con las 3 Pages). Si `ontology/domains.json` existe,
+  por cada dominio se busca el dominio vivo por `tag_key`: si falta,
   `POST /api/2.0/domains?domain_id=<name>` con `tag_key` y `description`; si
   existe con otra descripción, `PATCH /api/2.0/domains/<id>` con
   `update_mask=description`. El resto de campos del dominio (display name,
   sinónimos, objetos) son contrato/alcance y no se aplican por REST (T-01:
   limitaciones de la API); el dominio de sistema `General` no se crea ni
-  modifica.
+  modifica. Si la escritura REST fallara por permisos o disponibilidad, se
+  documentará desviación aprobada y pasos UI en `docs/RUNBOOK.md` (RF-8).
 - **Pages (gestionadas, 3 aprobadas):** se resuelve el recurso de dominio
   (`domains/<domain_id>` para dominio declarado o el `name` vivo del dominio
   `system.general_domain` para `General`). La lista
@@ -517,10 +542,13 @@ mapa clave/valor (los tags ajenos se conservan siempre). El plan devuelve:
   vivo en el clúster del job con Spark SQL de solo lectura
   (`ddl.build_live_state_queries`: `SHOW CATALOGS/SCHEMAS`,
   `information_schema.tables/columns/table_tags` y `DESCRIBE TABLE EXTENDED ...
-  AS JSON` para las metric views declaradas) más `GET` REST de dominios y
-  Pages con el token de contexto del notebook (nunca SQL warehouse). Valida y
-  calcula el plan; si falla la validación o falta un objeto fuente, falla sin
-  ejecutar nada. Aplica primero las sentencias SQL y después las operaciones
+  AS JSON` para las metric views declaradas) más `GET` REST de dominios,
+  Pages y metadatos de agente de las metric views (`/api/2.1/unity-catalog/
+  tables/<full_name>`) con el token de contexto del notebook (nunca SQL
+  warehouse). El widget/parámetro `force_metric_view_metadata` (vacío por
+  defecto; `all` o nombres separados por comas) se pasa a `ddl.build_plan`.
+  Valida y calcula el plan; si falla la validación o falta un objeto fuente,
+  falla sin ejecutar nada. Aplica primero las sentencias SQL y después las operaciones
   REST, imprime el resumen sin PII y calcula la paridad de las medidas contra
   `benchmark/parity.json` (`parity.py`, consultas `MEASURE(...)` sobre las
   metric views, con filtros estructurados de los ejemplos RF-10 y del top
@@ -530,7 +558,8 @@ mapa clave/valor (los tags ajenos se conservan siempre). El plan devuelve:
   `benchmark/parity.json`, el job falla tras registrar el resumen; en
   `job_offers_dev` la paridad es informativa y no bloquea (T-05).
 - **Job del bundle:** `resources/genie_ontology.job.yml`, clave
-  `genie_ontology`, sin schedule, tarea `apply_genie_ontology` con
+  `genie_ontology`, sin schedule, parámetro de job `force_metric_view_metadata`
+  (default `""`, reenviado a la tarea), tarea `apply_genie_ontology` con
   `catalog: ${var.catalog}` y `config_dir`, clúster de job single-node
   (`Standard_D4ds_v4`, DBR `17.3.x-scala2.13`, `is_single_node: true`), sin SQL
   warehouse y sin tocar el job `elt`.

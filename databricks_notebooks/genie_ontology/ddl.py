@@ -513,6 +513,191 @@ def metric_view_definitions_match(live_text, expected_text) -> bool:
     return True
 
 
+_LIVE_FORMAT_TYPE_MAP = {
+    "number_plain": "number",
+    "number_percent": "percentage",
+    "number_currency": "currency",
+    "number": "number",
+    "percentage": "percentage",
+    "currency": "currency",
+    "byte": "byte",
+    "date": "date",
+    "date_time": "date_time",
+}
+
+
+def _normalize_live_format(value):
+    """Normalize Unity Catalog's column.metadata.format into the contract shape."""
+    if value is None:
+        return None
+    if not isinstance(value, dict) or len(value) != 1:
+        return {"unrecognized": value}
+    kind, body = next(iter(value.items()))
+    format_type = _LIVE_FORMAT_TYPE_MAP.get(str(kind), str(kind))
+    normalized = {"type": format_type}
+    if not isinstance(body, dict):
+        return {"unrecognized": value}
+    decimal_places = body.get("decimal_places")
+    if isinstance(decimal_places, dict):
+        places_type = str(decimal_places.get("type", "")).lower()
+        if "places" in decimal_places:
+            try:
+                normalized["decimal_places"] = [places_type, int(decimal_places["places"])]
+            except (TypeError, ValueError):
+                normalized["decimal_places"] = [places_type, decimal_places.get("places")]
+        else:
+            normalized["decimal_places"] = [places_type]
+    elif decimal_places is not None:
+        normalized["decimal_places"] = decimal_places
+    if "currency_code" in body and body["currency_code"] is not None:
+        normalized["currency_code"] = str(body["currency_code"]).upper()
+    for key in ("date_format", "time_format"):
+        if key in body and body[key] is not None:
+            normalized[key] = str(body[key]).lower()
+    for key in ("leading_zeros", "hide_group_separator"):
+        if key in body and body[key] is not None:
+            normalized[key] = bool(body[key])
+    if "abbreviation" in body and body["abbreviation"] is not None:
+        abbreviation = body["abbreviation"]
+        normalized["abbreviation"] = (
+            abbreviation.lower() if isinstance(abbreviation, str) else bool(abbreviation)
+        )
+    handled = {
+        "decimal_places",
+        "currency_code",
+        "date_format",
+        "time_format",
+        "leading_zeros",
+        "hide_group_separator",
+        "abbreviation",
+    }
+    for key, item in body.items():
+        if key not in handled:
+            normalized[str(key)] = item
+    return normalized
+
+
+def _normalize_expected_format(spec):
+    if spec is None:
+        return None
+    if not isinstance(spec, dict):
+        return {"unrecognized": spec}
+    format_type = str(spec.get("type"))
+    normalized = {"type": format_type}
+    if "decimal_places" in spec:
+        normalized["decimal_places"] = [
+            model.FORMAT_DECIMAL_PLACES_TYPE,
+            int(spec["decimal_places"]),
+        ]
+    if "currency_code" in spec:
+        normalized["currency_code"] = str(spec["currency_code"]).upper()
+    if format_type == "date":
+        normalized["date_format"] = model.FORMAT_DATE_DEFAULT.lower()
+        normalized["leading_zeros"] = True
+    if "hide_group_separator" in spec:
+        normalized["hide_group_separator"] = bool(spec["hide_group_separator"])
+    if "abbreviation" in spec:
+        abbreviation = spec["abbreviation"]
+        normalized["abbreviation"] = (
+            abbreviation.lower() if isinstance(abbreviation, str) else bool(abbreviation)
+        )
+    return normalized
+
+
+def metric_view_metadata_from_detail(detail) -> Optional[dict]:
+    """Extract live agent metadata from a UC ``GET /api/2.1/.../tables`` payload.
+
+    The API exposes per-column ``metadata.display_name``, ``metadata.synonyms``
+    and ``metadata.format`` plus the column comments and table comment. This is
+    the read-only source used to detect metadata-only metric view changes.
+    """
+    if not isinstance(detail, dict):
+        return None
+    columns = detail.get("columns")
+    if not isinstance(columns, list):
+        return None
+    members = {}
+    for column in columns:
+        if not isinstance(column, dict) or not isinstance(column.get("name"), str):
+            continue
+        metadata = column.get("metadata")
+        if not isinstance(metadata, dict):
+            metadata = {}
+        comment = column.get("comment")
+        if comment is None and isinstance(metadata.get("comment"), str):
+            comment = metadata["comment"]
+        display_name = metadata.get("display_name")
+        synonyms = metadata.get("synonyms")
+        normalized_synonyms = []
+        if isinstance(synonyms, list):
+            normalized_synonyms = [
+                str(item).strip() for item in synonyms if isinstance(item, str)
+            ]
+        members[column["name"]] = {
+            "comment": comment if isinstance(comment, str) else None,
+            "display_name": display_name if isinstance(display_name, str) else None,
+            "synonyms": normalized_synonyms,
+            "format": metadata.get("format"),
+        }
+    table_comment = detail.get("comment")
+    return {
+        "comment": table_comment if isinstance(table_comment, str) else None,
+        "members": members,
+    }
+
+
+def _member_metadata_matches(live_entry, expected_member) -> bool:
+    if not isinstance(live_entry, dict) or not isinstance(expected_member, dict):
+        return False
+    if _normalize_text(live_entry.get("comment")) != _normalize_text(
+        expected_member.get("comment")
+    ):
+        return False
+    if live_entry.get("display_name") != expected_member.get("display_name"):
+        return False
+    expected_synonyms = render.combined_synonyms(expected_member.get("synonyms"))
+    live_synonyms = live_entry.get("synonyms")
+    if not _synonyms_equal(live_synonyms, expected_synonyms):
+        return False
+    return _normalize_live_format(live_entry.get("format")) == _normalize_expected_format(
+        expected_member.get("format")
+    )
+
+
+def metric_view_metadata_matches(live_entry, raw_view: dict) -> bool:
+    """Compare live agent metadata with the versioned metric view definition.
+
+    Returns True when the snapshot carries no metadata information (legacy or
+    offline snapshots: fall back to the canonical YAML comparison and the
+    explicit force parameter). When metadata is present, root comment and every
+    dimension/measure comment, display_name, synonyms and format must match.
+    """
+    if not isinstance(live_entry, dict):
+        return False
+    if "members" not in live_entry and "comment" not in live_entry:
+        return True
+    if not isinstance(raw_view, dict):
+        return False
+    if _normalize_text(live_entry.get("comment")) != _normalize_text(
+        raw_view.get("comment")
+    ):
+        return False
+    live_members = live_entry.get("members")
+    if not isinstance(live_members, dict):
+        return False
+    expected_members = {}
+    for key in ("dimensions", "measures"):
+        for member in raw_view.get(key) or []:
+            if isinstance(member, dict) and isinstance(member.get("name"), str):
+                expected_members[member["name"]] = member
+    if set(live_members) != set(expected_members):
+        return False
+    for name, expected_member in expected_members.items():
+        if not _member_metadata_matches(live_members.get(name), expected_member):
+            return False
+    return True
+
+
 def _normalize_column_list(columns, path: str) -> List[str]:
     if columns is None:
         return []
@@ -591,6 +776,32 @@ def normalize_live_state(raw) -> dict:
             "view_text": view_text,
             "tags": _normalize_tags(entry.get("tags"), f"{path}.tags"),
         }
+        if "comment" in entry:
+            comment = entry.get("comment")
+            if comment is not None and not isinstance(comment, str):
+                raise ValueError(
+                    f"estado vivo inválido en '{path}.comment': debe ser texto o null"
+                )
+            state["metric_views"][name]["comment"] = comment
+        if "members" in entry:
+            members_raw = entry.get("members")
+            if not isinstance(members_raw, dict):
+                raise ValueError(
+                    f"estado vivo inválido en '{path}.members': debe ser un objeto"
+                )
+            members = {}
+            for member_name, member_metadata in members_raw.items():
+                if not isinstance(member_name, str) or not member_name.strip():
+                    raise ValueError(
+                        f"estado vivo inválido en '{path}.members': nombre vacío"
+                    )
+                if not isinstance(member_metadata, dict):
+                    raise ValueError(
+                        f"estado vivo inválido en '{path}.members.{member_name}': "
+                        "debe ser un objeto"
+                    )
+                members[member_name] = dict(member_metadata)
+            state["metric_views"][name]["members"] = members
 
     domains_raw = raw.get("domains") or []
     if not isinstance(domains_raw, list):
@@ -817,9 +1028,67 @@ def _check_referenced_live_objects(bundle, gold_metadata, state, catalog_name, e
             )
 
 
-def _metric_view_statements(bundle, state, catalog_name, statements, summary, errors):
+def normalize_force_metric_view_metadata(spec, metric_view_names):
+    """Normalize ``--force-metric-view-metadata`` (``all`` or comma names).
+
+    Returns ``(selected_names, error)``; ``error`` is an error dict ready for
+    the plan when an unknown metric view is requested.
+    """
+    declared = {
+        name for name in (metric_view_names or []) if isinstance(name, str) and name
+    }
+    if spec is None:
+        return set(), None
+    if isinstance(spec, str):
+        tokens = [part.strip() for part in spec.split(",") if part.strip()]
+    elif isinstance(spec, (list, tuple, set, frozenset)):
+        tokens = []
+        for item in spec:
+            if not isinstance(item, str):
+                return set(), {
+                    "path": "force_metric_view_metadata",
+                    "message": "debe ser 'all' o una lista de nombres de metric view",
+                }
+            tokens.extend(part.strip() for part in item.split(",") if part.strip())
+    else:
+        return set(), {
+            "path": "force_metric_view_metadata",
+            "message": "debe ser 'all' o nombres de metric view separados por comas",
+        }
+    if not tokens:
+        return set(), None
+    selected = set()
+    unknown = []
+    for token in tokens:
+        if token == "all":
+            selected.update(declared)
+        elif token in declared:
+            selected.add(token)
+        else:
+            unknown.append(token)
+    if unknown:
+        return set(), {
+            "path": "force_metric_view_metadata",
+            "message": (
+                "metric view(s) no declarada(s) en la configuración: "
+                + ", ".join(sorted(set(unknown)))
+            ),
+        }
+    return selected, None
+
+
+def _metric_view_statements(
+    bundle,
+    state,
+    catalog_name,
+    statements,
+    summary,
+    errors,
+    forced_metric_views=None,
+):
     if not bundle.metric_views:
         return
+    forced = set(forced_metric_views or ())
     for name in sorted(bundle.metric_views):
         raw = bundle.metric_views[name]
         if not isinstance(raw, dict):
@@ -842,13 +1111,18 @@ def _metric_view_statements(bundle, state, catalog_name, statements, summary, er
             summary["metric_view_create"] += 1
             continue
         live_yaml = extract_metric_view_yaml(live.get("view_text"))
+        needs_alter = False
         if live_yaml is None:
             # Existing metric view whose live definition could not be read:
             # replace it with the versioned definition so the job converges.
-            statements.append(f"ALTER VIEW {full_name} AS $${yaml_text}$$")
-            summary["metric_view_update"] += 1
-            continue
-        if not metric_view_definitions_match(live_yaml, yaml_text):
+            needs_alter = True
+        elif not metric_view_definitions_match(live_yaml, yaml_text):
+            needs_alter = True
+        elif not metric_view_metadata_matches(live, raw):
+            needs_alter = True
+        elif name in forced:
+            needs_alter = True
+        if needs_alter:
             statements.append(f"ALTER VIEW {full_name} AS $${yaml_text}$$")
             summary["metric_view_update"] += 1
 
@@ -1088,6 +1362,7 @@ def build_plan(
     catalog=None,
     live_state=None,
     require_complete=False,
+    force_metric_view_metadata=None,
 ):
     """Validate the configuration and compute the idempotent diff plan."""
     catalog_name = catalog or model.DEFAULT_CATALOG
@@ -1106,6 +1381,14 @@ def build_plan(
             report["warnings"],
         )
 
+    forced_metric_views, force_error = normalize_force_metric_view_metadata(
+        force_metric_view_metadata, bundle.metric_views.keys()
+    )
+    if force_error is not None:
+        return _invalid_plan(
+            bundle, report, catalog_name, [force_error], report["warnings"]
+        )
+
     errors = []
     _check_referenced_live_objects(bundle, gold_metadata, state, catalog_name, errors)
     if errors:
@@ -1114,7 +1397,15 @@ def build_plan(
     statements: List[str] = []
     rest_operations: List[dict] = []
     summary = _empty_summary()
-    _metric_view_statements(bundle, state, catalog_name, statements, summary, errors)
+    _metric_view_statements(
+        bundle,
+        state,
+        catalog_name,
+        statements,
+        summary,
+        errors,
+        forced_metric_views=forced_metric_views,
+    )
     if errors:
         return _invalid_plan(bundle, report, catalog_name, errors, report["warnings"])
     _certification_statements(bundle, state, catalog_name, statements, summary)
@@ -1155,6 +1446,7 @@ def build_plan_from_directory(
     gold_metadata_path=None,
     require_complete=False,
     live_state=None,
+    force_metric_view_metadata=None,
 ):
     """Load the configuration and live-state snapshot and compute the plan."""
     catalog_name = catalog or model.DEFAULT_CATALOG
@@ -1171,6 +1463,7 @@ def build_plan_from_directory(
         catalog=catalog_name,
         live_state=raw_state,
         require_complete=require_complete,
+        force_metric_view_metadata=force_metric_view_metadata,
     )
 
 
@@ -1339,12 +1632,22 @@ def parse_pages_payload(payload) -> List[dict]:
     return [dict(item) for item in raw_pages if isinstance(item, dict)]
 
 
+def _with_live_metric_view_metadata(entry, name, metric_view_details):
+    details = metric_view_details if isinstance(metric_view_details, dict) else {}
+    metadata = metric_view_metadata_from_detail(details.get(name))
+    if metadata is not None:
+        entry["comment"] = metadata["comment"]
+        entry["members"] = metadata["members"]
+    return entry
+
+
 def build_live_state_from_spark_rows(
     catalog: str,
     rows: Dict[str, Any],
     metric_view_names: Iterable[str] = (),
     domains_payload=None,
     pages_payload=None,
+    metric_view_details=None,
 ) -> dict:
     """Build the normalized live-state snapshot from Spark SQL result rows."""
     if not isinstance(catalog, str) or not model.CATALOG_PATTERN.match(catalog):
@@ -1419,11 +1722,15 @@ def build_live_state_from_spark_rows(
                 # information_schema.tables reported another table_type: it
                 # must live only in metric_views (never in both maps).
                 tables.pop(name, None)
-                metric_views[name] = {
-                    "type": "METRIC_VIEW",
-                    "view_text": view_text,
-                    "tags": merged_tags,
-                }
+                metric_views[name] = _with_live_metric_view_metadata(
+                    {
+                        "type": "METRIC_VIEW",
+                        "view_text": view_text,
+                        "tags": merged_tags,
+                    },
+                    name,
+                    metric_view_details,
+                )
             elif name in table_types:
                 tables[name] = {
                     "table_type": description_type or table_types.get(name),
@@ -1431,11 +1738,15 @@ def build_live_state_from_spark_rows(
                     "tags": merged_tags,
                 }
         elif table_types.get(name) == "METRIC_VIEW":
-            metric_views[name] = {
-                "type": "METRIC_VIEW",
-                "view_text": None,
-                "tags": merged_tags,
-            }
+            metric_views[name] = _with_live_metric_view_metadata(
+                {
+                    "type": "METRIC_VIEW",
+                    "view_text": None,
+                    "tags": merged_tags,
+                },
+                name,
+                metric_view_details,
+            )
     return normalize_live_state(
         {
             "catalog_exists": catalog_exists,
@@ -1472,6 +1783,9 @@ def build_live_state_from_databricks_payloads(
     tag_payloads = payloads.get("tags") or {}
     if not isinstance(tag_payloads, dict):
         tag_payloads = {}
+    metric_view_details = payloads.get("metric_view_details") or {}
+    if not isinstance(metric_view_details, dict):
+        metric_view_details = {}
 
     def _detail_for(name):
         detail = details.get(name)
@@ -1511,11 +1825,15 @@ def build_live_state_from_databricks_payloads(
             table_type != "METRIC_VIEW" and _looks_like_metric_view_yaml(view_definition)
         ):
             tables.pop(name, None)
-            metric_views[name] = {
-                "type": "METRIC_VIEW",
-                "view_text": view_definition,
-                "tags": tags,
-            }
+            metric_views[name] = _with_live_metric_view_metadata(
+                {
+                    "type": "METRIC_VIEW",
+                    "view_text": view_definition,
+                    "tags": tags,
+                },
+                name,
+                metric_view_details,
+            )
         else:
             tables[name] = {"table_type": table_type, "columns": columns, "tags": tags}
 
@@ -1527,6 +1845,10 @@ def build_live_state_from_databricks_payloads(
                 metric_views[name]["view_text"] = detail.get("view_definition") or detail.get("view_text")
             if not metric_views[name].get("tags") and tags:
                 metric_views[name]["tags"] = tags
+            if "members" not in metric_views[name]:
+                _with_live_metric_view_metadata(
+                    metric_views[name], name, metric_view_details
+                )
             continue
         if detail is not None:
             table_type = detail.get("table_type")
@@ -1535,11 +1857,15 @@ def build_live_state_from_databricks_payloads(
                 table_type != "METRIC_VIEW" and _looks_like_metric_view_yaml(view_definition)
             ):
                 tables.pop(name, None)
-                metric_views[name] = {
-                    "type": "METRIC_VIEW",
-                    "view_text": view_definition,
-                    "tags": tags,
-                }
+                metric_views[name] = _with_live_metric_view_metadata(
+                    {
+                        "type": "METRIC_VIEW",
+                        "view_text": view_definition,
+                        "tags": tags,
+                    },
+                    name,
+                    metric_view_details,
+                )
             elif table_type and name not in tables:
                 tables[name] = {
                     "table_type": table_type,

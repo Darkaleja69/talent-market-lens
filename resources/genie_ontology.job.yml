@@ -4,6 +4,9 @@ resources:
       name: Genie Ontology
       max_concurrent_runs: 1
       timeout_seconds: 1200
+      parameters:
+        - name: force_metric_view_metadata
+          default: ""
       job_clusters:
         - job_cluster_key: tm-lens-genie-ontology
           new_cluster:
@@ -25,6 +28,7 @@ resources:
             base_parameters:
               catalog: ${var.catalog}
               config_dir: ${workspace.file_path}/databricks_notebooks/genie_ontology
+              force_metric_view_metadata: "{{job.parameters.force_metric_view_metadata}}"
             notebook_path: ${workspace.file_path}/databricks_notebooks/genie_ontology_apply.ipynb
             source: WORKSPACE
           run_if: ALL_SUCCESS

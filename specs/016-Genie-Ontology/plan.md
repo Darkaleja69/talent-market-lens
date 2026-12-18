@@ -13,9 +13,12 @@
 > proyecto para demostrar más contexto (documentación/contexto de negocio y
 > recetas para usuarios; no sustituyen las relaciones técnicas de metric
 > views/joins del agente); se diseñan antes de T-06 y se aplican en dev (T-06)
-> y prod (T-08), coste 0 €; (3) **Dominios:** siguen pendientes de explicación
-> de beneficio y aprobación de la persona; si no se aprueban, desviación
-> aprobada en `convergence.md` (RF-8) sin bloquear las Pages ni el resto.
+> y prod (T-08), coste 0 €; (3) **Dominio del catálogo: APROBADO por la persona
+> (decisión 2026-12-18, revisada tras el workaround L-1):** se declara/implementa
+> en `ontology/domains.json` y se aplica en dev (T-06) y prod (T-08) junto con
+> las 3 Pages, coste 0 €; si la escritura REST fallara por permisos o
+> disponibilidad, desviación aprobada y pasos UI en `docs/RUNBOOK.md` sin
+> bloquear las Pages ni el resto (RF-8).
 >
 > **Actualización T-01 (2026-12-18) tras los spikes (evidencia en
 > `evidence/t01-baseline.md`):**
@@ -127,9 +130,10 @@
 > `ALTER VIEW ... AS $$...$$` si difiere normalizando CRLF/LF y DDL `$$...$$`,
 > 0 si coincide); certificación `system.certification_status = certified` solo
 > para tags ausentes o sustituyendo únicamente nuestra clave (nunca tags
-> ajenos); dominios condicionales (solo si hay `ontology/domains.json`) y Pages
-> por REST; distinción estricta entre objetos gestionados ausentes (se crean:
-> metric views, Pages y dominio si se aprueba) y fuente/referenciados ausentes
+> ajenos); dominios gestionados desde `ontology/domains.json` (dominio del
+> catálogo aprobado) y Pages por REST; distinción estricta entre objetos
+> gestionados ausentes (se crean:
+> metric views, Pages y dominio aprobado) y fuente/referenciados ausentes
 > (catálogo, esquema, tabla/columna gold declarada, metric view referenciada no
 > declarada, dominio de sistema `General`) que hacen fallar el plan con 0
 > sentencias y 0 operaciones REST. **Pages/dominio:** las 3 Pages aprobadas
@@ -137,8 +141,10 @@
 > `table_relationships_recipes`) se versionan en `ontology/pages/*.json` con
 > `domain: "General"` (dominio de sistema `system.general_domain` ya existente,
 > T-01) y `state: "DRAFT"` (publicar exige permisos Page Manager/Domain Admin,
-> `[NO VERIFICADO]` hasta T-06); no se crea `ontology/domains.json` ni se
-> aplica dominio de catálogo (decisión 2026-12-18). El contrato admite
+> `[NO VERIFICADO]` hasta T-06); el dominio del catálogo está aprobado
+> (decisión 2026-12-18) y se implementará en `ontology/domains.json` y se
+> aplicará en dev (T-06) y prod (T-08); hasta T-06 no existe el fichero y las
+> Pages versionadas usan `General` (sistema). El contrato admite
 > `General` sin `domains.json` y `validate --require-complete` trata `domains`
 > como opcional mientras todas las Pages usen `General` (aviso; si alguna usa
 > un dominio propio, `domains.json` sigue siendo obligatorio). **Certificación
@@ -160,12 +166,13 @@
 > `catalog: ${var.catalog}`, clúster de job single-node (`Standard_D4ds_v4`,
 > DBR `17.3.x-scala2.13`, `is_single_node: true`), sin SQL warehouse y sin
 > tocar `elt`. Tests offline nuevos en
-> `databricks_notebooks/tests/test_genie_ontology_ddl.py` (35 en T-04; 39
+> `databricks_notebooks/tests/test_genie_ontology_ddl.py` (35 en T-04; 44
 > tras los tests de T-05) y fixture
 > `fixtures/genie_ontology/live/valid_live_state.json`;
 > `test_genie_ontology_validate.py` actualizado (111). `validate` real rc=0
 > (secciones presentes `metric_views`, `certification`, `pages`,
-> `benchmark_parity`; pendientes `domains`, `agents`, `benchmark_questions`),
+> `benchmark_parity`; pendientes `domains`, `agents`, `benchmark_questions` —
+> `domains` quedó aprobado el 2026-12-18 y se implementa en T-06—),
 > `render --check` rc=0 y `bundle validate -t dev` OK; coste 0 €; ejecución
 > real en UC, sintaxis de `SET TAG` sobre metric views, REST de Pages y
 > lectura REST de `view_definition` de metric views `[NO VERIFICADO]` hasta
@@ -184,11 +191,16 @@
 > se entrecomilla `"on"` en joins y los campos `date` llevan
 > `date_format: "year_month_day"`/`leading_zeros: true`; YAML versionados y
 > fixtures regenerados. La definición viva canónica de UC re-serializa el YAML
-> y omite metadatos de agente; el diff incorpora un parser YAML 1.1 de
-> subconjunto (`ddl.metric_view_definitions_match`) que compara la definición
-> ejecutable (y los metadatos si el texto vivo los expone) para lograr
-> idempotencia (limitación: un cambio solo de metadatos no visible en la
-> definición canónica no emite `ALTER VIEW`; documentado en README). Las
+> y `view_definition` omite metadatos de agente; el diff incorpora un parser
+> YAML 1.1 de subconjunto (`ddl.metric_view_definitions_match`) que compara la
+> definición ejecutable y, mediante la lectura REST 2.1 de Unity Catalog
+> (`/api/2.1/unity-catalog/tables/<full_name>`: `columns[].metadata` con
+> `display_name`/`synonyms`/`format` y comentarios, verificado en dev), compara
+> también los metadatos y emite `ALTER VIEW` si cambian. Además existe forzado
+> determinista `--force-metric-view-metadata <nombres|all>` y parámetro de
+> job/wrapper `force_metric_view_metadata` (default vacío; sin él idempotencia
+> 0 changes; nombres desconocidos fallan sin aplicar); **L-1 queda mitigada**
+> (workaround exigido por la persona, `docs/RUNBOOK.md` §9.11). Las
 > Pages se leen por `GET /api/2.0/knowledge/pages/<id>` porque la lista omite
 > contenido. **Paridad en dev:** el job la calcula en modo informativo/no
 > bloqueante contra la referencia prod (`benchmark/parity.json`,
@@ -208,13 +220,15 @@
 > techos ~0,037 €: ~1,963 € de 2 €, no holgado; el exceso y los 4 runs frente
 > a 2–3 previstos requieren aprobación explícita de la persona antes de T-06).
 > `[NO VERIFICADO]` hasta T-07: paridad estricta y aplicación en prod; hasta
-> T-06: verificación/publicación de Pages, agente dev y humo. Limitación
-> **L-1 (M-1)** registrada en `convergence.md` RF-2/RF-4: un cambio solo de
-> metadatos de agente no visible en la definición canónica viva devuelve
-> 0 changes y no emite `ALTER VIEW`; responsable persona/orquestador y
-> seguimiento T-06/T-09, con forzado manual seguro en `docs/RUNBOOK.md` §9.11
-> (sin SQL warehouse). En prod la paridad es estricta y bloqueante también si
-> falta `benchmark/parity.json`; tests 39 + 111.
+> T-06: verificación/publicación de Pages, agente dev y humo. **L-1 (M-1)
+> mitigada** (workaround exigido por la persona antes de T-06): metadatos de
+> agente leídos de API REST 2.1 y comparados por el diff (emiten `ALTER VIEW`),
+> forzado determinista `--force-metric-view-metadata`/`force_metric_view_metadata`
+> sin SQL warehouse (procedimiento principal en `docs/RUNBOOK.md` §9.11);
+> responsable persona/orquestador y seguimiento T-06/T-09; ejecución real del
+> wrapper con la llamada API 2.1 `[NO VERIFICADO]` hasta próximo run. En prod
+> la paridad es estricta y bloqueante también si falta `benchmark/parity.json`;
+> tests 44 + 111.
 
 ## 1. Arquitectura en una frase
 
@@ -363,10 +377,12 @@ puede ajustar nombres de fichero manteniendo esta estructura).
      la definición técnica sigue en metric views/joins del agente). Coste 0 €,
      sin PII/`description_clean`; si falla la escritura REST, desviación
      aprobada y pasos UI en RUNBOOK.
-   - **Dominio condicional (decisión 2026-12-18):** solo se diseña/aplica si la
-     persona aprueba su beneficio tras explicarlo; si no, no se implementa y
-     RF-8 lo registra como desviación aprobada (sin bloquear las 3 Pages ni el
-     resto de la spec).
+   - **Dominio del catálogo (APROBADO por la persona el 2026-12-18):** se
+     declara/implementa en `ontology/domains.json` y se aplica en dev (T-06) y
+     prod (T-08) junto con las 3 Pages, sin bloqueo por aprobación; si la
+     escritura REST fallara por permisos o disponibilidad, `docs/RUNBOOK.md`
+     recoge pasos UI y desviación aprobada en `convergence.md` (RF-8) sin
+     bloquear las Pages ni el resto de la spec.
 6. **Benchmark y vídeo**:
    - `benchmark/questions.json` + ejecución contra el agente de prod en ventanas
      SQL acotadas; evidencia saneada por pregunta (pregunta, SQL/lógica usada,
@@ -406,7 +422,8 @@ puede ajustar nombres de fichero manteniendo esta estructura).
 3. T-05/T-06 (dev): `bundle validate -t dev`, deploy dev, doble `bundle run
    genie_ontology -t dev`; paridad en el job; **ventana SQL #1** para el humo
    acotado del agente de dev (en ES y EN, pocas preguntas) y cierre inmediato
-   del warehouse; 3 Pages aprobadas (y dominio solo si se aprueba) y agente dev.
+   del warehouse; 3 Pages aprobadas y dominio del catálogo aprobado (T-06) y
+   agente dev.
 4. T-07/T-08 (prod, con aprobación explícita de la persona): deploy prod y run
    del job; verificación de metric views, certificación y paridad; agente de
    prod y `AGENTS.md` (propuesta previa a la persona).
@@ -460,7 +477,7 @@ despertar del 2X-Small = 10 min facturables).
 | Falta permiso `ASSIGN` sobre `system.certification_status` | Spike T-01: la política existe (`certified`/`deprecated`), pero `ASSIGN` es `[NO VERIFICADO]` (el perfil es workspace admin, no consta account admin; permisos en Account Access Control Proxy/UI); si falta, bloqueo y aviso a la persona (no sustituir por tag propio sin aprobación) |
 | Sintaxis/versión de metric views o ejecución no soportada en el workspace | Spike T-01: docs confirman DBR 17.3 + YAML 1.1 para creación y metadatos de agente (clúster del job en 17.3); evitar features >17.3; prueba mínima en clúster de job en T-05 (`[NO VERIFICADO]` hasta entonces) |
 | API/CLI/bundle sin soporte para versionar Genie Agents | Confirmado en T-01: sí hay soporte (`resources.genie_spaces` + `.geniespace.json` serialized_space v2 con metric_views, o CLI `genie`); fallback UI solo si T-06 falla |
-| Pages/dominios no disponibles o sin permisos en el workspace | Decisión 2026-12-18: **3 Pages aprobadas** (se diseñan antes de T-06 y aplican en dev/prod); **dominio** solo si la persona aprueba su beneficio. T-01: REST disponible y sin objetos propios; escritura `[NO VERIFICADO]` hasta T-06; si falla la escritura REST de Pages o el dominio no se aprueba, desviación aprobada en `convergence.md` (las Pages fallidas documentan pasos UI en RUNBOOK) sin bloquear el resto |
+| Pages/dominios no disponibles o sin permisos en el workspace | Decisión 2026-12-18: **3 Pages aprobadas** y **dominio del catálogo aprobado** (se declara en `ontology/domains.json` y aplica en dev T-06/prod T-08); T-01: REST disponible y sin objetos propios; permisos/escritura REST `[NO VERIFICADO]` hasta T-06; si falla la escritura REST de Pages o dominio, desviación aprobada en `convergence.md` y pasos UI en RUNBOOK sin bloquear el resto |
 | Límite de objetos por agente | Confirmado en docs oficiales (T-01): 50 objetos por agente (tablas, vistas o metric views; no fijo/ampliable) y las metric views cuentan; solo gold expuestas + metric views (≤ ~20 previstos), validación de recuento en tests y evidencia |
 | Paridad dashboard ≠ metric views por filtros/redondeo | Inventario de medidas/filtros en T-01; `benchmark/parity.json` con `data_date` 2026-12-16 y tolerancias declaradas; refrescar/medir contra el mismo snapshot antes de T-05/T-07/T-10; discrepancia = fallo bloqueante hasta resolver |
 | Deriva semanal del snapshot frente a `parity.json` | `parity.json` registra `data_date`; T-03/T-04 definen el refresco/contraste contra el mismo `data_date` (o fallo explícito si no coincide) y T-10 re-mide la pregunta del vídeo y su valor esperado antes de grabar |

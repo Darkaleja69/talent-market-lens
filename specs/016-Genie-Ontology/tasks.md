@@ -48,9 +48,9 @@
 | T-03 | RF-2, RF-3, RF-9 | Paridad de fixture y contenido de 5–8 metric views con dimensiones/joins para filtros y cruces | `pytest ... -k "metric_view or parity or synonyms"` + evidencia |
 | T-04 | RF-1, RF-4, RF-5, RF-8 | Tests de diff/DDL idempotente, certificación, errores; job en bundle | `pytest test_genie_ontology_ddl.py` + `bundle validate -t dev` |
 | T-05 | RF-3, RF-4, RF-5 | Doble run dev (0 cambios), paridad en job, tags certificados; warehouse `STOPPED` | `bundle run genie_ontology -t dev` ×2 + CLI lectura |
-| T-06 | RF-6, RF-8, RF-9, RF-11, RF-12 | Agente dev configurado/versionado, **3 Pages aprobadas** en dev (y dominio solo si se aprueba) + humo ES/EN en ventana #1 | `pytest test_genie_ontology_agents.py` + ventana SQL #1 |
+| T-06 | RF-6, RF-8, RF-9, RF-11, RF-12 | Agente dev configurado/versionado, **3 Pages aprobadas** y **dominio del catálogo aprobado** en dev + humo ES/EN en ventana #1 | `pytest test_genie_ontology_agents.py` + ventana SQL #1 |
 | T-07 | RF-3, RF-4, RF-5, RF-12 | Aplicación prod con aprobación, paridad, idempotencia, coste | `bundle validate/deploy/run -t prod` + CLI lectura |
-| T-08 | RF-7, RF-8, RF-11, RF-14 | Agente prod, **3 Pages aprobadas** en prod y dominio solo si se aprueba; `AGENTS.md` aprobado | `pytest test_genie_ontology_agents.py -q -k prod` + export/evidencia |
+| T-08 | RF-7, RF-8, RF-11, RF-14 | Agente prod, **3 Pages aprobadas** y **dominio del catálogo aprobado** en prod; `AGENTS.md` aprobado | `pytest test_genie_ontology_agents.py -q -k prod` + export/evidencia |
 | T-09 | RF-9, RF-10, RF-11, RF-12 | Benchmark 15–20 preguntas ES/EN en prod (ventana #2), ≥ 50 % con 2+ filtros o cruces entre tablas; correcciones | `pytest test_genie_ontology_benchmark.py` + `evidence/t09-benchmark.md` |
 | T-10 | RF-11, RF-12, RF-13 | Guion en inglés, pregunta natural no-KPI con cruce de tablas elegida por la persona, valor esperado y grabación (ventana #3); los 3 candidatos de T-01 no valen para el vídeo | `pytest test_genie_ontology_docs.py -q -k video` + `evidence/t10-video.md` |
 | T-11 | RF-12, RF-14 | RUNBOOK, coste, docs, tests docs, convergencia | `pytest test_genie_ontology_docs.py` + `cli.py convergence --check --require-green` |
@@ -96,7 +96,9 @@
       y aprobar la pregunta natural no-KPI con cruce de tablas para el vídeo
       (los 3 candidatos de T-01 no son válidos para el vídeo); **3 Pages
       aprobadas el 2026-12-18** (diseño antes de T-06, aplicación dev T-06/prod
-      T-08); dominio sigue pendiente de explicar beneficio y aprobar (RF-8).
+      T-08) y **dominio del catálogo aprobado el 2026-12-18** (se declara en
+      `ontology/domains.json` y se aplica dev T-06/prod T-08; permisos de
+      escritura REST `[NO VERIFICADO]` hasta T-06).
   - **Entregable:** `evidence.md` y `evidence/` (crear; no existen al abrir),
     `evidence/t01-baseline.md` (fila T-01), `benchmark/parity.json` con los
     valores de referencia medidos del export, y ajustes documentados en
@@ -160,9 +162,10 @@
   - **Objetivo:** implementar el diff/DDL idempotente (metric views, tag
     `system.certification_status = certified`, **3 Pages aprobadas** declaradas
     en `ontology/pages/*.json` y aplicables por REST `/api/2.0/knowledge/pages`;
-    dominio solo si la persona aprueba su diseño; sin borrar tags ajenos;
+    dominio del catálogo aprobado (decisión 2026-12-18), declarado en
+    `ontology/domains.json`; sin borrar tags ajenos;
     distinguir objetos gestionados ausentes que se crean —metric views, Pages y
-    dominio si se aprueba— de objetos fuente/referenciados
+    dominio aprobado— de objetos fuente/referenciados
     ausentes —catálogo, esquema, tabla/columna de gold declarada, metric view
     referenciada por certificación o agente que no esté declarada en la
     configuración (referencia rota)— que hacen fallar sin aplicación parcial), el
@@ -206,25 +209,30 @@
     ajenos preservados; paridad del job dev informativa/no bloqueante contra
     la referencia prod (31 evaluados, 17 conformes, 14 desviaciones de
     snapshot dev, 6 omitidos, 0 errores; estricta solo en `job_offers`);
-    tests offline **39 passed** (`test_genie_ontology_ddl.py`) + **111
+    tests offline **44 passed** (`test_genie_ontology_ddl.py`) + **111
     passed** (`test_genie_ontology_validate.py`); warehouse `STOPPED`
     antes/después. Coste estimado **~0,42 €** (33,84 min × 0,75 €/h; techo
     parcial 0,40 € superado marginalmente ~0,02 € por los 2 runs fallidos;
     factura real `[NO VERIFICADO]`); anotado en `docs/costs.md`. Pendiente
     de T-06/T-07: agente dev y humo (ventana SQL #1), publicación/dominio,
-    aplicación prod y paridad estricta.
+    aplicación prod y paridad estricta. **Workaround L-1 exigido por la
+    persona (2026-12-18, coste 0 €):** metadatos de agente leídos de la API
+    REST 2.1 de Unity Catalog y comparados por el diff; forzado determinista
+    `--force-metric-view-metadata`/`force_metric_view_metadata` documentado en
+    `README.md` y `RUNBOOK.md` §9.11 (ver `evidence/t05-dev-run.md` §9).
 
-- [ ] **T-06 — 3 Pages (y dominio si se aprueba) dev y Genie Agent dev + humo (ventana SQL #1)**
+- [ ] **T-06 — 3 Pages y dominio del catálogo aprobado dev y Genie Agent dev + humo (ventana SQL #1)**
   - **Objetivo:** aplicar y verificar las **3 Pages aprobadas** ya
     versionadas en T-04 (`ontology/pages/*.json`: metodología/frescura; modelo
     semántico/KPIs; relaciones entre tablas y recetas ES/EN; sin PII ni la
     columna interna prohibida; dominio de sistema `General`, estado `DRAFT`
     hasta confirmar permisos de publicación) por REST en dev
-    (`/api/2.0/knowledge/pages`); el **dominio solo
-    se aplica si la persona aprueba su diseño** tras explicarle su beneficio (si
-    no, registrar desviación aprobada en `convergence.md` sin bloquear Pages);
-    si falla la escritura REST de Pages, documentar desviación aprobada y pasos
-    UI en RUNBOOK; crear el Genie Agent de dev (config versionada en `agents/` o
+    (`/api/2.0/knowledge/pages`), y el **dominio del catálogo aprobado**
+    (declarado/implementado en `ontology/domains.json`, con su tag gobernado
+    si aplica y aplicado por REST `/api/2.0/domains`; verificado en dev);
+    si falla la escritura REST de Pages o del dominio por permisos o
+    disponibilidad, documentar desviación aprobada y pasos UI en RUNBOOK sin
+    bloquear el resto; crear el Genie Agent de dev (config versionada en `agents/` o
     export saneado + pasos UI) sobre `job_offers_dev.gold` y metric views
     certificadas con instrucciones, ejemplos, joins y sinónimos; las
     instrucciones y preguntas de ejemplo deben incluir filtros combinados y
@@ -260,11 +268,11 @@
     **0,25 €**; techo acumulado hasta aquí ≤ 1,08 €).
   - **Estimación:** 1–2 h.
 
-- [ ] **T-08 — 3 Pages (y dominio si se aprueba) prod, Genie Agent prod y `AGENTS.md`**
-  - **Objetivo:** aplicar/verificar las **3 Pages aprobadas** en prod por REST
+- [ ] **T-08 — 3 Pages y dominio del catálogo aprobado prod, Genie Agent prod y `AGENTS.md`**
+  - **Objetivo:** aplicar/verificar las **3 Pages aprobadas** y el **dominio
+    del catálogo aprobado** (declarado en `ontology/domains.json`) en prod por REST
     (mismo contenido versionado que dev; si falla la escritura REST, desviación
-    aprobada y pasos UI en RUNBOOK); el **dominio solo si la persona aprueba su
-    diseño** (si no, desviación aprobada sin bloquear Pages); crear/alinear el
+    aprobada y pasos UI en RUNBOOK sin bloquear Pages ni dominio); crear/alinear el
     Genie Agent de prod desde el mismo origen sobre `job_offers.gold` y metric
     views certificadas (≤ límite del producto confirmado en T-01: 50, las
     metric views cuentan), con instrucciones/ejemplos/joins para filtros y
@@ -332,7 +340,7 @@
 
 - [ ] **T-11 — Documentación, coste, convergencia y cierre**
   - **Objetivo:** actualizar `docs/RUNBOOK.md` (paso manual tras cambio de
-    metric views/agente/3 Pages (y dominio si aplica); operativa de ventanas SQL y presupuesto),
+    metric views/agente/3 Pages y dominio aprobado; operativa de ventanas SQL y presupuesto),
     `docs/DATA_SOURCES.md` (o documento equivalente), `docs/costs.md` con el
     cierre real y `[NO VERIFICADO]` de factura; ampliar
     `databricks_notebooks/tests/test_genie_ontology_docs.py` (creado en T-10 si
@@ -355,9 +363,9 @@ T-01 → T-02 → T-03 → T-04 → T-05 → T-06 → T-07 → T-08 → T-09 →
   T-07 de T-06; T-08 de T-07; T-09 de T-08; T-10 de T-09 (y del diseño y
   aprobación de la pregunta natural no-KPI con cruce de tablas por la persona);
   T-11 de todo.
-- T-07 (deploy y run prod), la pregunta/dato del vídeo y la aprobación del
-  dominio (las **3 Pages ya están aprobadas**; el dominio solo si convence tras
-  explicar su beneficio) requieren aprobación/petición explícita de la persona;
+- T-07 (deploy y run prod) y la pregunta/dato del vídeo requieren
+  aprobación/petición explícita de la persona (las **3 Pages y el dominio del
+  catálogo ya están aprobados** el 2026-12-18; se implementan en T-06/T-08);
   el merge a `main`, el tag y el borrado de la rama también (el push de la rama
   sigue la política vigente de `AGENTS.md`).
 

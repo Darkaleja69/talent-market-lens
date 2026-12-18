@@ -46,10 +46,12 @@
 >   técnica de relaciones, que vive en metric views/joins del agente). Su
 >   contenido se diseña y versiona en `ontology/pages/*.json` antes de T-06 y
 >   se aplica por REST en dev (T-06) y prod (T-08), coste 0 €.
-> - **Dominios (decisión 2026-12-18):** el dominio del catálogo sigue pendiente
->   de que se explique su beneficio y la persona lo apruebe; si no se aprueba,
->   se registra desviación aprobada en `convergence.md` (RF-8) sin bloquear las
->   Pages ni el resto de la spec.
+> - **Dominio del catálogo (decisión de la persona 2026-12-18: APROBADO):** el
+>   dominio del catálogo se declara/implementa en `ontology/domains.json` y se
+>   aplica en dev (T-06) y prod (T-08), junto con las 3 Pages aprobadas,
+>   coste 0 €. Si la escritura REST fallara por permisos o disponibilidad, se
+>   documentará desviación aprobada y pasos UI en `docs/RUNBOOK.md` sin
+>   bloquear las Pages ni el resto de la spec (RF-8).
 > - **Presupuesto operativo:** techo **≤ 2 €** (DBU de jobs + ventanas de SQL
 >   warehouse, máximo 3 despertares); 0 € de tokens de IA.
 >
@@ -148,11 +150,12 @@ actualiza `convergence.md` manteniendo la prueba equivalente.
   `evidence/t05-dev-run.md` y `evidence/t07-prod-run.md`.
 
 - **RF-4 — Aplicación idempotente sin SQL warehouse.** El sistema deberá aplicar
-  metric views, certificación, **3 Pages aprobadas** y el dominio solo si la
-  persona lo aprueba a `${var.catalog}` desde el mismo origen, mediante un job
+  metric views, certificación, **3 Pages aprobadas** y el **dominio del
+  catálogo aprobado** (declarado en `ontology/domains.json`) a `${var.catalog}`
+  desde el mismo origen, mediante un job
   propio del bundle `genie_ontology` sin schedule y con clúster de job (nunca
   SQL warehouse), aplicando solo lo que cambie. Los objetos gestionados
-  ausentes (metric views, Pages y dominio si se aprueba) se crearán en el diff
+  ausentes (metric views, Pages y dominio) se crearán en el diff
   (los Genie Agents se configuran aparte en T-06/T-08); si la validación falla o falta un objeto fuente o referenciado
   (catálogo, esquema, tabla o columna de `gold` declarada, metric view
   referenciada por la certificación o por el agente que no esté declarada en la
@@ -196,12 +199,14 @@ actualiza `convergence.md` manteniendo la prueba equivalente.
   **3 Pages** de Unity Catalog del proyecto (aprobadas por la persona el
   2026-12-18; documentación/contexto de negocio y recetas para usuarios; no
   sustituyen la definición técnica de relaciones en metric views/joins) y el
-  dominio del catálogo (catálogo, esquemas, tablas gold expuestas y agente)
-  **solo si la persona aprueba su diseño tras explicarle su beneficio
-  concreto**; Pages y dominio se aplicarán de forma idempotente si el
-  workspace y los permisos lo permiten. Si el dominio no se aprueba, la
-  funcionalidad no está disponible o falta permiso, se documentará la
-  desviación aprobada por la persona en `convergence.md` sin bloquear las
+  **dominio del catálogo** (catálogo, esquemas, tablas gold expuestas y agente),
+  **aprobado por la persona el 2026-12-18**, declarado/implementado en
+  `ontology/domains.json` y aplicado en dev (T-06) y prod (T-08); Pages y
+  dominio se aplicarán de forma idempotente si el
+  workspace y los permisos lo permiten. Si la escritura REST del dominio o de
+  las Pages fallara por permisos o disponibilidad, se documentará la
+  desviación aprobada por la persona en `convergence.md` y pasos UI en
+  `docs/RUNBOOK.md` sin bloquear las
   Pages ni el resto de la spec. *Verificable con:*
   `python -m pytest databricks_notebooks/tests/test_genie_ontology_validate.py -q -k "domains or pages"`,
   CLI/API de solo lectura y evidencia en `evidence/t01-baseline.md`,
@@ -279,8 +284,8 @@ actualiza `convergence.md` manteniendo la prueba equivalente.
 ## Criterios de aceptación
 
 1. Existe la ontología versionada (metric views, certificación, **3 Pages** y
-   dominio si se aprueba, instrucciones/ejemplos/joins del agente, benchmark) y
-   los tests offline pasan.
+   dominio aprobado del catálogo, instrucciones/ejemplos/joins del agente,
+   benchmark) y los tests offline pasan.
 2. El job `genie_ontology` se aplica en dev y en prod con éxito e idempotencia
    comprobada (dev: segunda ejecución con 0 cambios; prod: run + `ddl --dry-run`
    con 0 cambios), falla sin cambios parciales si falta un objeto
