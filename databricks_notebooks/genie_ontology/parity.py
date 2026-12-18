@@ -188,6 +188,41 @@ def _json_safe(value):
     return number if math.isfinite(number) else str(value)
 
 
+def parity_is_strict(catalog: str) -> bool:
+    """Every catalog except the dev catalog enforces blocking dashboard parity."""
+    return catalog != model.DEV_CATALOG
+
+
+def parity_is_blocking(catalog: str, summary: Optional[dict]) -> bool:
+    """Return True when parity must fail the apply job.
+
+    Only the dev catalog is informational; any other catalog (production) is
+    blocking on non-conforming parity and also when the reference is missing
+    (``summary is None``), so a missing ``benchmark/parity.json`` never passes
+    silently in production.
+    """
+    if not parity_is_strict(catalog):
+        return False
+    if summary is None:
+        return True
+    return not bool(summary.get("ok"))
+
+
+def _numeric_delta(actual, expected) -> Optional[float]:
+    if isinstance(actual, bool) or isinstance(expected, bool):
+        return None
+    if actual is None or expected is None:
+        return None
+    try:
+        actual_number = float(actual)
+        expected_number = float(expected)
+    except (TypeError, ValueError):
+        return None
+    if not (math.isfinite(actual_number) and math.isfinite(expected_number)):
+        return None
+    return actual_number - expected_number
+
+
 def compare_value(actual, expected, tolerance) -> bool:
     """Compare one observed metric-view value with its expected reference."""
     if expected is None:
@@ -255,13 +290,21 @@ def evaluate_parity(
             )
             continue
         actual = actuals.get(kpi_id)
+        delta = _numeric_delta(actual, check.get("expected"))
         if compare_value(actual, check.get("expected"), check.get("tolerance")):
             passed += 1
             status = "pass"
         else:
             failed += 1
             status = "fail"
-        results.append({**base, "actual": _json_safe(actual), "status": status})
+        results.append(
+            {
+                **base,
+                "actual": _json_safe(actual),
+                "delta": _json_safe(delta),
+                "status": status,
+            }
+        )
     evaluated = passed + failed + errored
     return {
         "ok": failed == 0 and errored == 0,

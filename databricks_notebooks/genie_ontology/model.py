@@ -11,6 +11,7 @@ from typing import Dict, Tuple
 
 SCHEMA_VERSION = 1
 DEFAULT_CATALOG = "job_offers"
+DEV_CATALOG = "job_offers_dev"
 CATALOG_PLACEHOLDER = "${var.catalog}"
 
 # --- Contract layout (relative to the configuration directory) -------------
@@ -144,6 +145,10 @@ FORMAT_TYPES: Tuple[str, ...] = (
     "date",
     "date_time",
 )
+# UC YAML 1.1 requires decimal_places as an object {type: max|exact|all, places: N};
+# the JSON contract keeps the integer count and the renderer emits type "max".
+FORMAT_DECIMAL_PLACES_TYPE = "max"
+FORMAT_DATE_DEFAULT = "year_month_day"
 FORMAT_ALLOWED_FIELDS = frozenset(
     {
         "type",

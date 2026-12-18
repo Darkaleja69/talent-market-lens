@@ -1,7 +1,7 @@
 version: 1.1
 source: "${var.catalog}.gold.fact_offers"
 comment: "Salary disclosure and annual EUR salary statistics over offers with valid salary data."
-fields:
+dimensions:
   - name: "role_category"
     expr: "role_category"
     comment: "Role category derived from the job title."
@@ -45,7 +45,9 @@ measures:
     synonyms: ["ofertas con salario", "offers with salary"]
     format:
       type: "number"
-      decimal_places: 0
+      decimal_places:
+        type: "max"
+        places: 0
   - name: "salary_disclosure_rate_pct"
     expr: "100.0 * COUNT(*) FILTER (WHERE SalaryMidAnnual_EUR > 0 AND SalaryMidAnnual_EUR <= 1000000 AND COALESCE(SalaryMinAnnual_EUR, 0) <= COALESCE(SalaryMaxAnnual_EUR, 0)) / NULLIF(COUNT(*), 0)"
     comment: "Percentage of offers that disclose a valid salary."
@@ -53,7 +55,9 @@ measures:
     synonyms: ["tasa de transparencia salarial", "salary disclosure rate"]
     format:
       type: "percentage"
-      decimal_places: 1
+      decimal_places:
+        type: "max"
+        places: 1
   - name: "avg_mid_salary_eur"
     expr: "AVG(SalaryMidAnnual_EUR) FILTER (WHERE SalaryMidAnnual_EUR > 0 AND SalaryMidAnnual_EUR <= 1000000 AND COALESCE(SalaryMinAnnual_EUR, 0) <= COALESCE(SalaryMaxAnnual_EUR, 0))"
     comment: "Average annual mid salary in EUR for valid salary offers."
@@ -61,7 +65,9 @@ measures:
     synonyms: ["salario medio", "average mid salary"]
     format:
       type: "currency"
-      decimal_places: 2
+      decimal_places:
+        type: "max"
+        places: 2
       currency_code: "EUR"
   - name: "median_mid_salary_eur"
     expr: "MEDIAN(SalaryMidAnnual_EUR) FILTER (WHERE SalaryMidAnnual_EUR > 0 AND SalaryMidAnnual_EUR <= 1000000 AND COALESCE(SalaryMinAnnual_EUR, 0) <= COALESCE(SalaryMaxAnnual_EUR, 0))"
@@ -70,7 +76,9 @@ measures:
     synonyms: ["salario mediano", "median mid salary"]
     format:
       type: "currency"
-      decimal_places: 2
+      decimal_places:
+        type: "max"
+        places: 2
       currency_code: "EUR"
   - name: "p25_mid_salary_eur"
     expr: "PERCENTILE(SalaryMidAnnual_EUR, 0.25) FILTER (WHERE SalaryMidAnnual_EUR > 0 AND SalaryMidAnnual_EUR <= 1000000 AND COALESCE(SalaryMinAnnual_EUR, 0) <= COALESCE(SalaryMaxAnnual_EUR, 0))"
@@ -79,7 +87,9 @@ measures:
     synonyms: ["percentil 25 salario", "p25 mid salary"]
     format:
       type: "currency"
-      decimal_places: 2
+      decimal_places:
+        type: "max"
+        places: 2
       currency_code: "EUR"
   - name: "p75_mid_salary_eur"
     expr: "PERCENTILE(SalaryMidAnnual_EUR, 0.75) FILTER (WHERE SalaryMidAnnual_EUR > 0 AND SalaryMidAnnual_EUR <= 1000000 AND COALESCE(SalaryMinAnnual_EUR, 0) <= COALESCE(SalaryMaxAnnual_EUR, 0))"
@@ -88,5 +98,7 @@ measures:
     synonyms: ["percentil 75 salario", "p75 mid salary"]
     format:
       type: "currency"
-      decimal_places: 2
+      decimal_places:
+        type: "max"
+        places: 2
       currency_code: "EUR"

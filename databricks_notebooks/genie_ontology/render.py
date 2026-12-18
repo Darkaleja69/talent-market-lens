@@ -64,8 +64,17 @@ def _render_format(format_spec: dict, indent: int) -> List[str]:
         value = format_spec[key]
         if key == "type":
             lines.append(f"{prefix}  type: {_quote(str(value))}")
+            if str(value) == "date":
+                lines.append(
+                    f"{prefix}  date_format: {_quote(model.FORMAT_DATE_DEFAULT)}"
+                )
+                lines.append(f"{prefix}  leading_zeros: true")
         elif key == "decimal_places":
-            lines.append(f"{prefix}  decimal_places: {int(value)}")
+            lines.append(f"{prefix}  decimal_places:")
+            lines.append(
+                f"{prefix}    type: {_quote(model.FORMAT_DECIMAL_PLACES_TYPE)}"
+            )
+            lines.append(f"{prefix}    places: {int(value)}")
         elif key == "currency_code":
             lines.append(f"{prefix}  currency_code: {_quote(str(value))}")
         else:
@@ -102,7 +111,7 @@ def _render_join(join: dict, catalog: str, indent: int) -> List[str]:
     lines = [
         f"{prefix}- name: {_quote(join['name'])}",
         f"{prefix}  source: {_quote(_render_source(join['source'], catalog))}",
-        f"{prefix}  on: {_quote(_substitute_catalog(join['on'], catalog))}",
+        f'{prefix}  "on": {_quote(_substitute_catalog(join["on"], catalog))}',
     ]
     nested = join.get("joins") or []
     if nested:
@@ -146,7 +155,7 @@ def render_metric_view(view: dict, catalog: str = model.DEFAULT_CATALOG) -> str:
         lines.append("joins:")
         for join in joins:
             lines.extend(_render_join(join, catalog, 2))
-    lines.append("fields:")
+    lines.append("dimensions:")
     for dimension in view.get("dimensions", []):
         lines.extend(_render_member(dimension, catalog, 2, include_parity=False))
     lines.append("measures:")

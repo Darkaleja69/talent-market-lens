@@ -636,3 +636,45 @@ job de Databricks ni el informe; el primer run nocturno con el flag
 - **Acumulado de la spec 015:** T-06+T-07 **~0,60 € estimados de 1 €** de techo
   operativo (remanente ~0,40 €); T-08+T-09 **0 €**; factura real DBU/Azure sigue
   **`[NO VERIFICADO]`**. No se despertó ningún SQL warehouse en T-08/T-09.
+
+## Spec 016 — Ontología de Genie (metric views, certificación, Pages y agentes) (2026-12-18)
+
+- **Método:** duración total del run (setup del clúster de job + ejecución) ×
+  la referencia de este documento de **0,75 €/h** de jobs clásicos. **0 SQL
+  warehouse** (sin despertares ni sesiones); factura real DBU/Azure y Account
+  Console **`[NO VERIFICADO]`**. Solo se usó el perfil `vs_code`.
+- **Job:** `genie_ontology` en dev (id `400799043323929`), sin schedule,
+  clúster de job single-node `Standard_D4ds_v4` DBR `17.3.x-scala2.13`. 4 runs
+  el 2026-12-18: dos fallidos por incompatibilidades de esquema YAML de DBR
+  17.3 corregidas en la misma spec (formato `decimal_places` como objeto y
+  `dimensions` en lugar de `fields`), el de aplicación y el de idempotencia.
+
+| Run | Estado | Duración total | Setup + ejecución | Resultado | Coste estimado (0,75 €/h) |
+|---|---|---|---:|---|---|
+| `431452146551150` | FAILED | 516,275 s (8 min 36 s) | 442 s + 73 s | Sentencia 1/23 rechazada por DBR 17.3 (`decimal_places` entero); 0 aplicados | ~0,108 € |
+| `566544192380002` | FAILED | 443,563 s (7 min 24 s) | 382 s + 60 s | Sentencia 1/23 rechazada por DBR 17.3 (`fields` no reconocido; se usa `dimensions`); 0 aplicados | ~0,092 € |
+| `164448514095775` | SUCCESS | 573,592 s (9 min 34 s) | 443 s + 130 s | **26 cambios**: 6 metric views creadas, 17 tags de certificación y 3 Pages (`DRAFT`); paridad dev informativa (17 OK, 14 desviaciones de snapshot, 6 omitidos, 0 errores) | ~0,119 € |
+| `1007405122570682` | SUCCESS | 496,799 s (8 min 17 s) | 382 s + 114 s | **0 changes** (idempotencia; 0 sentencias y 0 REST ejecutados); misma paridad informativa | ~0,103 € |
+
+- **Total T-05: ~0,423 € ≈ 0,42 € estimados** (2 030,229 s = 33,84 min) frente
+  al techo parcial de **0,40 €** (32 min equivalentes): **desviación marginal
+  de ~+0,02 €** (~+0,023 €) debida a los dos runs fallidos necesarios para
+  detectar y corregir los bugs de compatibilidad DBR 17.3. Con el acumulado de
+  T-05 (~0,423 €), el techo de T-07 (0,25 €) y las 3 ventanas SQL
+  presupuestadas (3 × ~0,43 € = ~1,29 €), el peor caso por techos suma
+  **~1,963 € de 2 €: margen real ~0,037 €, no holgado**. La superación del
+  techo parcial y los 4 runs frente a 2–3 previstos requieren **aprobación
+  explícita de la persona antes de T-06** (`tasks.md`: si un run supera lo
+  previsto se para y se pide aprobación).
+- **Verificación asociada (0 €, CLI/API de solo lectura):** 17 objetos en
+  `job_offers_dev.gold` (11 tablas/vistas + 6 metric views `METRIC_VIEW`),
+  `system.certification_status = certified` en los 17, tags previos de
+  catálogo/esquema/tablas preservados, 3 Pages `DRAFT` en dominio `General`,
+  `cli.py ddl --dry-run ... --catalog job_offers_dev` **0 changes**, 39 + 111
+  tests offline en verde; warehouse `STOPPED` (`num_clusters=0`) antes y
+  después, 0 sesiones SQL. Evidencia en
+  `specs/016-Genie-Ontology/evidence/t05-dev-run.md`.
+- **Pendiente:** T-06 (agente dev, ventana SQL #1 y Pages/dominio — requiere
+  aprobación previa de la persona por el exceso de T-05), T-07 (run prod con
+  aprobación, paridad estricta), T-09/T-10 (ventanas SQL #2/#3) y factura real
+  DBU/Azure `[NO VERIFICADO]`.

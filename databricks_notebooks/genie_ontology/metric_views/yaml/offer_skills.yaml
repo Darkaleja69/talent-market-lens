@@ -4,11 +4,11 @@ comment: "Skill demand and pair-grain salary metrics from the deterministic offe
 joins:
   - name: "offers"
     source: "${var.catalog}.gold.fact_offers"
-    on: "source.JobID = offers.job_id"
+    "on": "source.JobID = offers.job_id"
   - name: "skill_catalog"
     source: "${var.catalog}.gold.dim_skill_list"
-    on: "source.Skill = skill_catalog.SkillName"
-fields:
+    "on": "source.Skill = skill_catalog.SkillName"
+dimensions:
   - name: "skill"
     expr: "skill_catalog.SkillName"
     comment: "Catalogued skill name from the reporting skill catalog."
@@ -46,6 +46,8 @@ fields:
     synonyms: ["fecha de publicación", "fecha", "posting date", "posted date", "date"]
     format:
       type: "date"
+      date_format: "year_month_day"
+      leading_zeros: true
   - name: "posted_month"
     expr: "offers.PostedYearMonth"
     comment: "Posting year and month in yyyy-MM format derived from posted_date."
@@ -84,7 +86,9 @@ measures:
     synonyms: ["demanda de habilidad", "demanda de la habilidad", "skill demand", "skill count"]
     format:
       type: "number"
-      decimal_places: 0
+      decimal_places:
+        type: "max"
+        places: 0
   - name: "skill_pair_median_salary_eur"
     expr: "MEDIAN(offers.SalaryMidAnnual_EUR) FILTER (WHERE skill_catalog.SkillName IS NOT NULL AND offers.SalaryMidAnnual_EUR > 0 AND offers.SalaryMidAnnual_EUR <= 1000000 AND COALESCE(offers.SalaryMinAnnual_EUR, 0) <= COALESCE(offers.SalaryMaxAnnual_EUR, 0))"
     comment: "Median of SalaryMidAnnual_EUR over catalogued offer-skill rows with valid salary (offer-skill pair grain). For a single skill filter each offer appears once, so it equals the dashboard offer-grain skill median; for multi-skill filters such as a skill category, offers with several matching skills are weighted once per matching pair, so it can differ from the dashboard offer-grain category median. Offer-grain category median is not expressible at DBR 17.3 without one-to-many joins or helper views."
@@ -92,7 +96,9 @@ measures:
     synonyms: ["salario mediano por habilidad", "mediana salarial de la habilidad", "salario mediano por par oferta habilidad", "skill pair median salary", "pair-weighted skill median salary", "median salary by skill"]
     format:
       type: "currency"
-      decimal_places: 2
+      decimal_places:
+        type: "max"
+        places: 2
       currency_code: "EUR"
   - name: "offers_by_skill_with_salary"
     expr: "COUNT(*) FILTER (WHERE skill_catalog.SkillName IS NOT NULL AND offers.SalaryMidAnnual_EUR > 0 AND offers.SalaryMidAnnual_EUR <= 1000000 AND COALESCE(offers.SalaryMinAnnual_EUR, 0) <= COALESCE(offers.SalaryMaxAnnual_EUR, 0))"
@@ -101,4 +107,6 @@ measures:
     synonyms: ["ofertas por habilidad con salario", "ofertas con salario por habilidad", "offers by skill with salary", "salaried offers by skill"]
     format:
       type: "number"
-      decimal_places: 0
+      decimal_places:
+        type: "max"
+        places: 0

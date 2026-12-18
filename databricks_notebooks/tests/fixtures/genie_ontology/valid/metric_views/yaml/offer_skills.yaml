@@ -4,11 +4,11 @@ comment: "Skill demand and salary metrics from the job-offer skill bridge and sk
 joins:
   - name: "fact_offers"
     source: "${var.catalog}.gold.fact_offers"
-    on: "source.JobID = fact_offers.job_id"
+    "on": "source.JobID = fact_offers.job_id"
   - name: "skill_catalog"
     source: "${var.catalog}.gold.dim_skill_list"
-    on: "source.Skill = skill_catalog.SkillName"
-fields:
+    "on": "source.Skill = skill_catalog.SkillName"
+dimensions:
   - name: "skill"
     expr: "skill_catalog.SkillName"
     comment: "Catalogued skill name."
@@ -62,7 +62,9 @@ measures:
     synonyms: ["demanda de habilidad", "skill demand"]
     format:
       type: "number"
-      decimal_places: 0
+      decimal_places:
+        type: "max"
+        places: 0
   - name: "skill_share_pct"
     expr: "100.0 * COUNT(*) / NULLIF((SELECT COUNT(*) FROM ${var.catalog}.gold.fact_offers), 0)"
     comment: "Share of job offers mentioning the skill."
@@ -70,7 +72,9 @@ measures:
     synonyms: ["cuota de habilidad", "skill share"]
     format:
       type: "percentage"
-      decimal_places: 1
+      decimal_places:
+        type: "max"
+        places: 1
   - name: "skill_median_salary_eur"
     expr: "MEDIAN(fact_offers.SalaryMidAnnual_EUR) FILTER (WHERE fact_offers.SalaryMidAnnual_EUR > 0 AND fact_offers.SalaryMidAnnual_EUR <= 1000000 AND COALESCE(fact_offers.SalaryMinAnnual_EUR, 0) <= COALESCE(fact_offers.SalaryMaxAnnual_EUR, 0))"
     comment: "Median annual mid salary in EUR for offers mentioning the skill."
@@ -78,7 +82,9 @@ measures:
     synonyms: ["salario mediano por habilidad", "skill median salary"]
     format:
       type: "currency"
-      decimal_places: 2
+      decimal_places:
+        type: "max"
+        places: 2
       currency_code: "EUR"
   - name: "offers_by_skill_with_salary"
     expr: "COUNT(*) FILTER (WHERE fact_offers.SalaryMidAnnual_EUR > 0 AND fact_offers.SalaryMidAnnual_EUR <= 1000000 AND COALESCE(fact_offers.SalaryMinAnnual_EUR, 0) <= COALESCE(fact_offers.SalaryMaxAnnual_EUR, 0))"
@@ -87,4 +93,6 @@ measures:
     synonyms: ["ofertas por habilidad con salario", "offers by skill with salary"]
     format:
       type: "number"
-      decimal_places: 0
+      decimal_places:
+        type: "max"
+        places: 0

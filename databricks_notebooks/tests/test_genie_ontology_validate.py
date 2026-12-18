@@ -656,7 +656,7 @@ def test_metric_view_render_is_deterministic_and_uses_fields():
     text = first["offer_volume"]
     assert text.startswith("version: 1.1\n")
     assert 'source: "job_offers_dev.gold.fact_offers"' in text
-    assert "fields:\n" in text
+    assert "dimensions:\n" in text
     assert "measures:\n" in text
     assert "\t" not in text
     assert text.endswith("\n")
@@ -709,7 +709,7 @@ def test_metric_view_render_substitutes_catalog_and_renders_nested_joins_and_for
     assert 'source: "job_offers_dev.gold.fact_offer_skills"' in text
     assert 'source: "job_offers_dev.gold.dim_skill_list"' in text
     assert "    joins:\n      - name: \"skill_catalog\"" in text
-    assert 'format:\n      type: "number"\n      decimal_places: 0\n      abbreviation: true' in text
+    assert 'format:\n      type: "number"\n      decimal_places:\n        type: "max"\n        places: 0\n      abbreviation: true' in text
     assert "filter:" not in text
     assert "parity_kpi" not in text
 
@@ -743,7 +743,7 @@ def test_metric_view_render_quotes_strings_and_dedups_synonyms():
     assert 'comment: "He said: \\"hello\\" # not a comment"' in text
     assert 'comment: "Line 1\\nLine 2"' in text
     assert 'synonyms: ["país", "España", "country"]' in text
-    assert 'format:\n      type: "currency"\n      decimal_places: 2\n      currency_code: "EUR"' in text
+    assert 'format:\n      type: "currency"\n      decimal_places:\n        type: "max"\n        places: 2\n      currency_code: "EUR"' in text
 
 
 def test_metric_view_render_rejects_invalid_catalog():
@@ -2000,7 +2000,7 @@ def test_metric_views_repo_versioned_yaml_is_synced_byte_for_byte():
         expected = render.render_versioned_metric_view(raw)
         assert render.normalize_yaml_text(bundle.metric_view_yamls[stem]) == expected
         assert "${var.catalog}.gold." in expected
-        assert "fields:" in expected
+        assert "dimensions:" in expected
         assert "measures:" in expected
         assert "parity_kpi" not in expected
     completed = subprocess.run(
@@ -2271,7 +2271,7 @@ def _render_sql_lines(yaml_text):
     sql_lines = []
     for line in yaml_text.splitlines():
         stripped = line.strip()
-        for prefix in ("expr: ", "filter: ", "on: "):
+        for prefix in ("expr: ", "filter: ", '"on": '):
             if stripped.startswith(prefix):
                 value = stripped[len(prefix):].strip()
                 if value.startswith('"') and value.endswith('"'):

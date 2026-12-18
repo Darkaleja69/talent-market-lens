@@ -193,6 +193,26 @@
   - **Coste:** DBU de 2–3 runs cortos del job (base 0,75 €/h; medir; techo
     parcial **0,40 €**).
   - **Estimación:** 1–2 h.
+  - **Resultado T-05 (2026-12-18, evidencia en `evidence/t05-dev-run.md`):**
+    `bundle validate`/`deploy` dev OK (job `400799043323929`); **4 runs**:
+    2 fallidos por incompatibilidades de YAML DBR 17.3 corregidas con tests
+    (`decimal_places` objeto `{type, places}`, `dimensions` en vez de
+    `fields`, `"on"` entrecomillado, `date_format`/`leading_zeros`; YAML y
+    fixtures regenerados), aplicación SUCCESS con **26 cambios** (6 metric
+    views, 17 tags de certificación, 3 Pages `DRAFT`) e idempotencia SUCCESS
+    con **0 changes**; `cli.py ddl --dry-run ... --catalog job_offers_dev`
+    **0 changes**; verificación viva: 17 objetos gold (11 tablas/vistas + 6
+    metric views), `system.certification_status = certified` en los 17, tags
+    ajenos preservados; paridad del job dev informativa/no bloqueante contra
+    la referencia prod (31 evaluados, 17 conformes, 14 desviaciones de
+    snapshot dev, 6 omitidos, 0 errores; estricta solo en `job_offers`);
+    tests offline **39 passed** (`test_genie_ontology_ddl.py`) + **111
+    passed** (`test_genie_ontology_validate.py`); warehouse `STOPPED`
+    antes/después. Coste estimado **~0,42 €** (33,84 min × 0,75 €/h; techo
+    parcial 0,40 € superado marginalmente ~0,02 € por los 2 runs fallidos;
+    factura real `[NO VERIFICADO]`); anotado en `docs/costs.md`. Pendiente
+    de T-06/T-07: agente dev y humo (ventana SQL #1), publicación/dominio,
+    aplicación prod y paridad estricta.
 
 - [ ] **T-06 — 3 Pages (y dominio si se aprueba) dev y Genie Agent dev + humo (ventana SQL #1)**
   - **Objetivo:** aplicar y verificar las **3 Pages aprobadas** ya

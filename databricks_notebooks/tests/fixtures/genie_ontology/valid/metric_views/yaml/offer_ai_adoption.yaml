@@ -1,7 +1,7 @@
 version: 1.1
 source: "${var.catalog}.gold.fact_offers"
 comment: "AI extraction coverage and AI usage adoption over job offers."
-fields:
+dimensions:
   - name: "uses_ai"
     expr: "ai_uses_ai"
     comment: "Whether the offer uses AI according to the accepted extraction."
@@ -40,7 +40,9 @@ measures:
     synonyms: ["ofertas con extracción IA", "AI extracted offers"]
     format:
       type: "number"
-      decimal_places: 0
+      decimal_places:
+        type: "max"
+        places: 0
   - name: "ai_uses_ai_offers"
     expr: "COUNT(*) FILTER (WHERE ai_uses_ai)"
     comment: "Offers where the extraction marks AI usage as true."
@@ -48,7 +50,9 @@ measures:
     synonyms: ["ofertas que usan IA", "offers using AI"]
     format:
       type: "number"
-      decimal_places: 0
+      decimal_places:
+        type: "max"
+        places: 0
   - name: "ai_uses_ai_share_pct"
     expr: "100.0 * COUNT(*) FILTER (WHERE ai_uses_ai) / NULLIF(COUNT(*) FILTER (WHERE ai_uses_ai IS NOT NULL), 0)"
     comment: "Share of extracted offers where AI usage is true."
@@ -56,4 +60,6 @@ measures:
     synonyms: ["cuota de uso de IA", "AI usage share"]
     format:
       type: "percentage"
-      decimal_places: 1
+      decimal_places:
+        type: "max"
+        places: 1

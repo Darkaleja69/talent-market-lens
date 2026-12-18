@@ -922,6 +922,21 @@ def test_parity_evaluate_reports_pass_fail_skip_and_tolerances():
     assert summary["failed"] == 1
     failed = [item for item in summary["results"] if item["status"] == "fail"]
     assert failed[0]["id"] == "total_job_offers"
+    assert failed[0]["delta"] == 1.0
+    string_failures = [
+        item
+        for item in summary["results"]
+        if item["id"] == "top_skill_name"
+    ]
+    assert string_failures[0]["delta"] is None
+
+    assert parity.parity_is_strict("job_offers") is True
+    assert parity.parity_is_strict("job_offers_dev") is False
+    assert parity.parity_is_blocking("job_offers", {"ok": False}) is True
+    assert parity.parity_is_blocking("job_offers", {"ok": True}) is False
+    assert parity.parity_is_blocking("job_offers_dev", {"ok": False}) is False
+    assert parity.parity_is_blocking("job_offers", None) is True
+    assert parity.parity_is_blocking("job_offers_dev", None) is False
 
     summary = parity.evaluate_parity(
         checks, actuals, execution_errors={"total_job_offers": "syntax error"}
@@ -937,6 +952,17 @@ def test_parity_evaluate_reports_pass_fail_skip_and_tolerances():
     assert parity.compare_value("python", "Python", 0) is False
     assert parity.compare_value(True, True, 0) is True
     assert parity.compare_value(None, 1, 0) is False
+
+
+def test_parity_production_without_reference_is_blocking_but_dev_is_informational():
+    assert parity.parity_is_strict("job_offers") is True
+    assert parity.parity_is_strict("job_offers_dev") is False
+    assert parity.parity_is_strict("other_catalog") is True
+    assert parity.parity_is_blocking("job_offers", None) is True
+    assert parity.parity_is_blocking("other_catalog", None) is True
+    assert parity.parity_is_blocking("job_offers_dev", None) is False
+    assert parity.parity_is_blocking("job_offers", {"ok": False}) is True
+    assert parity.parity_is_blocking("job_offers_dev", {"ok": False}) is False
 
 
 # --- CLI ddl --dry-run -----------------------------------------------------
@@ -1092,6 +1118,230 @@ def test_invalid_fixture_fails_validation_before_planning(capsys):
 
 
 # --- job resource and wrapper notebook -------------------------------------
+# --- canonical live metric view YAML and Page content ---------------------
+def _demo_metric_view():
+    return {
+        "name": "demo",
+        "comment": "Demo comment for canonical comparison.",
+        "source": {"table": "fact_offers"},
+        "filter": "COALESCE(SalaryMaxAnnual_EUR, 0) BETWEEN 0 AND 20000000",
+        "joins": [
+            {
+                "name": "calendar",
+                "source": {"table": "dim_calendar"},
+                "on": "source.posted_date = calendar.Date",
+            }
+        ],
+        "dimensions": [
+            {
+                "name": "country",
+                "expr": "location_country",
+                "comment": "Country of the offer.",
+                "display_name": "Country",
+                "synonyms": {"es": ["país"], "en": ["country"]},
+            }
+        ],
+        "measures": [
+            {
+                "name": "total",
+                "expr": "COUNT(*) FILTER (WHERE WorkModeBucket IN ('Remote', 'Hybrid'))",
+                "comment": "Total offers in remote or hybrid mode.",
+                "display_name": "Total",
+                "synonyms": {"es": ["total"], "en": ["total"]},
+                "format": {"type": "number", "decimal_places": 0},
+            }
+        ],
+    }
+
+
+def test_metric_view_semantic_match_accepts_canonical_live_yaml_and_detects_changes():
+    view = _demo_metric_view()
+    expected = render.render_metric_view(view, "job_offers_dev")
+    canonical = (
+        "version: 1.1\n\n"
+        "source: job_offers_dev.gold.fact_offers\n\n"
+        'filter: "COALESCE(SalaryMaxAnnual_EUR, 0) BETWEEN 0 AND 20000000"\n\n'
+        "joins:\n"
+        "  - name: calendar\n"
+        "    source: job_offers_dev.gold.dim_calendar\n"
+        '    "on": source.posted_date = calendar.Date\n\n'
+        "dimensions:\n"
+        "  - name: country\n"
+        "    expr: location_country\n\n"
+        "measures:\n"
+        "  - name: total\n"
+        '    expr: "COUNT(*) FILTER\\\n'
+        "      \\ (WHERE WorkModeBucket IN ('Remote', 'Hybrid'))\"\n"
+    )
+    assert ddl.metric_view_definitions_match(expected, expected) is True
+    assert ddl.metric_view_definitions_match(canonical, expected) is True
+    assert (
+        ddl.metric_view_definitions_match(
+            canonical.replace("name: total", "name: renamed"), expected
+        )
+        is False
+    )
+    assert (
+        ddl.metric_view_definitions_match(
+            canonical.replace("version: 1.1", "version: 1.0"), expected
+        )
+        is False
+    )
+    assert (
+        ddl.metric_view_definitions_match(
+            canonical.replace(
+                "source: job_offers_dev.gold.fact_offers",
+                "source: job_offers_dev.gold.fact_offer_skills",
+                1,
+            ),
+            expected,
+        )
+        is False
+    )
+    assert (
+        ddl.metric_view_definitions_match(
+            canonical.replace("BETWEEN 0 AND 20000000", "BETWEEN 0 AND 100"),
+            expected,
+        )
+        is False
+    )
+    assert (
+        ddl.metric_view_definitions_match(
+            canonical.replace(
+                "source.posted_date = calendar.Date",
+                "source.posted_date = calendar.Date AND 1 = 1",
+            ),
+            expected,
+        )
+        is False
+    )
+    assert (
+        ddl.metric_view_definitions_match(
+            canonical.replace("location_country", "location_city"), expected
+        )
+        is False
+    )
+    assert (
+        ddl.metric_view_definitions_match(
+            canonical + '    display_name: "Wrong"\n', expected
+        )
+        is False
+    )
+    with_metadata = canonical.replace(
+        "  - name: country\n    expr: location_country\n",
+        '  - name: country\n    expr: location_country\n    display_name: "Country"\n'
+        '    synonyms: ["country", "país"]\n',
+    )
+    assert ddl.metric_view_definitions_match(with_metadata, expected) is True
+    assert ddl.parse_metric_view_yaml_subset(canonical)["measures"][0]["expr"] == (
+        "COUNT(*) FILTER (WHERE WorkModeBucket IN ('Remote', 'Hybrid'))"
+    )
+    folded_plain = (
+        "version: 1.1\n\n"
+        "source: job_offers_dev.gold.fact_offers\n\n"
+        "dimensions:\n"
+        "  - name: posted_date\n"
+        "    expr: posted_date\n\n"
+        "measures:\n"
+        "  - name: recent\n"
+        "    expr: COUNT(*) FILTER (WHERE posted_date > (SELECT MAX(posted_date) "
+        "FROM job_offers_dev.gold.fact_offers)\n"
+        "      - INTERVAL 7 DAYS)\n"
+    )
+    assert ddl.parse_metric_view_yaml_subset(folded_plain)["measures"][0]["expr"] == (
+        "COUNT(*) FILTER (WHERE posted_date > (SELECT MAX(posted_date) "
+        "FROM job_offers_dev.gold.fact_offers) - INTERVAL 7 DAYS)"
+    )
+
+
+def test_ddl_plan_is_zero_changes_with_canonical_live_metric_view_yaml():
+    live = _live_state()
+    raw = _read_json(VALID_FIXTURE / "metric_views" / "offer_volume.json")
+    parsed = ddl.parse_metric_view_yaml_subset(
+        render.render_metric_view(raw, "job_offers_dev")
+    )
+    lines = ["version: 1.1", "", "source: " + parsed["source"], ""]
+    if parsed.get("filter"):
+        lines += [
+            'filter: "' + str(parsed["filter"]).replace('"', '\\"') + '"',
+            "",
+        ]
+    lines.append("dimensions:")
+    for dimension in parsed["dimensions"]:
+        lines.append("  - name: " + dimension["name"])
+        lines.append('    expr: "' + str(dimension["expr"]).replace('"', '\\"') + '"')
+    lines.append("")
+    lines.append("measures:")
+    for measure in parsed["measures"]:
+        lines.append("  - name: " + measure["name"])
+        lines.append('    expr: "' + str(measure["expr"]).replace('"', '\\"') + '"')
+    live["metric_views"]["offer_volume"]["view_text"] = "\n".join(lines) + "\n"
+    plan = _plan(live_state=live)
+    assert plan["ok"] is True, plan["errors"]
+    assert plan["changes"] == 0
+    assert plan["statements"] == []
+
+
+def test_cli_fetches_page_details_after_listing(monkeypatch):
+    calls = []
+    detail_payload = {
+        "name": "pages/abc",
+        "display_name": "Page ABC",
+        "description": "Description",
+        "body": "Body",
+        "synonyms": ["sinónimo"],
+        "state": "DRAFT",
+    }
+
+    def fake_run(args, profile=None):
+        calls.append((tuple(args), profile))
+        if args == ["api", "get", "/api/2.0/knowledge/pages"]:
+            return {
+                "pages": [{"name": "pages/abc", "display_name": "Page ABC"}]
+            }, ""
+        if args == ["api", "get", "/api/2.0/knowledge/pages/abc"]:
+            return detail_payload, ""
+        raise AssertionError(args)
+
+    monkeypatch.setattr(cli, "_run_databricks_json", fake_run)
+    payload = cli._fetch_pages_with_details(
+        {"pages": [{"name": "pages/abc", "display_name": "Page ABC"}]},
+        profile="demo",
+    )
+    assert payload["pages"][0]["body"] == "Body"
+    assert ("api", "get", "/api/2.0/knowledge/pages/abc") in [
+        args for args, _ in calls
+    ]
+    assert all(profile == "demo" for _, profile in calls)
+
+    calls.clear()
+    partial = {
+        "name": "pages/abc",
+        "display_name": "Page ABC",
+        "description": "Description",
+        "state": "DRAFT",
+    }
+    payload = cli._fetch_pages_with_details({"pages": [partial]}, profile="demo")
+    assert payload["pages"][0]["body"] == "Body"
+    assert ("api", "get", "/api/2.0/knowledge/pages/abc") in [
+        args for args, _ in calls
+    ]
+
+    calls.clear()
+    assert cli._fetch_pages_with_details({"pages": [detail_payload]})["pages"] == [
+        detail_payload
+    ]
+    assert calls == []
+
+    monkeypatch.setattr(
+        cli,
+        "_run_databricks_json",
+        lambda args, profile=None: (None, "not found"),
+    )
+    with pytest.raises(RuntimeError):
+        cli._fetch_pages_with_details({"pages": [partial]}, profile="demo")
+
+
 def test_genie_ontology_job_resource_is_scheduled_free_and_warehouse_free():
     text = JOB_RESOURCE.read_text(encoding="utf-8")
     assert "genie_ontology:" in text
@@ -1120,6 +1370,11 @@ def test_genie_ontology_wrapper_notebook_is_valid_and_uses_no_sql_warehouse():
     assert "build_live_state_queries" in source
     assert "build_parity_checks" in source
     assert "evaluate_parity" in source
+    assert "parity.parity_is_strict" in source
+    assert "parity.parity_is_blocking" in source
+    assert '"status": "parity_failed" if parity_blocking else "ok"' in source
+    assert "ddl.parse_pages_payload" in source
+    assert "/api/2.0/knowledge/{page_name}" in source
     assert "0 changes" in source
     assert "spark.sql" in source
     assert "/api/2.0/knowledge/pages" in source

@@ -702,6 +702,77 @@ runbook. Descriptions and tags live in Unity Catalog (source:
 (`t06-dev-run.md`, `t07-prod-run.md`, `t08-genie-instructions.md`,
 `t09-close.md`), and costs in [`docs/costs.md`](costs.md).
 
+### 9.11 Genie ontology: force a metric view metadata update (spec 016)
+
+Metric views, certification, Pages and benchmark references are versioned under
+`databricks_notebooks/genie_ontology/` (`metric_views/*.json` is the single
+editable source; `metric_views/yaml/*.yaml` is rendered with `cli.py render`).
+The `genie_ontology` bundle job applies executable changes idempotently
+(`CREATE VIEW ... WITH METRICS LANGUAGE YAML` / `ALTER VIEW ... AS $$...$$`,
+certification tags and Pages by REST) on `job_offers_dev`/`job_offers` and never
+uses the SQL warehouse.
+
+**Known limitation (L-1, `convergence.md` RF-2/RF-4):** the canonical live
+definition that Unity Catalog returns in the REST read (`tables get`)
+re-serializes the YAML and omits agent metadata (`comment` per field,
+`display_name`, `synonyms`, `format`); whether Spark `DESCRIBE TABLE EXTENDED
+... AS JSON` exposes them is `[NO VERIFICADO]`. Therefore a change that only
+edits those metadata fields in `metric_views/*.json` and the regenerated YAML
+produces `0 changes` in the job and does **not** emit `ALTER VIEW`: do not
+assume it was applied. The job does not promise automatic detection for
+metadata-only changes.
+
+**Safe manual procedure to force the update (no SQL warehouse):**
+
+1. Render and validate offline, then inspect the diff:
+
+   ```powershell
+   python databricks_notebooks/genie_ontology/cli.py render --config-dir databricks_notebooks/genie_ontology
+   python databricks_notebooks/genie_ontology/cli.py validate --config-dir databricks_notebooks/genie_ontology
+   ```
+
+2. Generate the exact `ALTER VIEW` for the target catalog from the versioned
+   JSON (stdlib only; `<catalog>` is `job_offers_dev` or `job_offers`):
+
+   ```powershell
+   python -c "import sys; sys.path.insert(0, 'databricks_notebooks'); from genie_ontology import loader, render; catalog = sys.argv[1]; raw = loader.load_config_dir('databricks_notebooks/genie_ontology').metric_views['offer_volume']; print('ALTER VIEW ' + catalog + '.gold.offer_volume AS ' + chr(36) * 2 + render.render_metric_view(raw, catalog) + chr(36) * 2 + ';')" job_offers_dev
+   ```
+
+   (`job_offers_dev` is the target catalog; use `job_offers` for prod.
+   `chr(36) * 2` emits the `$$` delimiters without PowerShell double-quote
+   expansion, which would otherwise drop `$$` from the SQL.)
+
+   Equivalently use `metric_views/yaml/<name>.yaml`, replacing
+   `${var.catalog}` with `<catalog>` and wrapping it in `$$...$$` (the
+   validator rejects YAML containing `$$`).
+
+3. Apply that statement on the **job cluster**, never on the SQL warehouse:
+   use a short one-off notebook/task attached to a single-node job cluster
+   with DBR `17.3.x-scala2.13` and execute the statement with
+   `spark.sql(...)`. Cost is the DBU of a short job-cluster run (reference
+   0,75 €/h; e.g. ~5-10 min ≈ 0.06-0.12 € estimated; real invoice
+   `[NO VERIFICADO]`), recorded in `docs/costs.md`. Any extra run beyond the
+   approved budget/partial ceiling requires explicit approval from the person
+   first (spec 016 budget rule).
+
+4. Verify read-only (warehouse `STOPPED`):
+   `databricks tables get <catalog>.gold.<name> --profile <profile> -o json`
+   and `python databricks_notebooks/genie_ontology/cli.py ddl --dry-run
+   --config-dir databricks_notebooks/genie_ontology --catalog <catalog>
+   --profile <profile>` (expect `0 changes`; metadata remains invisible in the
+   canonical read, so this is a structural check only).
+
+5. Alternative if someone runs the same SQL DDL in a SQL editor/warehouse (not
+   recommended): it wakes the 2X-Small warehouse (~0,43 € per 10-minute window
+   and consumes one of the 3 SQL windows), so it requires explicit approval;
+   keep the warehouse `STOPPED` before and after. Editing metric views only in
+   Catalog Explorer is not a source of truth: fix the JSON + rendered YAML
+   first.
+
+Executable changes (expressions, filters, joins, source, dimensions/measures)
+are detected by the normal diff and applied by the job; this manual procedure
+is only for metadata-only changes not visible in the live canonical definition.
+
 ## 10. Local scrapers pipeline: quarantine and the config clone
 
 ### 10.1 Quarantine: rejected file vs separated rows

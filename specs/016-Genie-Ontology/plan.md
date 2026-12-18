@@ -160,7 +160,8 @@
 > `catalog: ${var.catalog}`, clúster de job single-node (`Standard_D4ds_v4`,
 > DBR `17.3.x-scala2.13`, `is_single_node: true`), sin SQL warehouse y sin
 > tocar `elt`. Tests offline nuevos en
-> `databricks_notebooks/tests/test_genie_ontology_ddl.py` (35) y fixture
+> `databricks_notebooks/tests/test_genie_ontology_ddl.py` (35 en T-04; 39
+> tras los tests de T-05) y fixture
 > `fixtures/genie_ontology/live/valid_live_state.json`;
 > `test_genie_ontology_validate.py` actualizado (111). `validate` real rc=0
 > (secciones presentes `metric_views`, `certification`, `pages`,
@@ -169,6 +170,51 @@
 > real en UC, sintaxis de `SET TAG` sobre metric views, REST de Pages y
 > lectura REST de `view_definition` de metric views `[NO VERIFICADO]` hasta
 > T-05/T-06.
+>
+> **Actualización T-05 (2026-12-18) — aplicación dev, idempotencia y paridad
+> (detalle en `evidence/t05-dev-run.md`):** deploy dev del job `genie_ontology`
+> (id `400799043323929`) y doble run final SUCCESS: el de aplicación aplica
+> **26 cambios** (6 metric views, 17 tags `system.certification_status =
+> certified`, 3 Pages `DRAFT`) y el de idempotencia termina con **0 changes**;
+> `ddl --dry-run` dev por CLI REST da **0 changes** y el warehouse queda
+> `STOPPED` antes y después. La ejecución real en UC/DBR 17.3 encontró dos
+> incompatibilidades de esquema YAML corregidas en la rama con tests: (1)
+> `format.decimal_places` debe ser objeto `{type: "max", places: N}` (no
+> entero plano) y (2) DBR 17.3 solo admite `dimensions` (no `fields`); además
+> se entrecomilla `"on"` en joins y los campos `date` llevan
+> `date_format: "year_month_day"`/`leading_zeros: true`; YAML versionados y
+> fixtures regenerados. La definición viva canónica de UC re-serializa el YAML
+> y omite metadatos de agente; el diff incorpora un parser YAML 1.1 de
+> subconjunto (`ddl.metric_view_definitions_match`) que compara la definición
+> ejecutable (y los metadatos si el texto vivo los expone) para lograr
+> idempotencia (limitación: un cambio solo de metadatos no visible en la
+> definición canónica no emite `ALTER VIEW`; documentado en README). Las
+> Pages se leen por `GET /api/2.0/knowledge/pages/<id>` porque la lista omite
+> contenido. **Paridad en dev:** el job la calcula en modo informativo/no
+> bloqueante contra la referencia prod (`benchmark/parity.json`,
+> `data_date 2026-12-16`) y registra el delta por KPI; la paridad
+> estricta/bloqueante (`parity_is_strict` / `parity_is_blocking`) aplica a
+> cualquier catálogo distinto de `job_offers_dev` (producción y otros) y
+> también bloquea si falta `benchmark/parity.json`; en `job_offers_dev` sigue
+> siendo informativa. Resultado dev: 31 evaluados, 17 conformes, 14
+> desviaciones de snapshot dev (Δ −23 ofertas totales etc., tabla en la
+> evidencia), 6 omitidos export-only, 0 errores. **Verificación CLI/API
+> (0 €):** 17 objetos gold (11 tablas/vistas + 6 metric views `METRIC_VIEW`),
+> certificación en los 17, tags previos de catálogo/esquema/tablas
+> preservados, 3 Pages `DRAFT` en `General`. **Coste:** 4 runs (2 fallidos por
+> los bugs anteriores, 1 aplicación, 1 idempotencia), 33,84 min × 0,75 €/h =
+> **~0,42 € estimados**, ~0,02 € por encima del techo parcial de 0,40 € por
+> los dos runs fallidos (factura real `[NO VERIFICADO]`; margen real por
+> techos ~0,037 €: ~1,963 € de 2 €, no holgado; el exceso y los 4 runs frente
+> a 2–3 previstos requieren aprobación explícita de la persona antes de T-06).
+> `[NO VERIFICADO]` hasta T-07: paridad estricta y aplicación en prod; hasta
+> T-06: verificación/publicación de Pages, agente dev y humo. Limitación
+> **L-1 (M-1)** registrada en `convergence.md` RF-2/RF-4: un cambio solo de
+> metadatos de agente no visible en la definición canónica viva devuelve
+> 0 changes y no emite `ALTER VIEW`; responsable persona/orquestador y
+> seguimiento T-06/T-09, con forzado manual seguro en `docs/RUNBOOK.md` §9.11
+> (sin SQL warehouse). En prod la paridad es estricta y bloqueante también si
+> falta `benchmark/parity.json`; tests 39 + 111.
 
 ## 1. Arquitectura en una frase
 

@@ -5,8 +5,8 @@ filter: "COALESCE(SalaryMaxAnnual_EUR, 0) BETWEEN 0 AND 20000000"
 joins:
   - name: "calendar"
     source: "${var.catalog}.gold.dim_calendar"
-    on: "source.posted_date = calendar.Date"
-fields:
+    "on": "source.posted_date = calendar.Date"
+dimensions:
   - name: "posted_month"
     expr: "calendar.YearMonth"
     comment: "Posting year and month in yyyy-MM format from the gold calendar dimension."
@@ -19,6 +19,8 @@ fields:
     synonyms: ["fecha de publicación", "fecha", "posting date", "posted date", "date"]
     format:
       type: "date"
+      date_format: "year_month_day"
+      leading_zeros: true
   - name: "calendar_year"
     expr: "calendar.Year"
     comment: "Four-digit posting calendar year from the gold calendar dimension."
@@ -62,7 +64,9 @@ measures:
     synonyms: ["ofertas publicadas", "volumen de ofertas", "offers posted", "posting volume"]
     format:
       type: "number"
-      decimal_places: 0
+      decimal_places:
+        type: "max"
+        places: 0
   - name: "remote_friendly_offers"
     expr: "COUNT(*) FILTER (WHERE WorkModeBucket IN ('Remote', 'Hybrid'))"
     comment: "Offers posted in the period classified as remote or hybrid."
@@ -70,4 +74,6 @@ measures:
     synonyms: ["ofertas favorables a remoto", "ofertas remotas o híbridas", "remote-friendly offers", "remote or hybrid offers"]
     format:
       type: "number"
-      decimal_places: 0
+      decimal_places:
+        type: "max"
+        places: 0

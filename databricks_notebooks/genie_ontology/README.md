@@ -84,8 +84,8 @@ Correspondencia JSON → YAML de Unity Catalog:
 | `schema_version` | `version: 1.1` (constante del renderer) |
 | `source: {"table": "fact_offers"}` | `source: "${var.catalog}.gold.fact_offers"` (el job sustituye `${var.catalog}`) |
 | `comment`, `filter` | `comment`, `filter` (si `filter` no es `null`; `${var.catalog}` sustituido si el catálogo es concreto) |
-| `joins[]` (`name`, `source`, `on`, `joins[]` anidados) | `joins:` con `name`, `source`, `on`, `joins:` (snowflake; `${var.catalog}` sustituido en `source` y en las expresiones con catálogo concreto) |
-| `dimensions[]` | `fields:` (nombre preferido en la documentación de Unity Catalog; `dimensions` es equivalente) |
+| `joins[]` (`name`, `source`, `on`, `joins[]` anidados) | `joins:` con `name`, `source`, `"on":` (clave entrecomillada para que YAML 1.1 no la interprete como booleano), `joins:` (snowflake; `${var.catalog}` sustituido en `source` y en las expresiones con catálogo concreto) |
+| `dimensions[]` | `dimensions:` (DBR 17.3 solo reconoce `dimensions` en el YAML de metric views; el alias `fields` de documentación posterior provoca `METRIC_VIEW_INVALID_VIEW_DEFINITION`, comprobado en T-05) |
 | `measures[]` | `measures:` |
 | `display_name`, `comment`, `synonyms` (`es` + `en`), `format` | `display_name`, `comment`, `synonyms` (lista ES y luego EN, deduplicada), `format` |
 | `parity_kpi` (interno) | **no** se renderiza; solo sirve para la cobertura de paridad |
@@ -93,7 +93,12 @@ Correspondencia JSON → YAML de Unity Catalog:
 `display_name` y `synonyms` de la metric view a nivel raíz son metadatos del
 contrato para el agente y la documentación; el YAML de Unity Catalog solo
 recibe `comment` a nivel raíz (los metadatos de agente por campo/medida sí se
-renderizan). `source` y cada join deben ser de la capa `gold`.
+renderizan). `source` y cada join deben ser de la capa `gold`. El `format` JSON
+guarda `decimal_places` como entero 0–10; el renderer emite el objeto que exige
+el YAML 1.1 de Unity Catalog (`decimal_places: {type: "max", places: N}`),
+porque DBR 17.3 rechaza el entero plano con `METRIC_VIEW_INVALID_VIEW_DEFINITION`
+(T-05); para `type: "date"` añade `date_format: "year_month_day"` y
+`leading_zeros: true`.
 
 No se permiten features que exijan DBR > 17.3: sin wildcards en
 identificadores (`source.*`), sin parámetros (`:param`, `${...}` distinto del
@@ -456,7 +461,19 @@ mapa clave/valor (los tags ajenos se conservan siempre). El plan devuelve:
   normalizan CRLF/LF, espacios exteriores y se acepta el YAML encerrado en
   DDL `... AS $$...$$`): `ALTER VIEW <catalog>.gold.<name> AS $$<yaml>$$`. Si
   coincide: 0 sentencias. Un objeto existente con el mismo nombre que no sea
-  metric view es conflicto (falla).
+  metric view es conflicto (falla). La definición viva que devuelve Unity
+  Catalog se re-serializa (líneas en blanco, escalares sin comillas, cadenas
+  largas plegadas) y la lectura REST (`tables get`) omite los metadatos de
+  agente (`comment` de campos, `display_name`, `synonyms`, `format`); el diff
+  compara primero el texto normalizado y, si difiere, parsea ambos YAML con un
+  subconjunto 1.1 propio (sin dependencias) y compara la definición ejecutable
+  (`version`, `source`, `filter`, `joins`, `dimensions`/`measures` con `name` y
+  `expr`, más comentarios/`display_name`/`synonyms`/`format` si el texto vivo
+  los expone). Así la segunda ejecución da 0 cambios; un cambio solo de
+  metadatos no visible en la definición canónica no provoca `ALTER VIEW` hasta
+  que cambie la parte ejecutable (limitación de la lectura viva de UC, T-05);
+  el procedimiento manual seguro para forzar una actualización solo de
+  metadatos está en `docs/RUNBOOK.md` §9.11.
 - **Certificación:** solo se emite `SET TAG ON TABLE <catalog>.gold.<name>
   \`system.certification_status\` = \`certified\`` en tablas gold expuestas y
   metric views cuyo tag falte; si el mismo tag existe con otro valor se emite
@@ -472,7 +489,10 @@ mapa clave/valor (los tags ajenos se conservan siempre). El plan devuelve:
   modifica.
 - **Pages (gestionadas, 3 aprobadas):** se resuelve el recurso de dominio
   (`domains/<domain_id>` para dominio declarado o el `name` vivo del dominio
-  `system.general_domain` para `General`). Si la Page no existe (emparejada por
+  `system.general_domain` para `General`). La lista
+  `GET /api/2.0/knowledge/pages` solo trae el resumen; el lector CLI y el
+  wrapper completan cada Page con `GET /api/2.0/knowledge/pages/<id>` para
+  comparar `description`, `body`, `synonyms` y `state`. Si la Page no existe (emparejada por
   dominio + `display_name`): `POST /api/2.0/knowledge/pages` con `domain`,
   `display_name`, `description`, `body`, `synonyms` (ES+EN deduplicados) y
   `state`. Si existe y difiere: `PATCH /api/2.0/knowledge/<pages/id>` con
@@ -486,6 +506,13 @@ mapa clave/valor (los tags ajenos se conservan siempre). El plan devuelve:
   usa, el plan devuelve `ok=false`, `changes=0`, `statements=[]`,
   `rest_operations=[]` y errores; no se aplica nada. Los objetos gestionados
   ausentes sí se crean en el diff.
+- **Paridad en dev vs prod:** en producción (cualquier catálogo distinto de
+  `job_offers_dev`, en particular `job_offers`) la paridad es estricta y hace
+  fallar el job si algún KPI difiere o si falta `benchmark/parity.json`; en
+  `job_offers_dev` se calcula contra la misma referencia de prod
+  (`benchmark/parity.json`, `data_date 2026-12-16`) en modo informativo/no
+  bloqueante y se registra el delta observado (`actual - expected`) por KPI,
+  porque dev no es el snapshot de producción (T-05).
 - **Wrapper `databricks_notebooks/genie_ontology_apply.ipynb`:** lee el estado
   vivo en el clúster del job con Spark SQL de solo lectura
   (`ddl.build_live_state_queries`: `SHOW CATALOGS/SCHEMAS`,
@@ -498,8 +525,10 @@ mapa clave/valor (los tags ajenos se conservan siempre). El plan devuelve:
   `benchmark/parity.json` (`parity.py`, consultas `MEASURE(...)` sobre las
   metric views, con filtros estructurados de los ejemplos RF-10 y del top
   skill; los KPIs solo-export `salary_insights_spain_*` se omiten) con las
-  tolerancias declaradas. Si la paridad no es conforme, el job falla tras
-  registrar el resumen.
+  tolerancias declaradas. En producción (`job_offers` y cualquier catálogo
+  distinto de `job_offers_dev`) si la paridad no es conforme o falta
+  `benchmark/parity.json`, el job falla tras registrar el resumen; en
+  `job_offers_dev` la paridad es informativa y no bloquea (T-05).
 - **Job del bundle:** `resources/genie_ontology.job.yml`, clave
   `genie_ontology`, sin schedule, tarea `apply_genie_ontology` con
   `catalog: ${var.catalog}` y `config_dir`, clúster de job single-node

@@ -110,6 +110,409 @@ def _looks_like_metric_view_yaml(text) -> bool:
     return bool(extracted) and extracted.lstrip().startswith("version:")
 
 
+# --- Semantic comparison of live metric view YAML ---------------------------
+# Unity Catalog returns the live metric view definition re-serialized (blank
+# lines, plain scalars, folded long strings, and without agent metadata such as
+# display_name/synonyms/format). This small YAML 1.1 subset parser lets the
+# diff compare the executable definition and any metadata the live text exposes
+# without adding a third-party YAML dependency.
+_MEMBER_METADATA_KEYS = ("comment", "display_name", "synonyms", "format")
+
+
+def _parse_double_quoted(text: str, start: int):
+    out = []
+    i = start + 1
+    length = len(text)
+    escapes = {
+        "n": "\n",
+        "t": "\t",
+        "r": "\r",
+        '"': '"',
+        "\\": "\\",
+        "/": "/",
+        " ": " ",
+        "0": "\0",
+    }
+    while i < length:
+        char = text[i]
+        if char == '"':
+            return "".join(out), i + 1
+        if char == "\\":
+            if i + 1 >= length:
+                raise ValueError("cadena YAML sin cerrar")
+            nxt = text[i + 1]
+            if nxt == "\n":
+                i += 2
+                while i < length and text[i] in " \t":
+                    i += 1
+                continue
+            if nxt == "\r":
+                i += 2
+                if i < length and text[i] == "\n":
+                    i += 1
+                while i < length and text[i] in " \t":
+                    i += 1
+                continue
+            if nxt in escapes:
+                out.append(escapes[nxt])
+                i += 2
+                continue
+            if nxt == "x" and i + 3 < length:
+                try:
+                    out.append(chr(int(text[i + 2 : i + 4], 16)))
+                    i += 4
+                    continue
+                except ValueError:
+                    pass
+            if nxt == "u" and i + 5 < length:
+                try:
+                    out.append(chr(int(text[i + 2 : i + 6], 16)))
+                    i += 6
+                    continue
+                except ValueError:
+                    pass
+            out.append(nxt)
+            i += 2
+            continue
+        out.append(char)
+        i += 1
+    raise ValueError("cadena YAML sin cerrar")
+
+
+def _parse_single_quoted(text: str, start: int):
+    out = []
+    i = start + 1
+    length = len(text)
+    while i < length:
+        if text[i] == "'":
+            if i + 1 < length and text[i + 1] == "'":
+                out.append("'")
+                i += 2
+                continue
+            return "".join(out), i + 1
+        out.append(text[i])
+        i += 1
+    raise ValueError("cadena YAML sin cerrar")
+
+
+def _parse_scalar(value: str):
+    value = value.strip()
+    if not value:
+        return None
+    if value.startswith('"'):
+        parsed, end = _parse_double_quoted(value, 0)
+        if value[end:].strip():
+            raise ValueError("escalar YAML con texto sobrante")
+        return parsed
+    if value.startswith("'"):
+        parsed, end = _parse_single_quoted(value, 0)
+        if value[end:].strip():
+            raise ValueError("escalar YAML con texto sobrante")
+        return parsed
+    if value.startswith("["):
+        items, end = _parse_flow_sequence(value)
+        if value[end:].strip():
+            raise ValueError("lista YAML con texto sobrante")
+        return items
+    if value in ("true", "false"):
+        return value == "true"
+    return value
+
+
+def _parse_flow_sequence(text: str, start: int = 0):
+    items = []
+    i = start + 1
+    length = len(text)
+    while i < length:
+        while i < length and text[i] in " \t\r\n":
+            i += 1
+        if i < length and text[i] == "]":
+            return items, i + 1
+        if i < length and text[i] == '"':
+            item, i = _parse_double_quoted(text, i)
+        elif i < length and text[i] == "'":
+            item, i = _parse_single_quoted(text, i)
+        else:
+            start_item = i
+            while i < length and text[i] not in ",]":
+                i += 1
+            item = _parse_scalar(text[start_item:i])
+        items.append(item)
+        while i < length and text[i] in " \t\r\n":
+            i += 1
+        if i < length and text[i] == ",":
+            i += 1
+            continue
+        if i < length and text[i] == "]":
+            return items, i + 1
+        raise ValueError("lista YAML inválida")
+    raise ValueError("lista YAML sin cerrar")
+
+
+def _split_mapping_entry(content: str):
+    if content.startswith('"'):
+        key, end = _parse_double_quoted(content, 0)
+        rest = content[end:]
+        if not rest.startswith(":"):
+            raise ValueError("entrada YAML sin ':'")
+        return key, rest[1:].strip()
+    if content.startswith("'"):
+        key, end = _parse_single_quoted(content, 0)
+        rest = content[end:]
+        if not rest.startswith(":"):
+            raise ValueError("entrada YAML sin ':'")
+        return key, rest[1:].strip()
+    index = content.find(":")
+    if index <= 0:
+        raise ValueError("entrada YAML sin ':'")
+    return content[:index].strip(), content[index + 1 :].strip()
+
+
+def _mapping_value_is_open(content: str) -> bool:
+    rest = content[2:].lstrip() if content.startswith("- ") else content
+    try:
+        _, value = _split_mapping_entry(rest)
+    except ValueError:
+        return False
+    if not value.startswith('"'):
+        return False
+    try:
+        _parse_double_quoted(value, 0)
+        return False
+    except ValueError:
+        return True
+
+
+def _plain_mapping_value(content: str):
+    rest = content[2:].lstrip() if content.startswith("- ") else content
+    try:
+        _, value = _split_mapping_entry(rest)
+    except ValueError:
+        return None
+    if not value or value.startswith(('"', "'", "[", "{")):
+        return None
+    return value
+
+
+def _logical_yaml_lines(text: str):
+    raw_lines = render.normalize_yaml_text(text).splitlines()
+    logical = []
+    index = 0
+    while index < len(raw_lines):
+        line = raw_lines[index]
+        if not line.strip():
+            index += 1
+            continue
+        indent = len(line) - len(line.lstrip(" "))
+        content = line[indent:].rstrip()
+        index += 1
+        while _mapping_value_is_open(content) and index < len(raw_lines):
+            content += "\n" + raw_lines[index].rstrip("\r")
+            index += 1
+        effective_indent = indent + 2 if content.startswith("- ") else indent
+        if _plain_mapping_value(content) is not None:
+            while index < len(raw_lines):
+                next_line = raw_lines[index]
+                if not next_line.strip():
+                    break
+                next_indent = len(next_line) - len(next_line.lstrip(" "))
+                if next_indent <= effective_indent:
+                    break
+                content += " " + next_line.strip()
+                index += 1
+        logical.append((indent, content))
+    return logical
+
+
+def _parse_yaml_mapping(lines, index: int, indent: int):
+    result = {}
+    while index < len(lines):
+        line_indent, content = lines[index]
+        if line_indent < indent:
+            break
+        if line_indent > indent:
+            raise ValueError("indentación YAML inesperada")
+        if content.startswith("- ") or content == "-":
+            break
+        key, value = _split_mapping_entry(content)
+        index += 1
+        if value == "":
+            if index < len(lines) and lines[index][0] > indent:
+                child, index = _parse_yaml_block(lines, index, lines[index][0])
+                result[key] = child
+            else:
+                result[key] = None
+        else:
+            result[key] = _parse_scalar(value)
+    return result, index
+
+
+def _parse_yaml_sequence(lines, index: int, indent: int):
+    items = []
+    while index < len(lines):
+        line_indent, content = lines[index]
+        if line_indent < indent:
+            break
+        if line_indent > indent:
+            raise ValueError("indentación YAML inesperada")
+        if not (content.startswith("- ") or content == "-"):
+            break
+        rest = content[2:].strip() if content.startswith("- ") else ""
+        index += 1
+        if not rest:
+            if index < len(lines) and lines[index][0] > indent:
+                child, index = _parse_yaml_block(lines, index, lines[index][0])
+                items.append(child)
+            else:
+                items.append(None)
+            continue
+        try:
+            key, value = _split_mapping_entry(rest)
+        except ValueError:
+            items.append(_parse_scalar(rest))
+            continue
+        item = {}
+        if value == "":
+            if index < len(lines) and lines[index][0] > indent:
+                child, index = _parse_yaml_block(lines, index, lines[index][0])
+                item[key] = child
+            else:
+                item[key] = None
+        else:
+            item[key] = _parse_scalar(value)
+        if index < len(lines) and lines[index][0] > indent:
+            extra, index = _parse_yaml_mapping(lines, index, lines[index][0])
+            item.update(extra)
+        items.append(item)
+    return items, index
+
+
+def _parse_yaml_block(lines, index: int, indent: int):
+    if lines[index][1].startswith("- ") or lines[index][1] == "-":
+        return _parse_yaml_sequence(lines, index, indent)
+    return _parse_yaml_mapping(lines, index, indent)
+
+
+def parse_metric_view_yaml_subset(text: str) -> dict:
+    """Parse the YAML 1.1 subset used by rendered and live metric views."""
+    logical = _logical_yaml_lines(text)
+    if not logical or logical[0][0] != 0:
+        raise ValueError("YAML de metric view inválido")
+    parsed, index = _parse_yaml_mapping(logical, 0, 0)
+    if index != len(logical) or not isinstance(parsed, dict):
+        raise ValueError("YAML de metric view incompleto")
+    return parsed
+
+
+def _semantic_value(value):
+    if isinstance(value, dict):
+        return {str(key): _semantic_value(item) for key, item in value.items()}
+    if isinstance(value, list):
+        return [_semantic_value(item) for item in value]
+    if value is None or isinstance(value, bool):
+        return value
+    return str(value).strip()
+
+
+def _synonyms_equal(left, right) -> bool:
+    if not isinstance(left, list) or not isinstance(right, list):
+        return _semantic_value(left) == _semantic_value(right)
+    return {str(item).strip() for item in left} == {
+        str(item).strip() for item in right
+    }
+
+
+def _member_matches(live_member, expected_member) -> bool:
+    if not isinstance(live_member, dict) or not isinstance(expected_member, dict):
+        return False
+    for key in ("name", "expr"):
+        if _semantic_value(live_member.get(key)) != _semantic_value(
+            expected_member.get(key)
+        ):
+            return False
+    for key in _MEMBER_METADATA_KEYS:
+        if key not in live_member:
+            continue
+        if key == "synonyms":
+            if not _synonyms_equal(live_member[key], expected_member.get(key)):
+                return False
+        elif _semantic_value(live_member[key]) != _semantic_value(
+            expected_member.get(key)
+        ):
+            return False
+    return True
+
+
+def _joins_match(live_joins, expected_joins) -> bool:
+    live_list = live_joins or []
+    expected_list = expected_joins or []
+    if not isinstance(live_list, list) or not isinstance(expected_list, list):
+        return False
+    if len(live_list) != len(expected_list):
+        return False
+    for live_join, expected_join in zip(live_list, expected_list):
+        if not isinstance(live_join, dict) or not isinstance(expected_join, dict):
+            return False
+        for key in ("name", "source", "on"):
+            if _semantic_value(live_join.get(key)) != _semantic_value(
+                expected_join.get(key)
+            ):
+                return False
+        if "joins" in live_join or "joins" in expected_join:
+            if not _joins_match(live_join.get("joins"), expected_join.get("joins")):
+                return False
+    return True
+
+
+def metric_view_definitions_match(live_text, expected_text) -> bool:
+    """Compare a live metric view definition with the rendered versioned YAML.
+
+    Exact normalized text equality is tried first (works when the live text is
+    the full versioned YAML). Otherwise both texts are parsed with the subset
+    parser and the executable definition is compared; metadata keys exposed by
+    the live text (comment/display_name/synonyms/format) must match, while
+    metadata omitted by Unity Catalog's canonical live YAML is not penalized.
+    """
+    live_yaml = extract_metric_view_yaml(live_text)
+    if live_yaml is None:
+        return False
+    expected_yaml = extract_metric_view_yaml(expected_text)
+    if expected_yaml is None:
+        return False
+    if _normalize_text(live_yaml) == _normalize_text(expected_yaml):
+        return True
+    try:
+        live = parse_metric_view_yaml_subset(live_yaml)
+        expected = parse_metric_view_yaml_subset(expected_yaml)
+    except (TypeError, ValueError):
+        return False
+    for key in ("version", "source", "filter"):
+        if _semantic_value(live.get(key)) != _semantic_value(expected.get(key)):
+            return False
+    if "comment" in live and _semantic_value(live.get("comment")) != _semantic_value(
+        expected.get("comment")
+    ):
+        return False
+    if not _joins_match(live.get("joins"), expected.get("joins")):
+        return False
+    live_dimensions = live.get("dimensions") or live.get("fields") or []
+    expected_dimensions = expected.get("dimensions") or expected.get("fields") or []
+    live_measures = live.get("measures") or []
+    expected_measures = expected.get("measures") or []
+    for live_members, expected_members in (
+        (live_dimensions, expected_dimensions),
+        (live_measures, expected_measures),
+    ):
+        if not isinstance(live_members, list) or not isinstance(expected_members, list):
+            return False
+        if len(live_members) != len(expected_members):
+            return False
+        for live_member, expected_member in zip(live_members, expected_members):
+            if not _member_matches(live_member, expected_member):
+                return False
+    return True
+
+
 def _normalize_column_list(columns, path: str) -> List[str]:
     if columns is None:
         return []
@@ -445,7 +848,7 @@ def _metric_view_statements(bundle, state, catalog_name, statements, summary, er
             statements.append(f"ALTER VIEW {full_name} AS $${yaml_text}$$")
             summary["metric_view_update"] += 1
             continue
-        if _normalize_text(live_yaml) != _normalize_text(yaml_text):
+        if not metric_view_definitions_match(live_yaml, yaml_text):
             statements.append(f"ALTER VIEW {full_name} AS $${yaml_text}$$")
             summary["metric_view_update"] += 1
 

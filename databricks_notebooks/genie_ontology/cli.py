@@ -246,6 +246,36 @@ def _resolve_profile(profile):
     return None
 
 
+def _fetch_pages_with_details(pages_payload, profile=None):
+    """Complete the page listing with each page's content (the list omits it)."""
+    detailed = []
+    for page in ddl.parse_pages_payload(pages_payload):
+        name = page.get("name")
+        requires_detail = (
+            isinstance(name, str)
+            and name.startswith("pages/")
+            and any(
+                field not in page
+                for field in ("description", "body", "synonyms", "state")
+            )
+        )
+        if requires_detail:
+            detail, _error_text = _run_databricks_json(
+                ["api", "get", f"/api/2.0/knowledge/{name}"], profile
+            )
+            if not isinstance(detail, dict):
+                # Never drop the page (would risk a duplicate POST) nor fall
+                # back to the summary (would risk a spurious PATCH): fail.
+                raise RuntimeError(
+                    f"no se pudo leer la Page '{name}' de Unity Catalog "
+                    "con el CLI de Databricks"
+                )
+            detailed.append(detail)
+            continue
+        detailed.append(page)
+    return {"pages": detailed}
+
+
 def _fetch_live_state_from_databricks(catalog, metric_view_names, profile=None):
     """Read the live state with read-only Databricks CLI REST calls (no SQL warehouse)."""
     profile = _resolve_profile(profile)
@@ -340,6 +370,7 @@ def _fetch_live_state_from_databricks(catalog, metric_view_names, profile=None):
         raise RuntimeError(
             "no se pudieron leer las Pages de Unity Catalog con el CLI de Databricks"
         )
+    pages_payload = _fetch_pages_with_details(pages_payload, profile=profile)
     return ddl.build_live_state_from_databricks_payloads(
         catalog,
         {

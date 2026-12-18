@@ -2,7 +2,7 @@ version: 1.1
 source: "${var.catalog}.gold.fact_offers"
 comment: "Salary disclosure rate and annual EUR salary statistics (average, median and percentiles) for valid salary offers."
 filter: "COALESCE(SalaryMaxAnnual_EUR, 0) BETWEEN 0 AND 20000000"
-fields:
+dimensions:
   - name: "country"
     expr: "location_country"
     comment: "Country of the job offer as normalized in gold (location_country; empty when unknown)."
@@ -40,6 +40,8 @@ fields:
     synonyms: ["fecha de publicación", "fecha", "posting date", "posted date", "date"]
     format:
       type: "date"
+      date_format: "year_month_day"
+      leading_zeros: true
   - name: "posted_month"
     expr: "PostedYearMonth"
     comment: "Posting year and month in yyyy-MM format derived from posted_date."
@@ -73,7 +75,9 @@ measures:
     synonyms: ["ofertas con salario", "ofertas con salario válido", "offers with salary", "salary offers"]
     format:
       type: "number"
-      decimal_places: 0
+      decimal_places:
+        type: "max"
+        places: 0
   - name: "salary_disclosure_rate_pct"
     expr: "100.0 * COUNT(*) FILTER (WHERE SalaryMidAnnual_EUR > 0 AND SalaryMidAnnual_EUR <= 1000000 AND COALESCE(SalaryMinAnnual_EUR, 0) <= COALESCE(SalaryMaxAnnual_EUR, 0)) / NULLIF(COUNT(*), 0)"
     comment: "Percentage of offers that disclose a valid annual salary (percentage points 0-100)."
@@ -81,7 +85,9 @@ measures:
     synonyms: ["tasa de transparencia salarial", "porcentaje con salario", "salary disclosure rate", "salary transparency rate"]
     format:
       type: "percentage"
-      decimal_places: 1
+      decimal_places:
+        type: "max"
+        places: 1
   - name: "avg_mid_salary_eur"
     expr: "AVG(SalaryMidAnnual_EUR) FILTER (WHERE SalaryMidAnnual_EUR > 0 AND SalaryMidAnnual_EUR <= 1000000 AND COALESCE(SalaryMinAnnual_EUR, 0) <= COALESCE(SalaryMaxAnnual_EUR, 0))"
     comment: "Average annual mid salary in EUR for offers with valid salary data."
@@ -89,7 +95,9 @@ measures:
     synonyms: ["salario medio", "salario medio anual", "average mid salary", "mean salary"]
     format:
       type: "currency"
-      decimal_places: 2
+      decimal_places:
+        type: "max"
+        places: 2
       currency_code: "EUR"
   - name: "median_mid_salary_eur"
     expr: "MEDIAN(SalaryMidAnnual_EUR) FILTER (WHERE SalaryMidAnnual_EUR > 0 AND SalaryMidAnnual_EUR <= 1000000 AND COALESCE(SalaryMinAnnual_EUR, 0) <= COALESCE(SalaryMaxAnnual_EUR, 0))"
@@ -98,7 +106,9 @@ measures:
     synonyms: ["salario mediano", "salario mediano anual", "median mid salary", "median salary"]
     format:
       type: "currency"
-      decimal_places: 2
+      decimal_places:
+        type: "max"
+        places: 2
       currency_code: "EUR"
   - name: "p25_mid_salary_eur"
     expr: "PERCENTILE(SalaryMidAnnual_EUR, 0.25) FILTER (WHERE SalaryMidAnnual_EUR > 0 AND SalaryMidAnnual_EUR <= 1000000 AND COALESCE(SalaryMinAnnual_EUR, 0) <= COALESCE(SalaryMaxAnnual_EUR, 0))"
@@ -107,7 +117,9 @@ measures:
     synonyms: ["percentil 25 salario", "primer cuartil salarial", "p25 mid salary", "25th percentile salary"]
     format:
       type: "currency"
-      decimal_places: 2
+      decimal_places:
+        type: "max"
+        places: 2
       currency_code: "EUR"
   - name: "p75_mid_salary_eur"
     expr: "PERCENTILE(SalaryMidAnnual_EUR, 0.75) FILTER (WHERE SalaryMidAnnual_EUR > 0 AND SalaryMidAnnual_EUR <= 1000000 AND COALESCE(SalaryMinAnnual_EUR, 0) <= COALESCE(SalaryMaxAnnual_EUR, 0))"
@@ -116,7 +128,9 @@ measures:
     synonyms: ["percentil 75 salario", "tercer cuartil salarial", "p75 mid salary", "75th percentile salary"]
     format:
       type: "currency"
-      decimal_places: 2
+      decimal_places:
+        type: "max"
+        places: 2
       currency_code: "EUR"
   - name: "avg_min_salary_eur"
     expr: "AVG(SalaryMinAnnual_EUR) FILTER (WHERE COALESCE(SalaryMinAnnual_EUR, 0) > 0 AND COALESCE(SalaryMinAnnual_EUR, 0) <= 1000000 AND COALESCE(SalaryMaxAnnual_EUR, 0) > 0 AND COALESCE(SalaryMaxAnnual_EUR, 0) <= 1000000 AND COALESCE(SalaryMinAnnual_EUR, 0) <= COALESCE(SalaryMaxAnnual_EUR, 0))"
@@ -125,7 +139,9 @@ measures:
     synonyms: ["salario mínimo medio", "media salario mínimo", "average min salary", "mean minimum salary"]
     format:
       type: "currency"
-      decimal_places: 2
+      decimal_places:
+        type: "max"
+        places: 2
       currency_code: "EUR"
   - name: "avg_max_salary_eur"
     expr: "AVG(SalaryMaxAnnual_EUR) FILTER (WHERE COALESCE(SalaryMinAnnual_EUR, 0) > 0 AND COALESCE(SalaryMinAnnual_EUR, 0) <= 1000000 AND COALESCE(SalaryMaxAnnual_EUR, 0) > 0 AND COALESCE(SalaryMaxAnnual_EUR, 0) <= 1000000 AND COALESCE(SalaryMinAnnual_EUR, 0) <= COALESCE(SalaryMaxAnnual_EUR, 0))"
@@ -134,7 +150,9 @@ measures:
     synonyms: ["salario máximo medio", "media salario máximo", "average max salary", "mean maximum salary"]
     format:
       type: "currency"
-      decimal_places: 2
+      decimal_places:
+        type: "max"
+        places: 2
       currency_code: "EUR"
   - name: "median_min_salary_eur"
     expr: "MEDIAN(SalaryMinAnnual_EUR) FILTER (WHERE COALESCE(SalaryMinAnnual_EUR, 0) > 0 AND COALESCE(SalaryMinAnnual_EUR, 0) <= 1000000 AND COALESCE(SalaryMaxAnnual_EUR, 0) > 0 AND COALESCE(SalaryMaxAnnual_EUR, 0) <= 1000000 AND COALESCE(SalaryMinAnnual_EUR, 0) <= COALESCE(SalaryMaxAnnual_EUR, 0))"
@@ -143,7 +161,9 @@ measures:
     synonyms: ["salario mínimo mediano", "mediana salario mínimo", "median min salary", "median minimum salary"]
     format:
       type: "currency"
-      decimal_places: 2
+      decimal_places:
+        type: "max"
+        places: 2
       currency_code: "EUR"
   - name: "median_max_salary_eur"
     expr: "MEDIAN(SalaryMaxAnnual_EUR) FILTER (WHERE COALESCE(SalaryMinAnnual_EUR, 0) > 0 AND COALESCE(SalaryMinAnnual_EUR, 0) <= 1000000 AND COALESCE(SalaryMaxAnnual_EUR, 0) > 0 AND COALESCE(SalaryMaxAnnual_EUR, 0) <= 1000000 AND COALESCE(SalaryMinAnnual_EUR, 0) <= COALESCE(SalaryMaxAnnual_EUR, 0))"
@@ -152,5 +172,7 @@ measures:
     synonyms: ["salario máximo mediano", "mediana salario máximo", "median max salary", "median maximum salary"]
     format:
       type: "currency"
-      decimal_places: 2
+      decimal_places:
+        type: "max"
+        places: 2
       currency_code: "EUR"

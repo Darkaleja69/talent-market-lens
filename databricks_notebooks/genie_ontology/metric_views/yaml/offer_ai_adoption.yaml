@@ -2,7 +2,7 @@ version: 1.1
 source: "${var.catalog}.gold.fact_offers"
 comment: "AI extraction coverage and AI usage adoption from the nullable AI extraction columns; NULL means no extraction or abstention, not false."
 filter: "COALESCE(SalaryMaxAnnual_EUR, 0) BETWEEN 0 AND 20000000"
-fields:
+dimensions:
   - name: "uses_ai"
     expr: "ai_uses_ai"
     comment: "Whether the accepted AI extraction marks the offer as using AI; NULL means no extraction or abstention, not false."
@@ -50,6 +50,8 @@ fields:
     synonyms: ["fecha de publicación", "fecha", "posting date", "posted date", "date"]
     format:
       type: "date"
+      date_format: "year_month_day"
+      leading_zeros: true
   - name: "posted_month"
     expr: "PostedYearMonth"
     comment: "Posting year and month in yyyy-MM format derived from posted_date."
@@ -78,7 +80,9 @@ measures:
     synonyms: ["ofertas con extracción IA", "ofertas extraídas por IA", "AI extracted offers", "extracted offers"]
     format:
       type: "number"
-      decimal_places: 0
+      decimal_places:
+        type: "max"
+        places: 0
   - name: "ai_uses_ai_offers"
     expr: "COUNT(*) FILTER (WHERE ai_uses_ai = true)"
     comment: "Offers whose accepted AI extraction marks AI usage as true; NULL is not false and unextracted offers are not counted."
@@ -86,7 +90,9 @@ measures:
     synonyms: ["ofertas que usan IA", "ofertas con uso de IA", "offers using AI", "AI offers"]
     format:
       type: "number"
-      decimal_places: 0
+      decimal_places:
+        type: "max"
+        places: 0
   - name: "ai_does_not_use_ai_offers"
     expr: "COUNT(*) FILTER (WHERE ai_uses_ai = false)"
     comment: "Offers whose accepted AI extraction explicitly marks AI usage as false; NULL means no extraction or abstention, not false."
@@ -94,7 +100,9 @@ measures:
     synonyms: ["ofertas que no usan IA", "ofertas sin uso de IA", "offers not using AI", "non-AI offers"]
     format:
       type: "number"
-      decimal_places: 0
+      decimal_places:
+        type: "max"
+        places: 0
   - name: "ai_uses_ai_share_pct"
     expr: "100.0 * COUNT(*) FILTER (WHERE ai_uses_ai = true) / NULLIF(COUNT(*) FILTER (WHERE ai_prompt_version = 'v6'), 0)"
     comment: "Share of offers with an accepted AI extraction whose extraction marks AI usage as true (percentage points 0-100)."
@@ -102,7 +110,9 @@ measures:
     synonyms: ["cuota de uso de IA", "porcentaje de ofertas con IA", "AI usage share", "AI adoption share"]
     format:
       type: "percentage"
-      decimal_places: 1
+      decimal_places:
+        type: "max"
+        places: 1
   - name: "ai_extraction_coverage_pct"
     expr: "100.0 * COUNT(*) FILTER (WHERE ai_prompt_version = 'v6') / NULLIF(COUNT(*), 0)"
     comment: "Share of offers in the current filter context that have an accepted AI extraction (percentage points 0-100)."
@@ -110,4 +120,6 @@ measures:
     synonyms: ["cobertura de extracción IA", "cobertura IA", "AI extraction coverage", "AI coverage"]
     format:
       type: "percentage"
-      decimal_places: 2
+      decimal_places:
+        type: "max"
+        places: 2
