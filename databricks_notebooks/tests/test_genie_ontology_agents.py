@@ -834,3 +834,171 @@ def test_real_config_sections_do_not_include_unexpected_legacy_warnings():
     assert report["summary"]["sections_missing"] == ["benchmark_questions"]
     assert all("pendiente" in warning["message"] for warning in report["warnings"])
     assert report["summary"]["agent_objects"] <= model.AGENT_MAX_OBJECTS
+
+
+def test_serialized_space_checker_requires_quoted_join_aliases_and_expected_catalog():
+    base = _space(model.DEFAULT_CATALOG)
+    assert (
+        agent_space.check_serialized_space(
+            base, expected_catalog=model.DEFAULT_CATALOG
+        )
+        == []
+    )
+
+    errors = agent_space.check_serialized_space(
+        base, expected_catalog=model.DEV_CATALOG
+    )
+    assert any("catálogo del identificador" in error for error in errors)
+
+    space = copy.deepcopy(base)
+    space["instructions"]["join_specs"][0]["sql"][0] = (
+        "fact_offer_skills.JobID = fact_offers.job_id"
+    )
+    errors = agent_space.check_serialized_space(space)
+    assert any("backticks" in error for error in errors)
+
+    space = copy.deepcopy(base)
+    space["instructions"]["join_specs"][0]["left"]["alias"] = "wrong_alias"
+    errors = agent_space.check_serialized_space(space)
+    assert any("alias" in error for error in errors)
+
+
+def test_prod_agent_space_objects_are_certified_gold_without_dev_or_non_gold_layers():
+    prod_space = _space(model.DEFAULT_CATALOG)
+    prod_path = agent_space.space_file_path(REAL_CONFIG, model.DEFAULT_CATALOG)
+    assert prod_path.name == "job_offers.geniespace.json"
+    versioned = _read_json(prod_path)
+    assert versioned == prod_space
+    assert (
+        agent_space.check_serialized_space(
+            versioned, expected_catalog=model.DEFAULT_CATALOG
+        )
+        == []
+    )
+
+    tables = [entry["identifier"] for entry in versioned["data_sources"]["tables"]]
+    metric_views = [
+        entry["identifier"] for entry in versioned["data_sources"]["metric_views"]
+    ]
+    identifiers = tables + metric_views
+    assert len(tables) == 11
+    assert len(metric_views) == 6
+    assert len(identifiers) == 17 <= model.AGENT_MAX_OBJECTS
+    assert tables == sorted(tables)
+    assert metric_views == sorted(metric_views)
+    assert all(identifier.startswith("job_offers.gold.") for identifier in identifiers)
+    assert all(
+        part not in model.FORBIDDEN_LAYERS
+        for identifier in identifiers
+        for part in identifier.split(".")
+    )
+    assert all("job_offers_dev" not in identifier for identifier in identifiers)
+    assert all("v_ai_review_sample" not in identifier for identifier in identifiers)
+
+    certification = _read_json(REAL_CONFIG / model.CERTIFICATION_FILE)
+    expected_tables = sorted(
+        obj["name"] for obj in certification["objects"] if obj["type"] == "table"
+    )
+    expected_views = sorted(
+        obj["name"] for obj in certification["objects"] if obj["type"] == "metric_view"
+    )
+    assert sorted(identifier.split(".")[-1] for identifier in tables) == expected_tables
+    assert (
+        sorted(identifier.split(".")[-1] for identifier in metric_views)
+        == expected_views
+    )
+
+    assert versioned["version"] == model.AGENT_SPACE_VERSION
+    assert len(versioned["config"]["sample_questions"]) == 12
+    text_instructions = versioned["instructions"]["text_instructions"]
+    assert len(text_instructions) == 1
+    assert text_instructions[0]["content"] == [
+        _agent_files()["instructions"].strip()
+    ]
+    join_specs = versioned["instructions"]["join_specs"]
+    assert len(join_specs) == 12
+    for spec in join_specs:
+        assert "`." in spec["sql"][0]
+        assert spec["sql"][1] == "--rt=FROM_RELATIONSHIP_TYPE_MANY_TO_ONE--"
+        for side_name in ("left", "right"):
+            assert spec[side_name]["identifier"].startswith("job_offers.gold.")
+
+    serialized = json.dumps(versioned, ensure_ascii=False)
+    assert FORBIDDEN_TOKEN not in _fold(serialized)
+    content = "\n".join(
+        text for _, text in agent_space._iter_content_strings(versioned, "")
+    )
+    assert _privacy_matches(content) == []
+
+
+def test_prod_agent_space_shares_source_with_dev_except_catalog_and_matches_evidence_fields():
+    dev_space = _space(model.DEV_CATALOG)
+    prod_space = _space(model.DEFAULT_CATALOG)
+
+    assert prod_space["version"] == dev_space["version"] == model.AGENT_SPACE_VERSION
+    assert prod_space["config"] == dev_space["config"]
+    assert (
+        prod_space["instructions"]["text_instructions"]
+        == dev_space["instructions"]["text_instructions"]
+    )
+    dev_specs = dev_space["instructions"]["join_specs"]
+    prod_specs = prod_space["instructions"]["join_specs"]
+    assert len(dev_specs) == len(prod_specs) == 12
+    for dev_spec, prod_spec in zip(dev_specs, prod_specs):
+        assert dev_spec["id"] == prod_spec["id"]
+        assert dev_spec["sql"] == prod_spec["sql"]
+        for side_name in ("left", "right"):
+            assert dev_spec[side_name]["alias"] == prod_spec[side_name]["alias"]
+            alias = dev_spec[side_name]["alias"]
+            assert dev_spec[side_name]["identifier"] == f"{model.DEV_CATALOG}.gold.{alias}"
+            assert prod_spec[side_name]["identifier"] == f"{model.DEFAULT_CATALOG}.gold.{alias}"
+
+    def _without_catalog(entries, catalog):
+        prefix = catalog + ".gold."
+        assert all(entry["identifier"].startswith(prefix) for entry in entries)
+        return [entry["identifier"][len(prefix):] for entry in entries]
+
+    assert _without_catalog(
+        prod_space["data_sources"]["tables"], model.DEFAULT_CATALOG
+    ) == _without_catalog(dev_space["data_sources"]["tables"], model.DEV_CATALOG)
+    assert _without_catalog(
+        prod_space["data_sources"]["metric_views"], model.DEFAULT_CATALOG
+    ) == _without_catalog(
+        dev_space["data_sources"]["metric_views"], model.DEV_CATALOG
+    )
+
+    for spec in prod_space["instructions"]["join_specs"]:
+        for side_name in ("left", "right"):
+            assert spec[side_name]["identifier"].startswith("job_offers.gold.")
+
+    resource = AGENT_RESOURCE.read_text(encoding="utf-8")
+    assert "talent_market_lens:" in resource
+    assert "file_path: ../databricks_notebooks/genie_ontology/agents/spaces/${var.catalog}.geniespace.json" in resource
+
+    evidence_path = (
+        REPO_ROOT
+        / "specs"
+        / "016-Genie-Ontology"
+        / "evidence"
+        / "t08-prod-agent.md"
+    )
+    assert evidence_path.is_file()
+    evidence = evidence_path.read_text(encoding="utf-8")
+    folded = _fold(evidence)
+    for expected in (
+        "t-08",
+        "talent market lens",
+        "job_offers.gold.*",
+        "17 identificadores",
+        "12 sample_questions",
+        "12 join_specs",
+        "many_to_one",
+        "published",
+        "job-offers",
+        "stopped",
+        "rc=0",
+        "0 €",
+    ):
+        assert expected in folded, expected
+    assert FORBIDDEN_TOKEN not in folded
+    assert _privacy_matches(evidence) == []

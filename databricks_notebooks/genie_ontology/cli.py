@@ -161,7 +161,7 @@ def _agents(args):
         rendered = {}
         for catalog in catalogs:
             space = agent_space.build_space_from_bundle(bundle, catalog)
-            problems = agent_space.check_serialized_space(space)
+            problems = agent_space.check_serialized_space(space, expected_catalog=catalog)
             if problems:
                 print(
                     f"Espacio del agente inválido para '{catalog}':",

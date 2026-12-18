@@ -159,8 +159,10 @@
 - Aplicación en producción (T-07 con aprobación explícita): deploy/run del
   job, paridad estricta y `ddl --dry-run` prod a 0 cambios: pendiente.
 - Genie Agent de prod (mismo origen `agents/` con `--catalog job_offers`),
-  verificación de sus objetos y `-k prod` en tests (T-08): pendiente; los
-  tests ya parametrizan dev/prod y comprueban que solo cambia el catálogo.
+  verificación de sus objetos y `-k prod` en tests (T-08): pendiente en T-06;
+  los tests renderizan ambos catálogos en bucle y comprueban que solo cambia el
+  catálogo, y T-08 añade los tests con `prod` en el nombre (ver
+  `evidence/t08-prod-agent.md`).
 - Benchmark bilingüe de 15–20 preguntas en prod (T-09, ventana SQL #2) y
   pregunta no-KPI del vídeo/grabación (T-10, ventana SQL #3): pendientes.
 - Ejecución real de un run del job `genie_ontology` con el wrapper/API 2.1

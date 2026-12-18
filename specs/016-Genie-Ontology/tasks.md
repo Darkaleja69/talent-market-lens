@@ -353,6 +353,37 @@
     aprobado de `AGENTS.md`, recuento de objetos ≤ límite confirmado;
     `evidence/t08-prod-agent.md`.
   - **Coste: 0 €** (sin SQL; configuración por API/CLI/UI). **Estimación:** 2–3 h.
+  - **Resultado T-08 (2026-12-18, evidencia en `evidence/t08-prod-agent.md`):**
+    dominio `job_offers_domain` (`domain_id=job-offers`, descripción coincidente)
+    y **3 Pages `PUBLISHED`** verificados en prod por REST de solo lectura contra
+    `ontology/{domains.json,pages/*.json}` (0 escrituras; contenido, estado,
+    display y sinónimos ES/EN como conjunto coinciden). **Cierre del deploy
+    parcial de T-07:** `bundle validate -t prod` OK y `bundle deploy -t prod`
+    **rc=0** (`Created genie_spaces.talent_market_lens` y `.permissions`,
+    `Files: 0 uploaded, 0 deleted`, `Resources: 2 created, 0 changed, 0 deleted,
+    8 unchanged`), sin 403, sin ejecutar job/SQL ni tocar `elt`; warehouse
+    `STOPPED` antes/después. **Agente prod** `talent_market_lens` verificado por
+    `genie list-spaces` (2 espacios: prod y dev) y `get-space
+    --include-serialized-space`: `version=2`, título/descripción de
+    `agent.json`, **17 identificadores `job_offers.gold.*`** certificados (11
+    tablas/vistas + 6 metric views, ≤ 50; sin dev/bronze/silver/ops ni
+    `v_ai_review_sample`), **12 `sample_questions`**, 1 `text_instructions`
+    (43 líneas concatenadas = `instructions.md`, 4529 caracteres) y **12
+    `join_specs`** con backticks y `MANY_TO_ONE`; comparación normalizada con
+    `agents/spaces/job_offers.geniespace.json` **exacta**. Tests: `-k prod`
+    **2 passed**, `test_genie_ontology_agents.py` **18 passed**,
+    `test_genie_ontology_ddl.py` **44 passed**, `test_genie_ontology_validate.py`
+    **111 passed** (total **173 passed**); checker `serialized_space` endurecido
+    acotado (`expected_catalog`, backticks/alias de joins) con tests negativos;
+    `validate`, `render --check` y `agents --check` rc=0. `AGENTS.md`: **versión
+    breve aprobada por la persona y aplicada** (documento aprobado el 2026-12-18;
+    propuesta original conservada en `evidence/t08-agents-md-proposal.md`);
+    `docs/RUNBOOK.md` §9.12 actualizado con el redeploy prod y la verificación.
+    **Coste 0 €**
+    (0 runs, 0 ventanas SQL; ventanas consumidas **1/3** sin cambios; acumulado
+    estimado **~0,98 €** de 2 €; factura real `[NO VERIFICADO]`); `docs/costs.md`
+    sin cambios. Pendiente `verifier`; T-09 benchmark (ventana SQL #2), T-10
+    vídeo (ventana SQL #3), T-11 cierre.
 
 - [ ] **T-09 — Benchmark de aceptación en prod (ventana SQL #2)**
   - **Objetivo:** fijar el benchmark de **15–20 preguntas en 5 categorías**

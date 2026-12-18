@@ -283,7 +283,12 @@ def _check_limits(value: Any, path: str, errors: List[str]) -> None:
             _check_limits(item, f"{path}.{key}" if path else str(key), errors)
 
 
-def _check_identifier(identifier, path: str, errors: List[str]) -> bool:
+def _check_identifier(
+    identifier,
+    path: str,
+    errors: List[str],
+    expected_catalog: str = None,
+) -> bool:
     if not isinstance(identifier, str) or not identifier.strip():
         errors.append(f"{path}: identificador vacío")
         return False
@@ -294,6 +299,11 @@ def _check_identifier(identifier, path: str, errors: List[str]) -> bool:
     if parts[1] != model.ALLOWED_LAYER:
         errors.append(
             f"{path}: solo se admite la capa '{model.ALLOWED_LAYER}' en el identificador"
+        )
+        return False
+    if expected_catalog is not None and parts[0] != expected_catalog:
+        errors.append(
+            f"{path}: el catálogo del identificador debe ser '{expected_catalog}'"
         )
         return False
     return True
@@ -324,7 +334,7 @@ def _check_id_entry_ids(entries, path: str, errors: List[str]) -> List[str]:
     return ids
 
 
-def check_serialized_space(space: dict) -> List[str]:
+def check_serialized_space(space: dict, expected_catalog: str = None) -> List[str]:
     """Return validation errors for a serialized Genie space v2 object."""
     errors: List[str] = []
     if not isinstance(space, dict):
@@ -358,7 +368,12 @@ def check_serialized_space(space: dict) -> List[str]:
                     errors.append(f"{entry_path}: debe ser un objeto")
                     continue
                 identifier = entry.get("identifier")
-                if _check_identifier(identifier, f"{entry_path}.identifier", errors):
+                if _check_identifier(
+                    identifier,
+                    f"{entry_path}.identifier",
+                    errors,
+                    expected_catalog=expected_catalog,
+                ):
                     identifiers.append(identifier)
             if identifiers != sorted(identifiers):
                 errors.append(f"{path}: los elementos deben estar ordenados por 'identifier'")
@@ -455,15 +470,21 @@ def check_serialized_space(space: dict) -> List[str]:
                         if not isinstance(side, dict):
                             errors.append(f"{join_path}.{side_name}: debe ser un objeto")
                             continue
-                        _check_identifier(
+                        identifier_ok = _check_identifier(
                             side.get("identifier"),
                             f"{join_path}.{side_name}.identifier",
                             errors,
+                            expected_catalog=expected_catalog,
                         )
                         alias = side.get("alias")
                         if not isinstance(alias, str) or not alias.strip():
                             errors.append(
                                 f"{join_path}.{side_name}.alias: no puede estar vacío"
+                            )
+                        elif identifier_ok and alias != side["identifier"].split(".")[-1]:
+                            errors.append(
+                                f"{join_path}.{side_name}.alias: debe ser el nombre "
+                                "del objeto identificado"
                             )
                     sql = join.get("sql")
                     if not isinstance(sql, list) or len(sql) != 2:
@@ -473,6 +494,29 @@ def check_serialized_space(space: dict) -> List[str]:
                     else:
                         if not isinstance(sql[0], str) or not sql[0].strip():
                             errors.append(f"{join_path}.sql[0]: condición de join vacía")
+                        else:
+                            left = join.get("left") if isinstance(join.get("left"), dict) else {}
+                            right = join.get("right") if isinstance(join.get("right"), dict) else {}
+                            aliases = [
+                                side.get("alias")
+                                for side in (left, right)
+                                if isinstance(side, dict)
+                            ]
+                            if not all(
+                                isinstance(alias, str)
+                                and alias
+                                and f"`{alias}`." in sql[0]
+                                for alias in aliases
+                            ) or len(aliases) != 2:
+                                errors.append(
+                                    f"{join_path}.sql[0]: la condición debe citar "
+                                    "ambos alias entre backticks (`alias.column`)"
+                                )
+                            if _JOIN_CONDITION_PATTERN.search(sql[0]):
+                                errors.append(
+                                    f"{join_path}.sql[0]: referencia alias.columna "
+                                    "sin backticks"
+                                )
                         if not isinstance(sql[1], str) or not _RELATIONSHIP_PATTERN.match(
                             sql[1]
                         ):

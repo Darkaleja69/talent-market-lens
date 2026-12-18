@@ -820,28 +820,50 @@ of truth.
    databricks bundle deploy -t dev --profile vs_code
    ```
 
-   `bundle deploy` only creates/updates the Genie space resource (and uploads
-   files); it does not run the job, execute SQL or wake the SQL warehouse.
-   The space is associated with the warehouse but only questions asked to
-   Genie run SQL there (see the window rules below). Dev-mode bundles prefix
-   the space title with the developer label; production (`-t prod`, T-08 with
-   explicit approval) uses the versioned title.
+   For production (T-08, with explicit approval; run after the 6 metric views
+   exist, e.g. after the T-07 job run — otherwise the resource fails with 403
+   and missing metric view tables; re-run the same deploy once they exist):
+
+   ```powershell
+   databricks bundle validate -t prod --profile vs_code
+   databricks bundle deploy -t prod --profile vs_code
+   ```
+
+   `bundle deploy` only creates/updates the Genie space resource and its
+   permissions and uploads files; it does not run the job, execute SQL or wake
+   the SQL warehouse. The space is associated with the warehouse but only
+   questions asked to Genie run SQL there (see the window rules below). Dev-mode
+   bundles prefix the space title with the developer label; production (`-t
+   prod`) uses the versioned title. Production was deployed and verified as code
+   on 2026-12-18 (T-08): `Created genie_spaces.talent_market_lens` and its
+   permissions, rc=0, 0 files uploaded/deleted, 2 resources created and 8
+   unchanged, with no manual UI step and no 403 once the metric views existed.
+   `warehouse_id` and `parent_path` stay fixed in the resource (under the current
+   user's workspace home); if either must change, edit the resource and redeploy
+   instead of editing the space in the UI.
 
 3. Verify read-only (no SQL, no warehouse wake):
 
    ```powershell
-   databricks genie list-spaces --profile vs_code -o json
+   databricks genie list-spaces --page-size 100 --profile vs_code -o json
    databricks genie get-space <space-id> --include-serialized-space --profile vs_code -o json
    ```
 
-   Expect the dev space over `job_offers_dev.gold.*`: 11 certified gold
-   tables + 6 certified metric views, instructions, bilingual sample
-   questions and join specs with relationship annotations. Unity Catalog
-   normalizes the export: `data_sources.metric_views` comes back merged into
-   `data_sources.tables` (17 sorted identifiers) and the text instruction
-   content is split into lines; IDs, join specs and sample questions are
-   preserved. Keep sanitized evidence (no tokens, user home path/email,
-   account IDs or PII).
+   Expect the dev space over `job_offers_dev.gold.*` (title prefixed in dev
+   mode) and the prod space over `job_offers.gold.*`: 11 certified gold tables
+   + 6 certified metric views (17 sorted identifiers ≤ 50), instructions,
+   bilingual sample questions (12 sample_questions) and 12 join specs with
+   relationship annotations (`--rt=FROM_RELATIONSHIP_TYPE_MANY_TO_ONE--`).
+   Unity Catalog normalizes the export: `data_sources.metric_views` comes back
+   merged into `data_sources.tables` (17 sorted identifiers) and the text
+   instruction content is split into lines (concatenate the lines to compare
+   with `instructions.md`); IDs, join specs and sample questions are preserved.
+   In prod, `get-space` returned `version=2`, title/description equal to
+   `agents/agent.json`, 17 `job_offers.gold.*` identifiers, 12 sample questions,
+   1 text instruction and 12 join specs; normalized comparison against the
+   versioned `agents/spaces/job_offers.geniespace.json` matched exactly (T-08).
+   Keep sanitized evidence (no tokens, user home path/email, account IDs, space
+   IDs, `parent_path` or PII).
 
 4. Manual/UI fallback only if the bundle resource cannot be created or
    updated (e.g. entitlement or permission failure): create/update the space

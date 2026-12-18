@@ -291,6 +291,38 @@
 > space prod y verificación de agente/Pages/dominio; hasta T-09/T-10:
 > benchmark y vídeo.
 
+> **Actualización T-08 (2026-12-18) — Pages/dominio prod, agente prod y
+> `AGENTS.md` aplicado (versión breve aprobada; detalle en
+> `evidence/t08-prod-agent.md`):** REST de
+> solo lectura en prod confirma el dominio `job_offers_domain`/`domains/job-offers`
+> (descripción y `effective_draft=false` coincidentes) y las **3 Pages
+> `PUBLISHED`** en dominio de sistema `General` (contenido, estado, display y
+> sinónimos ES/EN como conjunto iguales a `ontology/{domains.json,pages/*.json}`;
+> 0 escrituras REST). **Cierre del deploy parcial de T-07:** `bundle validate -t
+> prod` OK y `bundle deploy -t prod` **rc=0** (`Created
+> genie_spaces.talent_market_lens` + `.permissions`, `Files: 0 uploaded, 0
+> deleted`, `Resources: 2 created, 0 changed, 0 deleted, 8 unchanged`), sin 403
+> y sin ejecutar job ni SQL ni tocar `elt`; warehouse `STOPPED` antes/después.
+> **Agente prod** `talent_market_lens` verificado con `genie list-spaces` y
+> `get-space --include-serialized-space`: `version=2`, título/descripción de
+> `agent.json`, **17 identificadores `job_offers.gold.*`** (11 tablas/vistas
+> certificadas + 6 metric views certificadas, ≤ 50; sin dev/bronze/silver/ops ni
+> `v_ai_review_sample`), 12 `sample_questions`, 1 `text_instructions` y 12
+> `join_specs` con backticks y `MANY_TO_ONE`; comparación normalizada contra
+> `agents/spaces/job_offers.geniespace.json` exacta. Tests nuevos `-k prod` y
+> endurecimiento acotado del checker `serialized_space` (`expected_catalog`,
+> backticks/alias en joins): `-k prod` 2 passed, `test_genie_ontology_agents.py`
+> 18 passed, `test_genie_ontology_ddl.py` 44 passed y
+> `test_genie_ontology_validate.py` 111 passed (**173 passed**);
+> `validate`/`render --check`/`agents --check` rc=0. `AGENTS.md`: **versión
+> breve aprobada por la persona y aplicada** (3 sub-bullets; propuesta original
+> en `evidence/t08-agents-md-proposal.md` como histórico);
+> `docs/RUNBOOK.md` §9.12 actualizado con el redeploy prod y la
+> verificación. **Coste 0 €** (0 runs, 0 ventanas SQL; ventanas 1/3 sin cambios;
+> acumulado estimado ~0,98 € de 2 €; factura real `[NO VERIFICADO]`);
+> `docs/costs.md` sin cambios. Pendiente `verifier`, benchmark/ventana #2
+> (T-09), vídeo/ventana #3 (T-10) y cierre (T-11).
+
 ## 1. Arquitectura en una frase
 
 Ficheros versionados en `databricks_notebooks/genie_ontology/` (metric views
