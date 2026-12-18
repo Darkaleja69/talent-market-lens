@@ -1,0 +1,59 @@
+version: 1.1
+source: "${var.catalog}.gold.fact_offers"
+comment: "AI extraction coverage and AI usage adoption over job offers."
+fields:
+  - name: "uses_ai"
+    expr: "ai_uses_ai"
+    comment: "Whether the offer uses AI according to the accepted extraction."
+    display_name: "Uses AI"
+    synonyms: ["usa IA", "uses AI"]
+  - name: "ai_usage_type"
+    expr: "ai_usage_type"
+    comment: "Type of AI usage extracted from the offer."
+    display_name: "AI usage type"
+    synonyms: ["tipo de uso de IA", "AI usage type"]
+  - name: "work_mode"
+    expr: "WorkModeBucket"
+    comment: "Work mode bucket of the offer."
+    display_name: "Work mode"
+    synonyms: ["modalidad", "work mode"]
+  - name: "country"
+    expr: "location_country"
+    comment: "Country of the job offer."
+    display_name: "Country"
+    synonyms: ["país", "country"]
+  - name: "posted_month"
+    expr: "PostedYearMonth"
+    comment: "Year-month bucket of the posting date."
+    display_name: "Posting month"
+    synonyms: ["mes de publicación", "posting month"]
+  - name: "role_category"
+    expr: "role_category"
+    comment: "Role category derived from the job title."
+    display_name: "Role category"
+    synonyms: ["rol", "role category"]
+measures:
+  - name: "ai_extracted_offers"
+    expr: "COUNT(*) FILTER (WHERE ai_prompt_version = 'v6')"
+    comment: "Offers with an accepted AI extraction."
+    display_name: "AI extracted offers"
+    synonyms: ["ofertas con extracción IA", "AI extracted offers"]
+    format:
+      type: "number"
+      decimal_places: 0
+  - name: "ai_uses_ai_offers"
+    expr: "COUNT(*) FILTER (WHERE ai_uses_ai)"
+    comment: "Offers where the extraction marks AI usage as true."
+    display_name: "Offers using AI"
+    synonyms: ["ofertas que usan IA", "offers using AI"]
+    format:
+      type: "number"
+      decimal_places: 0
+  - name: "ai_uses_ai_share_pct"
+    expr: "100.0 * COUNT(*) FILTER (WHERE ai_uses_ai) / NULLIF(COUNT(*) FILTER (WHERE ai_uses_ai IS NOT NULL), 0)"
+    comment: "Share of extracted offers where AI usage is true."
+    display_name: "AI usage share"
+    synonyms: ["cuota de uso de IA", "AI usage share"]
+    format:
+      type: "percentage"
+      decimal_places: 1

@@ -1,0 +1,244 @@
+{
+  "schema_version": 1,
+  "data_date": "2026-12-16",
+  "source": "gold/pbi_export (synthetic fixture reference)",
+  "tolerances": {
+    "exact_count": {
+      "absolute": 0,
+      "note": "integer counts must match exactly"
+    },
+    "percentage_points": {
+      "absolute": 0.1,
+      "note": "percent values tolerance +/-0.1 pp"
+    },
+    "eur": {
+      "absolute": 1.0,
+      "note": "EUR amounts tolerance +/-1 EUR for rounding"
+    },
+    "exact_match": {
+      "absolute": 0,
+      "note": "categorical string must match exactly"
+    }
+  },
+  "kpis": [
+    {
+      "id": "total_job_offers",
+      "label": "Total Job Offers",
+      "definition": "Synthetic fixture definition for Total Job Offers.",
+      "sql": "SELECT COUNT(*) FROM job_offers.gold.fact_offers -- total_job_offers fixture",
+      "value": 1000,
+      "unit": "offers",
+      "tolerance": 0,
+      "measured_from": "fixture",
+      "data_date": "2026-12-16",
+      "dashboard_ref": "fixture dashboard card"
+    },
+    {
+      "id": "companies_hiring",
+      "label": "Companies Hiring",
+      "definition": "Synthetic fixture definition for Companies Hiring.",
+      "sql": "SELECT COUNT(*) FROM job_offers.gold.fact_offers -- companies_hiring fixture",
+      "value": 200,
+      "unit": "companies",
+      "tolerance": 0,
+      "measured_from": "fixture",
+      "data_date": "2026-12-16",
+      "dashboard_ref": "fixture dashboard card"
+    },
+    {
+      "id": "countries_hiring",
+      "label": "Countries Hiring",
+      "definition": "Synthetic fixture definition for Countries Hiring.",
+      "sql": "SELECT COUNT(*) FROM job_offers.gold.fact_offers -- countries_hiring fixture",
+      "value": 8,
+      "unit": "countries",
+      "tolerance": 0,
+      "measured_from": "fixture",
+      "data_date": "2026-12-16",
+      "dashboard_ref": "fixture dashboard card"
+    },
+    {
+      "id": "cities_hiring",
+      "label": "Cities Hiring",
+      "definition": "Synthetic fixture definition for Cities Hiring.",
+      "sql": "SELECT COUNT(*) FROM job_offers.gold.fact_offers -- cities_hiring fixture",
+      "value": 120,
+      "unit": "cities",
+      "tolerance": 0,
+      "measured_from": "fixture",
+      "data_date": "2026-12-16",
+      "dashboard_ref": "fixture dashboard card"
+    },
+    {
+      "id": "offers_last_7_days",
+      "label": "Offers Last 7 Days",
+      "definition": "Synthetic fixture definition for Offers Last 7 Days.",
+      "sql": "SELECT COUNT(*) FROM job_offers.gold.fact_offers -- offers_last_7_days fixture",
+      "value": 40,
+      "unit": "offers",
+      "tolerance": 0,
+      "measured_from": "fixture",
+      "data_date": "2026-12-16",
+      "dashboard_ref": "fixture dashboard card"
+    },
+    {
+      "id": "offers_last_30_days",
+      "label": "Offers Last 30 Days",
+      "definition": "Synthetic fixture definition for Offers Last 30 Days.",
+      "sql": "SELECT COUNT(*) FROM job_offers.gold.fact_offers -- offers_last_30_days fixture",
+      "value": 180,
+      "unit": "offers",
+      "tolerance": 0,
+      "measured_from": "fixture",
+      "data_date": "2026-12-16",
+      "dashboard_ref": "fixture dashboard card"
+    },
+    {
+      "id": "remote_share_pct",
+      "label": "Remote Share",
+      "definition": "Synthetic fixture definition for Remote Share.",
+      "sql": "SELECT COUNT(*) FROM job_offers.gold.fact_offers -- remote_share_pct fixture",
+      "value": 17.1,
+      "unit": "percentage_points",
+      "tolerance": 0.1,
+      "measured_from": "fixture",
+      "data_date": "2026-12-16",
+      "dashboard_ref": "fixture dashboard card"
+    },
+    {
+      "id": "hybrid_share_pct",
+      "label": "Hybrid Share",
+      "definition": "Synthetic fixture definition for Hybrid Share.",
+      "sql": "SELECT COUNT(*) FROM job_offers.gold.fact_offers -- hybrid_share_pct fixture",
+      "value": 17.7,
+      "unit": "percentage_points",
+      "tolerance": 0.1,
+      "measured_from": "fixture",
+      "data_date": "2026-12-16",
+      "dashboard_ref": "fixture dashboard card"
+    },
+    {
+      "id": "remote_friendly_share_pct",
+      "label": "Remote-Friendly Share",
+      "definition": "Synthetic fixture definition for Remote-Friendly Share.",
+      "sql": "SELECT COUNT(*) FROM job_offers.gold.fact_offers -- remote_friendly_share_pct fixture",
+      "value": 34.8,
+      "unit": "percentage_points",
+      "tolerance": 0.1,
+      "measured_from": "fixture",
+      "data_date": "2026-12-16",
+      "dashboard_ref": "fixture dashboard card"
+    },
+    {
+      "id": "offers_with_salary",
+      "label": "Offers With Salary",
+      "definition": "Synthetic fixture definition for Offers With Salary.",
+      "sql": "SELECT COUNT(*) FROM job_offers.gold.fact_offers -- offers_with_salary fixture",
+      "value": 294,
+      "unit": "offers",
+      "tolerance": 0,
+      "measured_from": "fixture",
+      "data_date": "2026-12-16",
+      "dashboard_ref": "fixture dashboard card"
+    },
+    {
+      "id": "salary_disclosure_rate_pct",
+      "label": "Salary Disclosure Rate",
+      "definition": "Synthetic fixture definition for Salary Disclosure Rate.",
+      "sql": "SELECT COUNT(*) FROM job_offers.gold.fact_offers -- salary_disclosure_rate_pct fixture",
+      "value": 29.4,
+      "unit": "percentage_points",
+      "tolerance": 0.1,
+      "measured_from": "fixture",
+      "data_date": "2026-12-16",
+      "dashboard_ref": "fixture dashboard card"
+    },
+    {
+      "id": "avg_mid_salary_eur",
+      "label": "Avg Mid Salary EUR",
+      "definition": "Synthetic fixture definition for Avg Mid Salary EUR.",
+      "sql": "SELECT COUNT(*) FROM job_offers.gold.fact_offers -- avg_mid_salary_eur fixture",
+      "value": 78976.02,
+      "unit": "EUR",
+      "tolerance": 1.0,
+      "measured_from": "fixture",
+      "data_date": "2026-12-16",
+      "dashboard_ref": "fixture dashboard card"
+    },
+    {
+      "id": "median_mid_salary_eur",
+      "label": "Median Mid Salary EUR",
+      "definition": "Synthetic fixture definition for Median Mid Salary EUR.",
+      "sql": "SELECT COUNT(*) FROM job_offers.gold.fact_offers -- median_mid_salary_eur fixture",
+      "value": 70250.0,
+      "unit": "EUR",
+      "tolerance": 1.0,
+      "measured_from": "fixture",
+      "data_date": "2026-12-16",
+      "dashboard_ref": "fixture dashboard card"
+    },
+    {
+      "id": "p25_mid_salary_eur",
+      "label": "P25 Mid Salary EUR",
+      "definition": "Synthetic fixture definition for P25 Mid Salary EUR.",
+      "sql": "SELECT COUNT(*) FROM job_offers.gold.fact_offers -- p25_mid_salary_eur fixture",
+      "value": 48073.0,
+      "unit": "EUR",
+      "tolerance": 1.0,
+      "measured_from": "fixture",
+      "data_date": "2026-12-16",
+      "dashboard_ref": "fixture dashboard card"
+    },
+    {
+      "id": "p75_mid_salary_eur",
+      "label": "P75 Mid Salary EUR",
+      "definition": "Synthetic fixture definition for P75 Mid Salary EUR.",
+      "sql": "SELECT COUNT(*) FROM job_offers.gold.fact_offers -- p75_mid_salary_eur fixture",
+      "value": 99259.59,
+      "unit": "EUR",
+      "tolerance": 1.0,
+      "measured_from": "fixture",
+      "data_date": "2026-12-16",
+      "dashboard_ref": "fixture dashboard card"
+    },
+    {
+      "id": "top_skill_demand",
+      "label": "Top Skill Demand",
+      "definition": "Synthetic fixture definition for Top Skill Demand.",
+      "sql": "SELECT COUNT(*) FROM job_offers.gold.fact_offers -- top_skill_demand fixture",
+      "value": 120,
+      "unit": "offers",
+      "tolerance": 0,
+      "measured_from": "fixture",
+      "data_date": "2026-12-16",
+      "dashboard_ref": "fixture dashboard card"
+    },
+    {
+      "id": "top_skill_share_pct",
+      "label": "Top Skill Share",
+      "definition": "Synthetic fixture definition for Top Skill Share.",
+      "sql": "SELECT COUNT(*) FROM job_offers.gold.fact_offers -- top_skill_share_pct fixture",
+      "value": 12.0,
+      "unit": "percentage_points",
+      "tolerance": 0.1,
+      "measured_from": "fixture",
+      "data_date": "2026-12-16",
+      "dashboard_ref": "fixture dashboard card"
+    },
+    {
+      "id": "top_skill_median_salary_eur",
+      "label": "Top Skill Median Salary EUR",
+      "definition": "Synthetic fixture definition for Top Skill Median Salary EUR.",
+      "sql": "SELECT COUNT(*) FROM job_offers.gold.fact_offers -- top_skill_median_salary_eur fixture",
+      "value": 75000.0,
+      "unit": "EUR",
+      "tolerance": 1.0,
+      "measured_from": "fixture",
+      "data_date": "2026-12-16",
+      "dashboard_ref": "fixture dashboard card"
+    }
+  ],
+  "notes": [
+    "Synthetic fixture values for offline validator tests; not real measurements."
+  ]
+}

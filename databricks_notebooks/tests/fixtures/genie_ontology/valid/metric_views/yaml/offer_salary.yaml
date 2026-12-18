@@ -1,0 +1,92 @@
+version: 1.1
+source: "${var.catalog}.gold.fact_offers"
+comment: "Salary disclosure and annual EUR salary statistics over offers with valid salary data."
+fields:
+  - name: "role_category"
+    expr: "role_category"
+    comment: "Role category derived from the job title."
+    display_name: "Role category"
+    synonyms: ["rol", "role category"]
+  - name: "experience_level"
+    expr: "experience_level"
+    comment: "Experience level classified for the offer."
+    display_name: "Experience level"
+    synonyms: ["experiencia", "experience level"]
+  - name: "country"
+    expr: "location_country"
+    comment: "Country of the job offer."
+    display_name: "Country"
+    synonyms: ["país", "country"]
+  - name: "work_mode"
+    expr: "WorkModeBucket"
+    comment: "Work mode bucket of the offer."
+    display_name: "Work mode"
+    synonyms: ["modalidad", "work mode"]
+  - name: "posted_month"
+    expr: "PostedYearMonth"
+    comment: "Year-month bucket of the posting date."
+    display_name: "Posting month"
+    synonyms: ["mes de publicación", "posting month"]
+  - name: "source_scraper"
+    expr: "source_scraper"
+    comment: "Scraper source of the offer."
+    display_name: "Source"
+    synonyms: ["fuente", "source"]
+  - name: "company_name"
+    expr: "company_name"
+    comment: "Company name of the offer."
+    display_name: "Company"
+    synonyms: ["empresa", "company"]
+measures:
+  - name: "offers_with_salary"
+    expr: "COUNT(*) FILTER (WHERE SalaryMidAnnual_EUR > 0 AND SalaryMidAnnual_EUR <= 1000000 AND COALESCE(SalaryMinAnnual_EUR, 0) <= COALESCE(SalaryMaxAnnual_EUR, 0))"
+    comment: "Offers with valid annual salary values."
+    display_name: "Offers with salary"
+    synonyms: ["ofertas con salario", "offers with salary"]
+    format:
+      type: "number"
+      decimal_places: 0
+  - name: "salary_disclosure_rate_pct"
+    expr: "100.0 * COUNT(*) FILTER (WHERE SalaryMidAnnual_EUR > 0 AND SalaryMidAnnual_EUR <= 1000000 AND COALESCE(SalaryMinAnnual_EUR, 0) <= COALESCE(SalaryMaxAnnual_EUR, 0)) / NULLIF(COUNT(*), 0)"
+    comment: "Percentage of offers that disclose a valid salary."
+    display_name: "Salary disclosure rate"
+    synonyms: ["tasa de transparencia salarial", "salary disclosure rate"]
+    format:
+      type: "percentage"
+      decimal_places: 1
+  - name: "avg_mid_salary_eur"
+    expr: "AVG(SalaryMidAnnual_EUR) FILTER (WHERE SalaryMidAnnual_EUR > 0 AND SalaryMidAnnual_EUR <= 1000000 AND COALESCE(SalaryMinAnnual_EUR, 0) <= COALESCE(SalaryMaxAnnual_EUR, 0))"
+    comment: "Average annual mid salary in EUR for valid salary offers."
+    display_name: "Average mid salary EUR"
+    synonyms: ["salario medio", "average mid salary"]
+    format:
+      type: "currency"
+      decimal_places: 2
+      currency_code: "EUR"
+  - name: "median_mid_salary_eur"
+    expr: "MEDIAN(SalaryMidAnnual_EUR) FILTER (WHERE SalaryMidAnnual_EUR > 0 AND SalaryMidAnnual_EUR <= 1000000 AND COALESCE(SalaryMinAnnual_EUR, 0) <= COALESCE(SalaryMaxAnnual_EUR, 0))"
+    comment: "Median annual mid salary in EUR for valid salary offers."
+    display_name: "Median mid salary EUR"
+    synonyms: ["salario mediano", "median mid salary"]
+    format:
+      type: "currency"
+      decimal_places: 2
+      currency_code: "EUR"
+  - name: "p25_mid_salary_eur"
+    expr: "PERCENTILE(SalaryMidAnnual_EUR, 0.25) FILTER (WHERE SalaryMidAnnual_EUR > 0 AND SalaryMidAnnual_EUR <= 1000000 AND COALESCE(SalaryMinAnnual_EUR, 0) <= COALESCE(SalaryMaxAnnual_EUR, 0))"
+    comment: "25th percentile of the annual mid salary in EUR."
+    display_name: "P25 mid salary EUR"
+    synonyms: ["percentil 25 salario", "p25 mid salary"]
+    format:
+      type: "currency"
+      decimal_places: 2
+      currency_code: "EUR"
+  - name: "p75_mid_salary_eur"
+    expr: "PERCENTILE(SalaryMidAnnual_EUR, 0.75) FILTER (WHERE SalaryMidAnnual_EUR > 0 AND SalaryMidAnnual_EUR <= 1000000 AND COALESCE(SalaryMinAnnual_EUR, 0) <= COALESCE(SalaryMaxAnnual_EUR, 0))"
+    comment: "75th percentile of the annual mid salary in EUR."
+    display_name: "P75 mid salary EUR"
+    synonyms: ["percentil 75 salario", "p75 mid salary"]
+    format:
+      type: "currency"
+      decimal_places: 2
+      currency_code: "EUR"

@@ -1,0 +1,159 @@
+{
+  "schema_version": 1,
+  "name": "offer_ai_adoption",
+  "display_name": "Offer AI adoption",
+  "comment": "AI extraction coverage and AI usage adoption over job offers.",
+  "synonyms": {
+    "es": [
+      "offer ai adoption"
+    ],
+    "en": [
+      "offer ai adoption"
+    ]
+  },
+  "source": {
+    "table": "fact_offers"
+  },
+  "dimensions": [
+    {
+      "name": "uses_ai",
+      "expr": "ai_uses_ai",
+      "display_name": "Uses AI",
+      "comment": "Whether the offer uses AI according to the accepted extraction.",
+      "synonyms": {
+        "es": [
+          "usa IA"
+        ],
+        "en": [
+          "uses AI"
+        ]
+      }
+    },
+    {
+      "name": "ai_usage_type",
+      "expr": "ai_usage_type",
+      "display_name": "AI usage type",
+      "comment": "Type of AI usage extracted from the offer.",
+      "synonyms": {
+        "es": [
+          "tipo de uso de IA"
+        ],
+        "en": [
+          "AI usage type"
+        ]
+      }
+    },
+    {
+      "name": "work_mode",
+      "expr": "WorkModeBucket",
+      "display_name": "Work mode",
+      "comment": "Work mode bucket of the offer.",
+      "synonyms": {
+        "es": [
+          "modalidad"
+        ],
+        "en": [
+          "work mode"
+        ]
+      }
+    },
+    {
+      "name": "country",
+      "expr": "location_country",
+      "display_name": "Country",
+      "comment": "Country of the job offer.",
+      "synonyms": {
+        "es": [
+          "país"
+        ],
+        "en": [
+          "country"
+        ]
+      }
+    },
+    {
+      "name": "posted_month",
+      "expr": "PostedYearMonth",
+      "display_name": "Posting month",
+      "comment": "Year-month bucket of the posting date.",
+      "synonyms": {
+        "es": [
+          "mes de publicación"
+        ],
+        "en": [
+          "posting month"
+        ]
+      }
+    },
+    {
+      "name": "role_category",
+      "expr": "role_category",
+      "display_name": "Role category",
+      "comment": "Role category derived from the job title.",
+      "synonyms": {
+        "es": [
+          "rol"
+        ],
+        "en": [
+          "role category"
+        ]
+      }
+    }
+  ],
+  "measures": [
+    {
+      "name": "ai_extracted_offers",
+      "expr": "COUNT(*) FILTER (WHERE ai_prompt_version = 'v6')",
+      "display_name": "AI extracted offers",
+      "comment": "Offers with an accepted AI extraction.",
+      "synonyms": {
+        "es": [
+          "ofertas con extracción IA"
+        ],
+        "en": [
+          "AI extracted offers"
+        ]
+      },
+      "format": {
+        "type": "number",
+        "decimal_places": 0
+      }
+    },
+    {
+      "name": "ai_uses_ai_offers",
+      "expr": "COUNT(*) FILTER (WHERE ai_uses_ai)",
+      "display_name": "Offers using AI",
+      "comment": "Offers where the extraction marks AI usage as true.",
+      "synonyms": {
+        "es": [
+          "ofertas que usan IA"
+        ],
+        "en": [
+          "offers using AI"
+        ]
+      },
+      "format": {
+        "type": "number",
+        "decimal_places": 0
+      }
+    },
+    {
+      "name": "ai_uses_ai_share_pct",
+      "expr": "100.0 * COUNT(*) FILTER (WHERE ai_uses_ai) / NULLIF(COUNT(*) FILTER (WHERE ai_uses_ai IS NOT NULL), 0)",
+      "display_name": "AI usage share",
+      "comment": "Share of extracted offers where AI usage is true.",
+      "synonyms": {
+        "es": [
+          "cuota de uso de IA"
+        ],
+        "en": [
+          "AI usage share"
+        ]
+      },
+      "format": {
+        "type": "percentage",
+        "decimal_places": 1
+      }
+    }
+  ]
+}

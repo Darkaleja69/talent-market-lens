@@ -1,0 +1,31 @@
+{
+  "schema_version": 1,
+  "joins": [
+    {
+      "name": "offer_skills",
+      "left": {
+        "type": "table",
+        "name": "fact_offer_skills"
+      },
+      "right": {
+        "type": "table",
+        "name": "fact_offers"
+      },
+      "on": "fact_offer_skills.JobID = fact_offers.job_id",
+      "cardinality": "many_to_one"
+    },
+    {
+      "name": "skill_catalog",
+      "left": {
+        "type": "table",
+        "name": "fact_offer_skills"
+      },
+      "right": {
+        "type": "table",
+        "name": "dim_skill_list"
+      },
+      "on": "fact_offer_skills.Skill = dim_skill_list.SkillName",
+      "cardinality": "many_to_one"
+    }
+  ]
+}

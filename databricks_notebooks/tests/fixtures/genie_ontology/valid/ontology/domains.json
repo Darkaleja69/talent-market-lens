@@ -1,0 +1,47 @@
+{
+  "schema_version": 1,
+  "domains": [
+    {
+      "name": "job_offers",
+      "display_name": "Job Offers",
+      "description": "Domain for the Talent Market Lens job offers ontology and certified gold assets.",
+      "tag_key": "job_offers_domain",
+      "synonyms": {
+        "es": [
+          "ofertas de empleo"
+        ],
+        "en": [
+          "job offers"
+        ]
+      },
+      "objects": [
+        {
+          "type": "catalog",
+          "name": "${var.catalog}"
+        },
+        {
+          "type": "schema",
+          "name": "gold"
+        },
+        {
+          "type": "table",
+          "schema": "gold",
+          "name": "fact_offers"
+        },
+        {
+          "type": "table",
+          "schema": "gold",
+          "name": "fact_offer_skills"
+        },
+        {
+          "type": "metric_view",
+          "name": "offer_volume"
+        },
+        {
+          "type": "agent",
+          "name": "talent_market_lens"
+        }
+      ]
+    }
+  ]
+}

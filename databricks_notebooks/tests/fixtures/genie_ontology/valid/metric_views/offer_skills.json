@@ -1,0 +1,239 @@
+{
+  "schema_version": 1,
+  "name": "offer_skills",
+  "display_name": "Offer skills",
+  "comment": "Skill demand and salary metrics from the job-offer skill bridge and skill catalog.",
+  "synonyms": {
+    "es": [
+      "offer skills"
+    ],
+    "en": [
+      "offer skills"
+    ]
+  },
+  "source": {
+    "table": "fact_offer_skills"
+  },
+  "dimensions": [
+    {
+      "name": "skill",
+      "expr": "skill_catalog.SkillName",
+      "display_name": "Skill",
+      "comment": "Catalogued skill name.",
+      "synonyms": {
+        "es": [
+          "habilidad"
+        ],
+        "en": [
+          "skill"
+        ]
+      }
+    },
+    {
+      "name": "skill_category",
+      "expr": "skill_catalog.SkillCategory",
+      "display_name": "Skill category",
+      "comment": "Catalogued skill category.",
+      "synonyms": {
+        "es": [
+          "categoría de habilidad"
+        ],
+        "en": [
+          "skill category"
+        ]
+      }
+    },
+    {
+      "name": "country",
+      "expr": "fact_offers.location_country",
+      "display_name": "Country",
+      "comment": "Country of the job offer.",
+      "synonyms": {
+        "es": [
+          "país"
+        ],
+        "en": [
+          "country"
+        ]
+      }
+    },
+    {
+      "name": "role_category",
+      "expr": "fact_offers.role_category",
+      "display_name": "Role category",
+      "comment": "Role category of the job offer.",
+      "synonyms": {
+        "es": [
+          "rol"
+        ],
+        "en": [
+          "role category"
+        ]
+      }
+    },
+    {
+      "name": "posted_month",
+      "expr": "fact_offers.PostedYearMonth",
+      "display_name": "Posting month",
+      "comment": "Year-month bucket of the posting date.",
+      "synonyms": {
+        "es": [
+          "mes de publicación"
+        ],
+        "en": [
+          "posting month"
+        ]
+      }
+    },
+    {
+      "name": "work_mode",
+      "expr": "fact_offers.WorkModeBucket",
+      "display_name": "Work mode",
+      "comment": "Work mode bucket of the offer.",
+      "synonyms": {
+        "es": [
+          "modalidad"
+        ],
+        "en": [
+          "work mode"
+        ]
+      }
+    },
+    {
+      "name": "experience_level",
+      "expr": "fact_offers.experience_level",
+      "display_name": "Experience level",
+      "comment": "Experience level of the job offer.",
+      "synonyms": {
+        "es": [
+          "experiencia"
+        ],
+        "en": [
+          "experience level"
+        ]
+      }
+    },
+    {
+      "name": "source_scraper",
+      "expr": "fact_offers.source_scraper",
+      "display_name": "Source",
+      "comment": "Scraper source of the job offer.",
+      "synonyms": {
+        "es": [
+          "fuente"
+        ],
+        "en": [
+          "source"
+        ]
+      }
+    },
+    {
+      "name": "company_name",
+      "expr": "fact_offers.company_name",
+      "display_name": "Company",
+      "comment": "Company name of the job offer.",
+      "synonyms": {
+        "es": [
+          "empresa"
+        ],
+        "en": [
+          "company"
+        ]
+      }
+    }
+  ],
+  "measures": [
+    {
+      "name": "skill_demand",
+      "expr": "COUNT(*)",
+      "display_name": "Skill demand",
+      "comment": "Number of job-offer rows mentioning the skill.",
+      "synonyms": {
+        "es": [
+          "demanda de habilidad"
+        ],
+        "en": [
+          "skill demand"
+        ]
+      },
+      "format": {
+        "type": "number",
+        "decimal_places": 0
+      },
+      "parity_kpi": "top_skill_demand"
+    },
+    {
+      "name": "skill_share_pct",
+      "expr": "100.0 * COUNT(*) / NULLIF((SELECT COUNT(*) FROM fact_offers), 0)",
+      "display_name": "Skill share",
+      "comment": "Share of job offers mentioning the skill.",
+      "synonyms": {
+        "es": [
+          "cuota de habilidad"
+        ],
+        "en": [
+          "skill share"
+        ]
+      },
+      "format": {
+        "type": "percentage",
+        "decimal_places": 1
+      },
+      "parity_kpi": "top_skill_share_pct"
+    },
+    {
+      "name": "skill_median_salary_eur",
+      "expr": "MEDIAN(fact_offers.SalaryMidAnnual_EUR) FILTER (WHERE fact_offers.SalaryMidAnnual_EUR > 0 AND fact_offers.SalaryMidAnnual_EUR <= 1000000 AND COALESCE(fact_offers.SalaryMinAnnual_EUR, 0) <= COALESCE(fact_offers.SalaryMaxAnnual_EUR, 0))",
+      "display_name": "Skill median salary EUR",
+      "comment": "Median annual mid salary in EUR for offers mentioning the skill.",
+      "synonyms": {
+        "es": [
+          "salario mediano por habilidad"
+        ],
+        "en": [
+          "skill median salary"
+        ]
+      },
+      "format": {
+        "type": "currency",
+        "currency_code": "EUR",
+        "decimal_places": 2
+      },
+      "parity_kpi": "top_skill_median_salary_eur"
+    },
+    {
+      "name": "offers_by_skill_with_salary",
+      "expr": "COUNT(*) FILTER (WHERE fact_offers.SalaryMidAnnual_EUR > 0 AND fact_offers.SalaryMidAnnual_EUR <= 1000000 AND COALESCE(fact_offers.SalaryMinAnnual_EUR, 0) <= COALESCE(fact_offers.SalaryMaxAnnual_EUR, 0))",
+      "display_name": "Offers by skill with salary",
+      "comment": "Offers mentioning the skill with valid salary data.",
+      "synonyms": {
+        "es": [
+          "ofertas por habilidad con salario"
+        ],
+        "en": [
+          "offers by skill with salary"
+        ]
+      },
+      "format": {
+        "type": "number",
+        "decimal_places": 0
+      }
+    }
+  ],
+  "joins": [
+    {
+      "name": "fact_offers",
+      "source": {
+        "table": "fact_offers"
+      },
+      "on": "source.JobID = fact_offers.job_id"
+    },
+    {
+      "name": "skill_catalog",
+      "source": {
+        "table": "dim_skill_list"
+      },
+      "on": "source.Skill = skill_catalog.SkillName"
+    }
+  ]
+}

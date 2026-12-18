@@ -1,0 +1,28 @@
+{
+  "schema_version": 1,
+  "name": "offers_overview",
+  "display_name": "Job offers overview",
+  "description": "Overview of the certified gold tables and metric views used by the Genie agent.",
+  "domain": "job_offers",
+  "synonyms": {
+    "es": [
+      "resumen de ofertas"
+    ],
+    "en": [
+      "offers overview"
+    ]
+  },
+  "state": "DRAFT",
+  "body": "# Job offers overview\n\nUse the certified metric views in gold for aggregated answers and the certified gold tables only for drill-down. Answer in Spanish or English and always report counts, percentages and EUR salaries with the declared tolerances.\n",
+  "related_objects": [
+    {
+      "type": "table",
+      "schema": "gold",
+      "name": "fact_offers"
+    },
+    {
+      "type": "metric_view",
+      "name": "offer_volume"
+    }
+  ]
+}

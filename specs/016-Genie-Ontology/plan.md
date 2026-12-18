@@ -46,11 +46,31 @@
 >   `fact_offers.ai_*` con esperado calculado del export. `parity.json` lleva
 >   `data_date` (2026-12-16) y deberá refrescarse/medirse contra el mismo
 >   snapshot antes de T-05/T-07/T-10.
+>
+> **Actualización T-02 (2026-12-18) — contrato definitivo (detalle en
+> `databricks_notebooks/genie_ontology/README.md` y
+> `evidence/t02-validator.md`):** la fuente única editable de las metric views
+> es JSON estructurado (`metric_views/*.json`); `render.py` genera el YAML 1.1
+> de Unity Catalog de forma determinista y el YAML **queda versionado en el
+> repo** como `metric_views/yaml/<name>.yaml` (decisión de la persona del
+> 2026-12-17: "definición YAML versionada en el repo"), con catálogo
+> `${var.catalog}`; `cli.py render` lo regenera y `validate`/`render --check`
+> verifican la sincronización byte a byte (sin PyYAML ni dependencias nuevas).
+> Las Pages viven en `ontology/pages/*.json`. La CLI definitiva es
+> `validate --config-dir [--require-complete]`, `render --config-dir
+> [--check]`, `ddl --dry-run --config-dir [--catalog]` (stub con 0 cambios en
+> T-02; DDL real en T-04) y `convergence --check [--require-green]`;
+> `validate` valida lo presente y avisa de secciones pendientes, mientras
+> `--require-complete` exige todas las secciones (validación final). En modo
+> parcial `metric_views` es obligatoria (el resto de secciones ausentes son
+> avisos); un fichero presente con JSON `null`/`{}` es inválido, no ausente. Los
+> fixtures están en `databricks_notebooks/tests/fixtures/genie_ontology/`.
 
 ## 1. Arquitectura en una frase
 
 Ficheros versionados en `databricks_notebooks/genie_ontology/` (metric views
-YAML, certificación, dominios/Pages, configuración de agentes y benchmark) →
+JSON y su YAML versionado, certificación, dominios/Pages, configuración de
+agentes y benchmark) →
 módulo puro que valida y genera el diff/DDL y la configuración del agente → job
 propio del bundle (`genie_ontology`, clúster de job, sin SQL warehouse) →
 Unity Catalog + Genie Agents (dev y prod) → benchmark y vídeo contra el
@@ -61,10 +81,13 @@ dashboard.
 Ruta base: `databricks_notebooks/genie_ontology/` (T-02 fija el contrato y
 puede ajustar nombres de fichero manteniendo esta estructura).
 
-- `metric_views/*.yaml` (o JSON estructurado que genere el YAML determinista si
-  T-02 descarta validar YAML con la biblioteca estándar): definición de cada
+- `metric_views/*.json`: fuente única editable en JSON estructurado de cada
   metric view para Unity Catalog, con metadatos de agente (`display_name`,
-  sinónimos ES/EN, formato), dimensiones, medidas, filtros y joins.
+  sinónimos ES/EN, formato), dimensiones (`dimensions` → `fields` en YAML),
+  medidas, filtros y joins. `render.py` genera el YAML 1.1 determinista, que se
+  versiona en `metric_views/yaml/*.yaml` (con `${var.catalog}`) como artefacto
+  auditable; `cli.py render` lo regenera y `validate` comprueba que coincide
+  byte a byte con el render (sin doble verdad).
 - `certification.json`: lista de objetos a certificar con
   `system.certification_status = certified` (tablas gold expuestas + todas las
   metric views), con motivo; validada contra el inventario vivo de gold y contra
@@ -79,9 +102,9 @@ puede ajustar nombres de fichero manteniendo esta estructura).
   `certified` entre backticks) en el clúster (DBR 16.1+) o API
   `entity-tag-assignments`, condicionada a `ASSIGN` (`[NO VERIFICADO]`,
   pendiente de la persona).
-- `ontology/domains.json` y `ontology/pages/*.md` (o estructura equivalente):
-  dominios y Pages de Unity Catalog del catálogo, esquemas, tablas gold
-  expuestas y agente.
+- `ontology/domains.json` y `ontology/pages/*.json`: dominios y Pages de Unity
+  Catalog del catálogo, esquemas, tablas gold expuestas y agente (JSON sin
+  front matter Markdown; contrato en `genie_ontology/README.md`).
 - `agents/{agent.json,instructions.md,sample_questions.json,joins.json}`:
   configuración única parametrizada por `${var.catalog}`; `agents/export/` para
   el export saneado del agente si la API no permite versionar la creación.
@@ -98,12 +121,10 @@ puede ajustar nombres de fichero manteniendo esta estructura).
   allí).
 - Contenido en inglés; sin datos reales, PII ni secretos. **Sin dependencias
   nuevas** (biblioteca estándar; pytest solo para tests; `AGENTS.md`): no se
-  añade PyYAML ni ninguna librería. T-02 elige entre un parser mínimo de YAML
-  con biblioteca estándar o guardar la definición estructurada en JSON y
-  renderizar el YAML de Unity Catalog de forma determinista con una plantilla
-  testeada; en ese segundo caso, el YAML renderizado se versiona también en el
-  repo (o se confirma con la persona) para que la definición aplicada sea
-  auditable.
+  añade PyYAML ni ninguna librería. **Decidido en T-02:** definición
+  estructurada en JSON como fuente única editable + render determinista del
+  YAML de Unity Catalog, que queda versionado en el repo
+  (`metric_views/yaml/*.yaml`) y verificado en sincronización.
 
 ## 3. Componentes
 
@@ -115,9 +136,12 @@ puede ajustar nombres de fichero manteniendo esta estructura).
    - Genera el diff/DDL idempotente (metric views, tag de certificación,
      dominios/Pages si aplica) y la configuración del agente; `--dry-run` no
      aplica nada y devuelve 0 cambios cuando converge.
-   - Subcomandos previstos: `validate`, `ddl --dry-run`, `convergence --check`,
-     `parity` (cálculo/contraste), `agents` (render/export/sync si la API lo
-     permite). T-02 fija la CLI definitiva y actualiza `convergence.md`.
+   - Subcomandos: `validate --config-dir [--require-complete]`, `render
+     --config-dir [--check]`, `ddl --dry-run --config-dir [--catalog]` y
+     `convergence --check [--require-green]` (fijados en T-02; `parity` y
+     `agents` se añadirán si T-04/T-06 los necesitan). `validate` sin
+     `--require-complete` valida lo presente y avisa de secciones pendientes;
+     `--require-complete` es la validación final estricta.
    - Tests offline con pytest y fixtures; sin Spark ni red en el módulo puro.
 2. **Wrapper de ejecución** (`databricks_notebooks/genie_ontology_apply.ipynb`):
    - Lee el estado actual en el clúster del job (Spark SQL/API de solo

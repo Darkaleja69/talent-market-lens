@@ -1,0 +1,206 @@
+{
+  "schema_version": 1,
+  "name": "offer_work_mode",
+  "display_name": "Offer work mode",
+  "comment": "Counts and shares of job offers by work mode bucket.",
+  "synonyms": {
+    "es": [
+      "offer work mode"
+    ],
+    "en": [
+      "offer work mode"
+    ]
+  },
+  "source": {
+    "table": "fact_offers"
+  },
+  "dimensions": [
+    {
+      "name": "work_mode",
+      "expr": "WorkModeBucket",
+      "display_name": "Work mode",
+      "comment": "Work mode bucket of the offer.",
+      "synonyms": {
+        "es": [
+          "modalidad"
+        ],
+        "en": [
+          "work mode"
+        ]
+      }
+    },
+    {
+      "name": "country",
+      "expr": "location_country",
+      "display_name": "Country",
+      "comment": "Country of the job offer.",
+      "synonyms": {
+        "es": [
+          "país"
+        ],
+        "en": [
+          "country"
+        ]
+      }
+    },
+    {
+      "name": "role_category",
+      "expr": "role_category",
+      "display_name": "Role category",
+      "comment": "Role category derived from the job title.",
+      "synonyms": {
+        "es": [
+          "rol"
+        ],
+        "en": [
+          "role category"
+        ]
+      }
+    },
+    {
+      "name": "posted_month",
+      "expr": "PostedYearMonth",
+      "display_name": "Posting month",
+      "comment": "Year-month bucket of the posting date.",
+      "synonyms": {
+        "es": [
+          "mes de publicación"
+        ],
+        "en": [
+          "posting month"
+        ]
+      }
+    }
+  ],
+  "measures": [
+    {
+      "name": "remote_offers",
+      "expr": "COUNT(*) FILTER (WHERE WorkModeBucket = 'Remote')",
+      "display_name": "Remote offers",
+      "comment": "Offers classified as remote.",
+      "synonyms": {
+        "es": [
+          "ofertas remotas"
+        ],
+        "en": [
+          "remote offers"
+        ]
+      },
+      "format": {
+        "type": "number",
+        "decimal_places": 0
+      }
+    },
+    {
+      "name": "hybrid_offers",
+      "expr": "COUNT(*) FILTER (WHERE WorkModeBucket = 'Hybrid')",
+      "display_name": "Hybrid offers",
+      "comment": "Offers classified as hybrid.",
+      "synonyms": {
+        "es": [
+          "ofertas híbridas"
+        ],
+        "en": [
+          "hybrid offers"
+        ]
+      },
+      "format": {
+        "type": "number",
+        "decimal_places": 0
+      }
+    },
+    {
+      "name": "on_site_offers",
+      "expr": "COUNT(*) FILTER (WHERE WorkModeBucket = 'On-site')",
+      "display_name": "On-site offers",
+      "comment": "Offers classified as on-site.",
+      "synonyms": {
+        "es": [
+          "ofertas presenciales"
+        ],
+        "en": [
+          "on-site offers"
+        ]
+      },
+      "format": {
+        "type": "number",
+        "decimal_places": 0
+      }
+    },
+    {
+      "name": "remote_share_pct",
+      "expr": "100.0 * COUNT(*) FILTER (WHERE WorkModeBucket = 'Remote') / NULLIF(COUNT(*), 0)",
+      "display_name": "Remote share",
+      "comment": "Percentage of offers classified as remote.",
+      "synonyms": {
+        "es": [
+          "porcentaje remoto"
+        ],
+        "en": [
+          "remote share"
+        ]
+      },
+      "format": {
+        "type": "percentage",
+        "decimal_places": 1
+      },
+      "parity_kpi": "remote_share_pct"
+    },
+    {
+      "name": "hybrid_share_pct",
+      "expr": "100.0 * COUNT(*) FILTER (WHERE WorkModeBucket = 'Hybrid') / NULLIF(COUNT(*), 0)",
+      "display_name": "Hybrid share",
+      "comment": "Percentage of offers classified as hybrid.",
+      "synonyms": {
+        "es": [
+          "porcentaje híbrido"
+        ],
+        "en": [
+          "hybrid share"
+        ]
+      },
+      "format": {
+        "type": "percentage",
+        "decimal_places": 1
+      },
+      "parity_kpi": "hybrid_share_pct"
+    },
+    {
+      "name": "on_site_share_pct",
+      "expr": "100.0 * COUNT(*) FILTER (WHERE WorkModeBucket = 'On-site') / NULLIF(COUNT(*), 0)",
+      "display_name": "On-site share",
+      "comment": "Percentage of offers classified as on-site.",
+      "synonyms": {
+        "es": [
+          "porcentaje presencial"
+        ],
+        "en": [
+          "on-site share"
+        ]
+      },
+      "format": {
+        "type": "percentage",
+        "decimal_places": 1
+      }
+    },
+    {
+      "name": "remote_friendly_share_pct",
+      "expr": "100.0 * COUNT(*) FILTER (WHERE WorkModeBucket IN ('Remote', 'Hybrid')) / NULLIF(COUNT(*), 0)",
+      "display_name": "Remote-friendly share",
+      "comment": "Percentage of offers classified as remote or hybrid.",
+      "synonyms": {
+        "es": [
+          "porcentaje favorable a remoto"
+        ],
+        "en": [
+          "remote-friendly share"
+        ]
+      },
+      "format": {
+        "type": "percentage",
+        "decimal_places": 1
+      },
+      "parity_kpi": "remote_friendly_share_pct"
+    }
+  ]
+}

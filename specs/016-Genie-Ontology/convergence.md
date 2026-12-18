@@ -39,10 +39,27 @@
 > filtros y cruces entre tablas (≥ 50 % con 2+ filtros o join; ejemplos
 > obligatorios rol+país+mes, skill+rol+país, empresa+skill e IA+remoto+país);
 > reflejado en RF-2, RF-10, T-03 y T-09.
+>
+> **Actualización T-02 (2026-12-18) — contrato y CLI definitivos:** módulo puro
+> `databricks_notebooks/genie_ontology/` (`model`, `loader`, `validate`,
+> `render`, `ddl`, `cli`); contrato en `genie_ontology/README.md`
+> (`metric_views/*.json` como fuente única editable + YAML 1.1 renderizado y
+> versionado en `metric_views/yaml/*.yaml` con `${var.catalog}`, regenerado con
+> `cli.py render` y verificado en `validate`; `certification.json`,
+> `ontology/domains.json`, `ontology/pages/*.json`, `agents/`,
+> `benchmark/{questions,parity}.json`); fixtures en
+> `databricks_notebooks/tests/fixtures/genie_ontology/` y tests en
+> `databricks_notebooks/tests/test_genie_ontology_validate.py`. `validate`
+> exige `metric_views` y valida lo presente avisando de las demás secciones
+> pendientes; `--require-complete` exige todas las secciones (validación
+> final). Un fichero presente con JSON `null`/`{}` es inválido, no ausente.
+> `ddl --dry-run` es stub con 0
+> cambios hasta T-04. Los comandos de la matriz no cambian; el contenido real
+> de las secciones lo completan T-03/T-04/T-06/T-09.
 
 | RF | Criterio resumido | Comando / prueba | Evidencia | Estado | Notas |
 |---|---|---|---|---|---|
-| RF-1 | Fuente única versionada en `genie_ontology/` | `cli.py validate --config-dir databricks_notebooks/genie_ontology` + `pytest test_genie_ontology_validate.py -q -k load` | — | Pendiente | Ruta/formato definitivos en T-02 |
+| RF-1 | Fuente única versionada en `genie_ontology/` | `cli.py validate --config-dir databricks_notebooks/genie_ontology` + `pytest test_genie_ontology_validate.py -q -k load` | — | Pendiente | Contrato fijado en T-02 (`README.md`; `metric_views/*.json` fuente única + `metric_views/yaml/*.yaml` versionado y verificado en sync; validación parcial por defecto y `--require-complete` final); contenido real en T-03+ |
 | RF-2 | 5–8 metric views con display_name, sinónimos ES/EN, dimensiones, medidas, filtros y joins (también para filtros/cruces del benchmark) | `pytest test_genie_ontology_validate.py -q -k "metric_view or synonyms or privacy"` + `cli.py validate` | — | Pendiente | Contenido en T-03; YAML 1.1 y features compatibles con DBR 17.3 (evitar >17.3); dimensiones de país/región/ciudad, rol, fecha/mes, modalidad, experiencia, fuente, empresa y skills |
 | RF-3 | Paridad de cifras con el dashboard/export dentro de tolerancia | `pytest test_genie_ontology_validate.py -q -k parity` + paridad en job | — | Pendiente | Referencias de T-01 (`parity.json`, `data_date 2026-12-16`); refrescar/medir contra el mismo `data_date` antes de T-05/T-07; paridad viva T-05/T-07 |
 | RF-4 | Job `genie_ontology` idempotente, fallo seguro sin cambios parciales, sin schedule, sin SQL warehouse | `bundle validate -t dev` + doble `bundle run genie_ontology -t dev` + `cli.py ddl --dry-run --catalog job_offers_dev` | — | Pendiente | Dev T-05 (2.º run 0 cambios); prod T-07 (run + `ddl --dry-run` 0 cambios); metric views y certificación por SQL en clúster, dominios/Pages por REST |
@@ -64,3 +81,4 @@
 | 2026-12-17 | Apertura spec/plan/tareas (v1) | `verifier` contexto fresco | 0 BLOQUEANTE, 5 MAYOR, 6 MENOR, 6 INFO | APTA CON CAMBIOS | `verifier-spec-01.md` |
 | 2026-12-17 | Apertura spec/plan/tareas (re-verificación ronda 2) | `verifier` contexto fresco | 0 BLOQUEANTE, 0 MAYOR, 4 MENOR residuales (R-1..R-4), 1 INFO (R-5) | APTA CON CAMBIOS (residuales corregidos en apertura v2) | `verifier-spec-01.md` |
 | 2026-12-18 | T-01 línea base, valores de referencia y spikes | `verifier` contexto fresco | 0 BLOQUEANTE, 1 MAYOR (M-1) y 1 MENOR (m-1) en 1.ª ronda; 0 abiertos en re-verificación (1 INFO residual R-1 sin impacto) | PASA | `verifier-T-01.md` |
+| 2026-12-18 | T-02 contrato JSON + YAML versionado, validador, CLI y tests | `verifier` contexto fresco | 0 BLOQUEANTE, 0 MAYOR, 5 MENOR en 1.ª ronda; 0 abiertos en re-verificación (1 INFO residual R-1 en `render --check`) | PASA | `verifier-T-02.md` |

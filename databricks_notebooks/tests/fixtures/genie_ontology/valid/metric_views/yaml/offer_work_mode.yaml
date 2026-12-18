@@ -1,0 +1,81 @@
+version: 1.1
+source: "${var.catalog}.gold.fact_offers"
+comment: "Counts and shares of job offers by work mode bucket."
+fields:
+  - name: "work_mode"
+    expr: "WorkModeBucket"
+    comment: "Work mode bucket of the offer."
+    display_name: "Work mode"
+    synonyms: ["modalidad", "work mode"]
+  - name: "country"
+    expr: "location_country"
+    comment: "Country of the job offer."
+    display_name: "Country"
+    synonyms: ["país", "country"]
+  - name: "role_category"
+    expr: "role_category"
+    comment: "Role category derived from the job title."
+    display_name: "Role category"
+    synonyms: ["rol", "role category"]
+  - name: "posted_month"
+    expr: "PostedYearMonth"
+    comment: "Year-month bucket of the posting date."
+    display_name: "Posting month"
+    synonyms: ["mes de publicación", "posting month"]
+measures:
+  - name: "remote_offers"
+    expr: "COUNT(*) FILTER (WHERE WorkModeBucket = 'Remote')"
+    comment: "Offers classified as remote."
+    display_name: "Remote offers"
+    synonyms: ["ofertas remotas", "remote offers"]
+    format:
+      type: "number"
+      decimal_places: 0
+  - name: "hybrid_offers"
+    expr: "COUNT(*) FILTER (WHERE WorkModeBucket = 'Hybrid')"
+    comment: "Offers classified as hybrid."
+    display_name: "Hybrid offers"
+    synonyms: ["ofertas híbridas", "hybrid offers"]
+    format:
+      type: "number"
+      decimal_places: 0
+  - name: "on_site_offers"
+    expr: "COUNT(*) FILTER (WHERE WorkModeBucket = 'On-site')"
+    comment: "Offers classified as on-site."
+    display_name: "On-site offers"
+    synonyms: ["ofertas presenciales", "on-site offers"]
+    format:
+      type: "number"
+      decimal_places: 0
+  - name: "remote_share_pct"
+    expr: "100.0 * COUNT(*) FILTER (WHERE WorkModeBucket = 'Remote') / NULLIF(COUNT(*), 0)"
+    comment: "Percentage of offers classified as remote."
+    display_name: "Remote share"
+    synonyms: ["porcentaje remoto", "remote share"]
+    format:
+      type: "percentage"
+      decimal_places: 1
+  - name: "hybrid_share_pct"
+    expr: "100.0 * COUNT(*) FILTER (WHERE WorkModeBucket = 'Hybrid') / NULLIF(COUNT(*), 0)"
+    comment: "Percentage of offers classified as hybrid."
+    display_name: "Hybrid share"
+    synonyms: ["porcentaje híbrido", "hybrid share"]
+    format:
+      type: "percentage"
+      decimal_places: 1
+  - name: "on_site_share_pct"
+    expr: "100.0 * COUNT(*) FILTER (WHERE WorkModeBucket = 'On-site') / NULLIF(COUNT(*), 0)"
+    comment: "Percentage of offers classified as on-site."
+    display_name: "On-site share"
+    synonyms: ["porcentaje presencial", "on-site share"]
+    format:
+      type: "percentage"
+      decimal_places: 1
+  - name: "remote_friendly_share_pct"
+    expr: "100.0 * COUNT(*) FILTER (WHERE WorkModeBucket IN ('Remote', 'Hybrid')) / NULLIF(COUNT(*), 0)"
+    comment: "Percentage of offers classified as remote or hybrid."
+    display_name: "Remote-friendly share"
+    synonyms: ["porcentaje favorable a remoto", "remote-friendly share"]
+    format:
+      type: "percentage"
+      decimal_places: 1
