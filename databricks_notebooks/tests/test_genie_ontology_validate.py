@@ -248,10 +248,13 @@ def test_load_repo_config_dir_partial_validation_uses_real_parity(tmp_path):
         "domains",
         "pages",
         "agents",
+        "benchmark_questions",
         "benchmark_parity",
     ]
-    assert real["summary"]["sections_missing"] == ["benchmark_questions"]
+    assert real["summary"]["sections_missing"] == []
+    assert "benchmark_questions" in real["summary"]["sections_present"]
     assert "benchmark_parity" in real["summary"]["sections_present"]
+    assert real["summary"]["benchmark_questions"] == 16
     assert real["summary"]["parity_data_date"] == "2026-12-16"
     assert real["summary"]["parity_kpis"] == 37
     assert real["summary"]["metric_views"] == 6
@@ -1894,7 +1897,9 @@ def test_metric_views_repo_real_config_is_valid_and_covers_dashboard_kpis():
     )
     assert summary["parity_kpis"] == 37
     assert summary["parity_data_date"] == "2026-12-16"
-    assert summary["sections_missing"] == ["benchmark_questions"]
+    assert summary["sections_missing"] == []
+    assert summary["benchmark_questions"] == 16
+    assert summary["benchmark_complex_pct"] >= 50.0
     assert summary["domains"] == ["job_offers"]
     assert summary["agent"] == "talent_market_lens"
     assert summary["agent_objects"] == 17
@@ -1910,7 +1915,7 @@ def test_metric_views_repo_real_config_is_valid_and_covers_dashboard_kpis():
         "sección 'domains' opcional" in warning["message"]
         for warning in report["warnings"]
     )
-    assert all("pendiente" in warning["message"] for warning in report["warnings"])
+    assert report["warnings"] == []
 
 
 def test_metric_views_repo_synonyms_display_names_and_format_are_complete():

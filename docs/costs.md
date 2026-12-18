@@ -719,3 +719,24 @@ job de Databricks ni el informe; el primer run nocturno con el flag
   **~0,98 € de 2 €** (remanente nominal ~1,02 €); con las 2 ventanas SQL
   pendientes (#2/#3, ~0,86 €), peor caso por techos **~1,84 €** (margen
   ~0,16 €). Detalle en `specs/016-Genie-Ontology/evidence/t07-prod-run.md`.
+- **T-09 — benchmark en prod (ventana SQL #2, 2026-12-18): ~0,43 € estimados;
+  factura real `[NO VERIFICADO]`.** Agente prod `talent_market_lens`; 0 runs
+  del job `genie_ontology` (0 DBU de jobs). 32 respuestas ES/EN (16 preguntas
+  × 2 idiomas): 29/32 conformes en el primer intento y 3 reintentos conformes
+  tras corregir instrucciones del agente (`agents/instructions.md`, 0 €;
+  `bundle deploy -t prod` rc=0 a las 21:52:31 UTC y `bundle deploy -t dev`
+  rc=0 a las 21:59:01 UTC para alinear dev/prod desde el mismo origen; ambos
+  con 0 jobs y 0 SQL) dentro de la misma ventana; **16/16 preguntas en
+  Verde**. **Ventana SQL #2 (2/3):** `warehouses list`
+  → `STOPPED` (`num_clusters=0`) a las 21:48:28 UTC antes; primera pregunta
+  21:48:36 UTC; tanda paralela 21:49:24–21:50:49 UTC; reintentos
+  21:52:39–21:53:13 UTC; parada explícita (`databricks warehouses stop`,
+  21:53:23 UTC) y `STOPPED` (`num_clusters=0`) confirmado a las 21:53:35 UTC.
+  Actividad ~4 min 47 s; se imputa la ventana mínima facturable de 10 min del
+  2X-Small: **~0,43 €** (factura real DBU/Azure y Account Console
+  `[NO VERIFICADO]`; 0 cargos propios de Genie Agent observados,
+  `[NO VERIFICADO]` en facturación). Detalle en
+  `specs/016-Genie-Ontology/evidence/t09-benchmark.md`. **Acumulado estimado
+  de la spec 016:** T-05 ~0,423 € + T-06 ~0,43 € + T-07 ~0,126 € + T-09
+  ~0,43 € = **~1,41 € de 2 €** (remanente nominal ~0,59 €; queda la ventana
+  #3 de T-10 ~0,43 €: peor caso ~1,84 €, margen ~0,16 €).

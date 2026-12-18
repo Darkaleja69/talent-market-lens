@@ -156,6 +156,17 @@ def test_agent_instructions_cover_routing_freshness_bilingual_filters_and_privac
         assert not re.search(r"\b" + re.escape(name) + r"\b", text, re.IGNORECASE)
 
 
+def test_agent_instructions_pin_canonical_country_values_and_rolling_last_month():
+    text = _agent_files()["instructions"]
+    folded = _fold(text)
+    for canonical in ("`netherlands`", "`spain`", "data analyst & bi"):
+        assert canonical in folded
+    assert "never drop the country filter" in folded
+    assert "never filter the `country` dimension with a spanish display name" in folded
+    assert "posted_date > max(posted_date) - interval 30 days" in folded
+    assert "never use `add_months`" in folded
+
+
 def test_agent_sample_questions_are_bilingual_pairs_with_filter_and_cross_recipes():
     payload = _agent_files()["sample_questions.json"]
     questions = payload["questions"]
@@ -831,8 +842,8 @@ def test_genie_space_bundle_resource_is_versioned_as_code():
 def test_real_config_sections_do_not_include_unexpected_legacy_warnings():
     report = validate.validate_directory(REAL_CONFIG, require_complete=False)
     assert report["ok"] is True, report["errors"]
-    assert report["summary"]["sections_missing"] == ["benchmark_questions"]
-    assert all("pendiente" in warning["message"] for warning in report["warnings"])
+    assert report["summary"]["sections_missing"] == []
+    assert report["warnings"] == []
     assert report["summary"]["agent_objects"] <= model.AGENT_MAX_OBJECTS
 
 

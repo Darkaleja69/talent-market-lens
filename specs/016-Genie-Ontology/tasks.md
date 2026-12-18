@@ -409,6 +409,45 @@
   - **Coste:** ventana SQL #2 (~0,43 €; techo parcial acumulado ≤ 1,51 €).
   - **Estimación:** 2–3 h. **Punto de parada: revisar `git log -p` del grupo
     T-07..T-09.**
+  - **Resultado T-09 (2026-12-18, evidencia en `evidence/t09-benchmark.md`):**
+    `benchmark/questions.json` con **16 preguntas** en las 5 categorías
+    (`routing` 3, `offers_companies` 4, `salary` 4, `skills` 3, `ai_trend` 2),
+    bilingües ES/EN, **11/16 complejas (68,8 %)** por 2+ filtros/cruces y los 4
+    ejemplos obligatorios RF-10 con sus dimensiones; valores `expected`
+    trazables desde `parity.json` (KPIs y `example_*`) o mediciones locales
+    DuckDB sobre `gold/pbi_export` prod (`data_date 2026-12-16`), con SQL de
+    referencia saneada en `reference`/`notes`; sin PII ni columna interna.
+    `test_genie_ontology_benchmark.py` (**9 passed**) cubre estructura/count,
+    categorías, bilingüe, ≥50 % complejas, ejemplos y dimensiones, fuentes,
+    tablas/metric views existentes, estados y privacidad; tests previos de
+    config real ajustados mínimamente a la presencia de `benchmark_questions`
+    (**agents 19 + validate 111 + ddl 44; total 183 passed**).
+    **Ventana SQL #2:** `warehouses list` `STOPPED` (`num_clusters=0`) a las
+    21:48:28 UTC; **32 preguntas ES/EN** lanzadas con `genie
+    start-conversation` al agente prod `talent_market_lens` (primera 21:48:36
+    UTC y tanda paralela 21:49:24–21:50:49 UTC): 29/32 conformes en el primer
+    intento y 3 fallos diagnosticados (`Q06 ES` 0 vs 79 por filtrar
+    `country ILIKE '%Países Bajos%'`; `Q07 ES` 3 804 vs 884 por omitir el
+    filtro `country='Spain'`; `Q15 EN` 2 vs 1 por `add_months` en vez de
+    ventana rodante de 30 días). **Corrección 0 €** en
+    `agents/instructions.md` (valores canónicos en inglés de país/rol y no
+    omitir filtros; `companies_hiring` con `country`+`posted_month`; «último
+    mes» = `posted_date > MAX(posted_date) - INTERVAL 30 DAYS`, sin
+    `add_months`), regeneración de los 2 `.geniespace.json` con `cli.py agents`
+    y `bundle deploy -t prod` rc=0 a las 21:52:31 UTC (0 jobs, 0 SQL; y
+    `bundle deploy -t dev` rc=0 a las 21:59:01 UTC, 0 jobs, 0 SQL, para
+    mantener dev/prod desde el mismo origen; verificación de solo lectura: el
+    `text_instructions` vivo concatena `instructions.md`, 5 613 caracteres, en
+    ambos espacios); reintento
+    de las 3 preguntas en la misma ventana → conformes. **Resultado final
+    16/16 en Verde en ES y EN (32/32)**, solo con `job_offers.gold.*` y metric
+    views certificadas, sin bronze/silver/ops, filas individuales, PII ni
+    texto interno; parada explícita 21:53:23 UTC y `STOPPED` (`num_clusters=0`)
+    confirmado 21:53:30/21:53:35 UTC (~4 min 47 s activos; mínimo facturable
+    10 min). Coste **~0,43 € estimados** (ventana #2; 2/3 ventanas consumidas;
+    acumulado spec **~1,41 € de 2 €**; factura real `[NO VERIFICADO]`),
+    anotado en `docs/costs.md`. `validate`, `agents --check` y `convergence
+    --check` rc=0. Pendiente `verifier`, T-10 (ventana #3) y T-11.
 
 ## 4. Vídeo y cierre
 

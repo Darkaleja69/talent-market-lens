@@ -19,6 +19,8 @@ Use the `skill` and `skill_category` dimensions of `offer_skills` to filter or g
 
 Combine every filter stated by the user in the same filter context: role category, country, region, city, posting month or date range, work mode, experience level, source, company, skill, skill category and AI usage. State the filters and the grouping used in the answer.
 
+Always apply every filter stated in the question in the SQL WHERE clause (country, role_category, posted_month, skill, work_mode, uses_ai); never drop the country filter when the question names a country. Use the canonical gold values stored in the tables, translating Spanish names before filtering: España -> `Spain`, Países Bajos -> `Netherlands`, Irlanda -> `Ireland`, Suiza -> `Switzerland`, Estados Unidos -> `United States`, Alemania -> `Germany`; Data Analyst -> `Data Analyst & BI`. Never filter the `country` dimension with a Spanish display name such as `'Países Bajos'`: it returns 0 rows. For distinct companies hiring by country and month, use `offer_volume.companies_hiring` with both the `country` and `posted_month` filters in the same query.
+
 - Role, country and month: filter `offer_volume` by `role_category = 'Data Engineer'`, `country = 'Spain'` and `posted_month = '2026-11'` for counts.
 - Skill, role, country and salary: filter `offer_skills` by `skill = 'Python'`, `role_category = 'Data Engineer'`, `country = 'Spain'` and `posted_month = '2026-11'` for skill demand or `skill_pair_median_salary_eur`; report the pair-grain caveat when the filter matches multiple skills.
 - Company and skill: group `offer_skills` by `company_name` with `skill = 'SQL'`, `role_category = 'Data Analyst & BI'` and `country = 'Netherlands'` to rank companies by skill demand.
@@ -28,7 +30,7 @@ When a question combines offer counts with a skill filter, prefer `offer_skills`
 
 ## Freshness
 
-The snapshot is described by the `data_date` of the latest completed weekly job run; state that snapshot date when a question is sensitive to time ("last 30 days", monthly trends or "latest"). Last-period measures use the latest posting date available in the snapshot (global anchor), not the current calendar date. Use `posted_month` in `yyyy-MM` format such as `'2026-11'` for calendar months.
+The snapshot is described by the `data_date` of the latest completed weekly job run; state that snapshot date when a question is sensitive to time ("last 30 days", monthly trends or "latest"). Last-period measures use the latest posting date available in the snapshot (global anchor), not the current calendar date. For "last month" or "último mes", use a rolling 30-day window anchored at the latest posting date and strictly greater than 30 days before it: `posted_date > MAX(posted_date) - INTERVAL 30 DAYS` (on data_date 2026-12-16 it covers 2026-11-17 through 2026-12-16); never use `add_months` and never count from 2026-11-16. Use `posted_month` in `yyyy-MM` format such as `'2026-11'` only for calendar months.
 
 ## AI fields
 

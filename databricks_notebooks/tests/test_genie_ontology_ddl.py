@@ -539,9 +539,11 @@ def test_real_config_certification_and_three_pages_validate():
         "domains",
         "pages",
         "agents",
+        "benchmark_questions",
         "benchmark_parity",
     }
-    assert set(summary["sections_missing"]) == {"benchmark_questions"}
+    assert set(summary["sections_missing"]) == set()
+    assert summary["benchmark_questions"] == 16
     assert summary["domains"] == ["job_offers"]
     assert summary["agent"] == "talent_market_lens"
     assert summary["agent_objects"] == 17
