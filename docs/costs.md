@@ -640,8 +640,13 @@ job de Databricks ni el informe; el primer run nocturno con el flag
 ## Spec 016 — Ontología de Genie (metric views, certificación, Pages y agentes) (2026-12-18)
 
 - **Método:** duración total del run (setup del clúster de job + ejecución) ×
-  la referencia de este documento de **0,75 €/h** de jobs clásicos. **0 SQL
-  warehouse** (sin despertares ni sesiones); factura real DBU/Azure y Account
+  la referencia de este documento de **0,75 €/h** de jobs clásicos para los
+  runs del job; las ventanas de SQL warehouse se imputan a 10 min facturables
+  del 2X-Small (~0,43 € cada una). **T-05: 0 SQL warehouse** (sin despertares
+  ni sesiones); las ventanas SQL consumidas por la spec son **4** en total:
+  T-06 #1, T-09 #2, T-10 #3 y la 4.ª ventana (2026-12-19 09:26–09:27 UTC,
+  Catalog Explorer sobre `offer_skills`) aprobada como **Desviación aprobada**
+  por la persona el 2026-12-19 (4/3 ventanas). Factura real DBU/Azure y Account
   Console **`[NO VERIFICADO]`**. Solo se usó el perfil `vs_code`.
 - **Job:** `genie_ontology` en dev (id `400799043323929`), sin schedule,
   clúster de job single-node `Standard_D4ds_v4` DBR `17.3.x-scala2.13`. 4 runs
@@ -740,3 +745,34 @@ job de Databricks ni el informe; el primer run nocturno con el flag
   de la spec 016:** T-05 ~0,423 € + T-06 ~0,43 € + T-07 ~0,126 € + T-09
   ~0,43 € = **~1,41 € de 2 €** (remanente nominal ~0,59 €; queda la ventana
   #3 de T-10 ~0,43 €: peor caso ~1,84 €, margen ~0,16 €).
+- **T-10 — vídeo en inglés y ventana SQL #3 (2026-12-19): ~0,86 € estimados;
+  factura real `[NO VERIFICADO]`.** Agente prod `talent_market_lens`; 0 runs
+  del job `genie_ontology` (0 DBU de jobs). Prompts grabados ejecutados en la
+  ventana SQL #3 (**3/3**): actividad 08:59–09:07 UTC (incluye grabación
+  09:06–09:07 UTC), con `warehouses list` `STOPPED` (`num_clusters=0`) antes
+  (venía de la parada explícita de la ventana #2 del 2026-12-18 21:53 UTC);
+  respuestas conformes con la referencia (Python + SQL, 113 ofertas; AWS, 149
+  ofertas; tolerancia 0). Se imputa la ventana mínima facturable de 10 min del
+  2X-Small: **~0,43 €**. **4.ª ventana (2026-12-19 09:26–09:27 UTC):** tras
+  19 min de inactividad, Catalog Explorer sobre `offer_skills`; **~0,43 €**
+  estimados. **Desviación aprobada por la persona (2026-12-19):** 4/3 ventanas
+  SQL y T-10 **~0,86 €** estimados (0,43 + 0,43); 0 cargos propios de Genie
+  Agent observados (`[NO VERIFICADO]` en facturación). Warehouse `STOPPED`
+  (`num_clusters=0`) verificado tras el cierre del 2026-12-19. **Acumulado
+  estimado de la spec 016:** T-05 ~0,423 € + T-06 ~0,43 € + T-07 ~0,126 € +
+  T-09 ~0,43 € + T-10 ~0,86 € = **~2,27 € de 2 €** (techo superado en ~0,27 €
+  por la **Desviación aprobada** de la 4.ª ventana). Detalle en
+  `specs/016-Genie-Ontology/evidence/t10-video.md`.
+- **T-11 — documentación, tests, convergencia y cierre (2026-12-20): 0 €; sin
+  runs ni ventanas SQL; factura real `[NO VERIFICADO]`.** Desarrollo offline:
+  actualización de `docs/RUNBOOK.md` (§9.12, paso manual consolidado),
+  `docs/DATA_SOURCES.md` (§5.3), `docs/costs.md` (método y cierre T-10/T-11),
+  `databricks_notebooks/tests/test_genie_ontology_docs.py` (tests de
+  documentación, coste y convergencia) y `specs/016-Genie-Ontology/convergence.md`
+  (matriz RF-1..RF-14 en verde salvo RF-12 en **Desviación aprobada**;
+  `--require-green` rc=0), sin red, sin clúster, sin SQL ni deploy; precios y
+  cargos reales de Genie Agent `[NO VERIFICADO]`. **Cierre acumulado de la spec
+  016:** **~2,27 € de 2 €** con **Desviación aprobada** (4/3 ventanas SQL:
+  T-06 #1, T-09 #2, T-10 #3 y la 4.ª ventana aprobada el 2026-12-19); factura
+  real DBU/Azure y Account Console `[NO VERIFICADO]`. Detalle en
+  `specs/016-Genie-Ontology/evidence/t11-close.md`.

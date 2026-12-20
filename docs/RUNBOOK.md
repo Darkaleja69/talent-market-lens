@@ -937,6 +937,69 @@ of truth.
   (T-06 smoke #1; T-09 benchmark #2; T-10 video #3) and an extra window or
   run requires explicit approval from the person.
 
+**Consolidated manual step after changing metric views, the agent, the 3 Pages or the approved domain:**
+
+The versioned files under `databricks_notebooks/genie_ontology/` remain the
+single source of truth (contract in its `README.md`; routing context in
+`docs/DATA_SOURCES.md`); never leave an edit made in the UI as a second source
+of truth. Run in order, with explicit approval for prod and for any extra job
+run or SQL window beyond the approved budget:
+
+1. Render and validate offline (metric view YAML and agent spaces; see §9.11
+   for the metric view procedure and the forced metadata update):
+
+   ```powershell
+   python databricks_notebooks/genie_ontology/cli.py render --config-dir databricks_notebooks/genie_ontology
+   python databricks_notebooks/genie_ontology/cli.py agents --config-dir databricks_notebooks/genie_ontology --catalog all
+   python databricks_notebooks/genie_ontology/cli.py agents --config-dir databricks_notebooks/genie_ontology --catalog all --check
+   python databricks_notebooks/genie_ontology/cli.py validate --config-dir databricks_notebooks/genie_ontology
+   ```
+
+2. Apply the bundle to dev first and then to prod (with explicit approval) so
+   both environments come from the same source. For metric views, the catalog
+   domain and the 3 Pages, run the `genie_ontology` job on its job cluster
+   (never the SQL warehouse; see the detailed procedures above and §9.11); the
+   agent space resource is created/updated by the deploy itself. If a change
+   adds or renames metric views referenced by the agent, run the job before
+   deploying the space or redeploy once the metric views exist (the space
+   resource fails with 403 while they are missing):
+
+   ```powershell
+   databricks bundle validate -t dev --profile vs_code
+   databricks bundle deploy -t dev --profile vs_code
+   databricks bundle run genie_ontology -t dev --profile vs_code
+   databricks bundle validate -t prod --profile vs_code
+   databricks bundle deploy -t prod --profile vs_code
+   databricks bundle run genie_ontology -t prod --profile vs_code
+   ```
+
+   `bundle deploy` only uploads files and creates/updates the bundle
+   resources; it does not run the job, execute SQL or wake the warehouse. The
+   job run costs the DBU of the short job cluster (reference 0,75 €/h in
+   `docs/costs.md`; real invoice `[NO VERIFICADO]`).
+
+3. Verify read-only through REST/CLI (no SQL, no warehouse wake):
+   `list-spaces`/`get-space --include-serialized-space` for the agent,
+   `GET /api/2.0/domains` and `GET /api/2.0/knowledge/pages` plus each page
+   detail for the domain and the 3 Pages, `tables get` and the read-only REST
+   API 2.1 for certification tags and metadata, and:
+
+   ```powershell
+   python databricks_notebooks/genie_ontology/cli.py ddl --dry-run --config-dir databricks_notebooks/genie_ontology --catalog job_offers_dev --profile vs_code
+   ```
+
+   It must return `0 changes` (use `--catalog job_offers` for prod).
+
+4. SQL windows and budget: render, validate, deploy, read-only REST checks and
+   `ddl --dry-run` cost 0 € and never wake the SQL warehouse. Only questions
+   sent to Genie execute SQL and consume a window: follow the SQL window rules
+   above (`warehouses list` shows `STOPPED` before starting, explicit
+   `warehouses stop` and `STOPPED` with `num_clusters=0` confirmed afterwards,
+   and every run/window recorded with reason, identifier and estimated cost in
+   `docs/costs.md`). The spec 016 total budget is ≤ 2 € including job DBU and
+   at most 3 SQL windows; if the budget or the windows are exhausted or
+   threatened, stop and request explicit approval from the person.
+
 ## 10. Local scrapers pipeline: quarantine and the config clone
 
 ### 10.1 Quarantine: rejected file vs separated rows

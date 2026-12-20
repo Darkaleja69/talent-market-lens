@@ -57,7 +57,7 @@
 
 ## 1. Investigación, diseño y contenido
 
-- [ ] **T-01 — Investigación, línea base y spikes (coste 0 €)**
+- [x] **T-01 — Investigación, línea base y spikes (coste 0 €)**
   - **Objetivo:** refrescar la línea base real y resolver los `[NO VERIFICADO]`
     de la spec antes de diseñar el contrato; crear `evidence.md` y `evidence/`
     (no existen al abrir).
@@ -105,7 +105,7 @@
     `plan.md`/`convergence.md` si los spikes cambian el diseño.
   - **Coste: 0 €.** **Estimación:** 2–3 h.
 
-- [ ] **T-02 — Contrato de ontología, validador puro y CLI (+ tests)**
+- [x] **T-02 — Contrato de ontología, validador puro y CLI (+ tests)**
   - **Objetivo:** fijar el contrato de ficheros de
     `databricks_notebooks/genie_ontology/` (metric views, certificación,
     dominios/Pages, agentes, benchmark), e implementar el módulo puro
@@ -132,7 +132,7 @@
   - **Evidencia:** `evidence/t02-validator.md`. **Coste: 0 €.**
   - **Estimación:** 2–3 h; diff ~250–350 líneas.
 
-- [ ] **T-03 — Contenido de metric views espejo del dashboard**
+- [x] **T-03 — Contenido de metric views espejo del dashboard**
   - **Objetivo:** redactar en inglés las **5–8 metric views** sobre
     `gold.fact_offers` (y dimensiones/joins estrictamente necesarios) que
     reflejen los KPIs principales del dashboard (p. ej. ofertas totales,
@@ -158,7 +158,7 @@
 
 ## 2. Aplicación dev y agente dev
 
-- [ ] **T-04 — Generador de DDL/aplicación, certificación y job del bundle**
+- [x] **T-04 — Generador de DDL/aplicación, certificación y job del bundle**
   - **Objetivo:** implementar el diff/DDL idempotente (metric views, tag
     `system.certification_status = certified`, **3 Pages aprobadas** declaradas
     en `ontology/pages/*.json` y aplicables por REST `/api/2.0/knowledge/pages`;
@@ -180,7 +180,7 @@
   - **Evidencia:** `evidence/t04-ddl.md`. **Coste: 0 €** (sin runs todavía).
   - **Estimación:** 3–4 h; diff ~300–400 líneas.
 
-- [ ] **T-05 — Aplicación dev, paridad y certificación (coste DBU del job)**
+- [x] **T-05 — Aplicación dev, paridad y certificación (coste DBU del job)**
   - **Objetivo:** deploy dev, doble `bundle run genie_ontology -t dev --profile vs_code`
     (segundo con 0 cambios), verificar por CLI/API de solo lectura las metric
     views en `job_offers_dev.gold` y `system.certification_status = certified`
@@ -221,7 +221,7 @@
     `--force-metric-view-metadata`/`force_metric_view_metadata` documentado en
     `README.md` y `RUNBOOK.md` §9.11 (ver `evidence/t05-dev-run.md` §9).
 
-- [ ] **T-06 — 3 Pages y dominio del catálogo aprobado dev y Genie Agent dev + humo (ventana SQL #1)**
+- [x] **T-06 — 3 Pages y dominio del catálogo aprobado dev y Genie Agent dev + humo (ventana SQL #1)**
   - **Objetivo:** aplicar y verificar las **3 Pages aprobadas** ya
     versionadas en T-04 (`ontology/pages/*.json`: metodología/frescura; modelo
     semántico/KPIs; relaciones entre tablas y recetas ES/EN; sin PII ni la
@@ -277,7 +277,7 @@
 
 ## 3. Prod, agente prod y benchmark
 
-- [ ] **T-07 — Aplicación en prod (aprobación explícita) y verificación**
+- [x] **T-07 — Aplicación en prod (aprobación explícita) y verificación**
   - **Objetivo:** con aprobación explícita de la persona, `bundle validate -t prod`,
     deploy prod y ejecución manual de `genie_ontology`; verificar metric views,
     certificación y paridad en `job_offers`;
@@ -330,7 +330,7 @@
     `verifier`, T-08 (redespliegue del Genie space prod y verificación),
     T-09/T-10/T-11.
 
-- [ ] **T-08 — 3 Pages y dominio del catálogo aprobado prod, Genie Agent prod y `AGENTS.md`**
+- [x] **T-08 — 3 Pages y dominio del catálogo aprobado prod, Genie Agent prod y `AGENTS.md`**
   - **Objetivo:** aplicar/verificar las **3 Pages aprobadas** y el **dominio
     del catálogo aprobado** (declarado en `ontology/domains.json`) en prod por REST
     (mismo contenido versionado que dev; si falla la escritura REST, desviación
@@ -385,7 +385,7 @@
     sin cambios. Pendiente `verifier`; T-09 benchmark (ventana SQL #2), T-10
     vídeo (ventana SQL #3), T-11 cierre.
 
-- [ ] **T-09 — Benchmark de aceptación en prod (ventana SQL #2)**
+- [x] **T-09 — Benchmark de aceptación en prod (ventana SQL #2)**
   - **Objetivo:** fijar el benchmark de **15–20 preguntas en 5 categorías**
     (enrutado, ofertas/empresas, salario, skills, IA/tendencia), bilingüe ES/EN,
     con `expected`, fuente de referencia, `filters`/`tables`/`joins` y
@@ -451,7 +451,7 @@
 
 ## 4. Vídeo y cierre
 
-- [ ] **T-10 — Pregunta del vídeo (no-KPI, cruce de tablas), guion en inglés y grabación (ventana SQL #3)**
+- [x] **T-10 — Pregunta del vídeo (no-KPI, cruce de tablas), guion en inglés y grabación (ventana SQL #3)**
   - **Objetivo:** con una **pregunta natural aprobada por la persona que
     obligue a relacionar varias tablas y que no sea un KPI existente del
     informe/dashboard** (los 3 candidatos de T-01 quedan solo como prueba/humo),
@@ -474,7 +474,7 @@
     sin margen para ventanas extra sin aprobación).
   - **Estimación:** 1–2 h.
 
-- [ ] **T-11 — Documentación, coste, convergencia y cierre**
+- [x] **T-11 — Documentación, coste, convergencia y cierre**
   - **Objetivo:** actualizar `docs/RUNBOOK.md` (paso manual tras cambio de
     metric views/agente/3 Pages y dominio aprobado; operativa de ventanas SQL y presupuesto),
     `docs/DATA_SOURCES.md` (o documento equivalente), `docs/costs.md` con el

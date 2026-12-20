@@ -246,6 +246,25 @@ is not duplicated in this document. `AGENTS.md` is synchronized with the bundle
 for Genie Code and only routes questions and usage rules; it does not replace
 Unity Catalog metadata.
 
+### 5.3 Genie ontology: metric views, certification, agent and Pages (spec 016)
+
+The single source of truth for the Genie ontology is
+`databricks_notebooks/genie_ontology/` (contract in its `README.md`):
+6 metric views versioned as JSON (`metric_views/*.json`, rendered
+deterministically to YAML 1.1 under `metric_views/yaml/`), the certification
+manifest for the exposed gold objects and metric views, the approved catalog
+domain and 3 Unity Catalog Pages (`ontology/`), the Genie Agent configuration
+and deterministic spaces (`agents/`, agent `talent_market_lens` over
+`job_offers_dev.gold` and `job_offers.gold`), and the benchmark. Certification
+is applied as `system.certification_status = certified` on the exposed gold
+tables/views and the metric views; the `genie_ontology` bundle job applies
+metric views, certification, domain and Pages idempotently without waking the
+SQL warehouse (see `docs/RUNBOOK.md` §9.11–9.12). Full lists live in the module
+`README.md` and the spec `specs/016-Genie-Ontology/`; per-object and
+column-level detail lives in the versioned JSON/YAML under `metric_views/`,
+`certification.json`, `ontology/` and Unity Catalog; AI contract governance
+remains in [`docs/ai/governance.md`](ai/governance.md).
+
 ---
 
 ## 6. Data quality
