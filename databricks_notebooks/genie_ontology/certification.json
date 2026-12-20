@@ -1,0 +1,103 @@
+{
+  "schema_version": 1,
+  "tag_key": "system.certification_status",
+  "tag_value": "certified",
+  "objects": [
+    {
+      "type": "table",
+      "schema": "gold",
+      "name": "companies_complete_catalog",
+      "reason": "Certified gold company directory used to enrich offer analysis by normalized company name."
+    },
+    {
+      "type": "table",
+      "schema": "gold",
+      "name": "dim_calendar",
+      "reason": "Certified gold calendar dimension used for monthly trend and date-based filters and joins."
+    },
+    {
+      "type": "table",
+      "schema": "gold",
+      "name": "dim_currency",
+      "reason": "Certified gold currency reference used to interpret normalized annual EUR salaries."
+    },
+    {
+      "type": "table",
+      "schema": "gold",
+      "name": "dim_skill_list",
+      "reason": "Certified gold reporting skill catalog used to categorize and filter skills consistently."
+    },
+    {
+      "type": "table",
+      "schema": "gold",
+      "name": "fact_offer_benefits",
+      "reason": "Certified gold bridge of extracted offer benefits for benefit-level analysis of job offers."
+    },
+    {
+      "type": "table",
+      "schema": "gold",
+      "name": "fact_offer_certifications",
+      "reason": "Certified gold bridge of extracted offer certifications for certification-level analysis."
+    },
+    {
+      "type": "table",
+      "schema": "gold",
+      "name": "fact_offer_languages",
+      "reason": "Certified gold bridge of extracted offer languages for language-level analysis."
+    },
+    {
+      "type": "table",
+      "schema": "gold",
+      "name": "fact_offer_skills",
+      "reason": "Certified gold deterministic offer-skill bridge used for skill demand and salary analyses."
+    },
+    {
+      "type": "table",
+      "schema": "gold",
+      "name": "fact_offer_skills_ai",
+      "reason": "Certified gold AI-extracted skill bridge for governed AI skill analysis with evidence fields."
+    },
+    {
+      "type": "table",
+      "schema": "gold",
+      "name": "fact_offers",
+      "reason": "Certified gold fact table with one row per job offer; source of the canonical dashboard KPIs."
+    },
+    {
+      "type": "table",
+      "schema": "gold",
+      "name": "v_fact_offer_skills_all",
+      "reason": "Certified gold union view of deterministic and AI-extracted offer skills with source provenance."
+    },
+    {
+      "type": "metric_view",
+      "name": "offer_volume",
+      "reason": "Certified metric view with offer volume, hiring entities and recent posting measures."
+    },
+    {
+      "type": "metric_view",
+      "name": "offer_work_mode",
+      "reason": "Certified metric view with remote, hybrid and on-site offer counts and shares."
+    },
+    {
+      "type": "metric_view",
+      "name": "offer_salary",
+      "reason": "Certified metric view with disclosed salary coverage and salary distribution measures."
+    },
+    {
+      "type": "metric_view",
+      "name": "offer_skills",
+      "reason": "Certified metric view with skill demand and pair-grain salary measures over the skill bridge."
+    },
+    {
+      "type": "metric_view",
+      "name": "offer_ai_adoption",
+      "reason": "Certified metric view with governed AI adoption measures over extracted AI fields."
+    },
+    {
+      "type": "metric_view",
+      "name": "offer_monthly_trend",
+      "reason": "Certified metric view with monthly posting volume and remote-friendly trend measures."
+    }
+  ]
+}

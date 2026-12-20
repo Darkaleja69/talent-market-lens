@@ -1,0 +1,79 @@
+version: 1.1
+source: "${var.catalog}.gold.fact_offers"
+comment: "Monthly posting volume and remote-friendly offer counts using the gold calendar dimension under the dashboard salary-range defaults."
+filter: "COALESCE(SalaryMaxAnnual_EUR, 0) BETWEEN 0 AND 20000000"
+joins:
+  - name: "calendar"
+    source: "${var.catalog}.gold.dim_calendar"
+    "on": "source.posted_date = calendar.Date"
+dimensions:
+  - name: "posted_month"
+    expr: "calendar.YearMonth"
+    comment: "Posting year and month in yyyy-MM format from the gold calendar dimension."
+    display_name: "Posting month"
+    synonyms: ["mes de publicación", "mes", "posting month", "month", "year month"]
+  - name: "posted_date"
+    expr: "posted_date"
+    comment: "Posting date used for analysis; filled from the scrape date when the original date is missing."
+    display_name: "Posting date"
+    synonyms: ["fecha de publicación", "fecha", "posting date", "posted date", "date"]
+    format:
+      type: "date"
+      date_format: "year_month_day"
+      leading_zeros: true
+  - name: "calendar_year"
+    expr: "calendar.Year"
+    comment: "Four-digit posting calendar year from the gold calendar dimension."
+    display_name: "Calendar year"
+    synonyms: ["año natural", "año", "calendar year", "year"]
+  - name: "month_name"
+    expr: "calendar.MonthName"
+    comment: "English full month name from the gold calendar dimension."
+    display_name: "Month name"
+    synonyms: ["nombre del mes", "mes del año", "month name", "month label"]
+  - name: "year_quarter"
+    expr: "calendar.YearQuarter"
+    comment: "Year and quarter label composed of the year, hyphen, T and quarter number 1-4 by the gold build."
+    display_name: "Year quarter"
+    synonyms: ["trimestre", "año y trimestre", "year quarter", "quarter"]
+  - name: "work_mode"
+    expr: "WorkModeBucket"
+    comment: "Work mode bucket of the offer: Remote, Hybrid, On-site or (Not specified)."
+    display_name: "Work mode"
+    synonyms: ["modalidad", "modalidad de trabajo", "tipo de trabajo", "work mode", "remote policy", "workplace type"]
+  - name: "country"
+    expr: "location_country"
+    comment: "Country of the job offer as normalized in gold (location_country; empty when unknown)."
+    display_name: "Country"
+    synonyms: ["país", "pais", "nación", "country", "nation"]
+  - name: "role_category"
+    expr: "role_category"
+    comment: "Role category derived from the job title by the gold enrichment rules."
+    display_name: "Role category"
+    synonyms: ["rol", "categoría de rol", "categoría profesional", "role category", "role", "job family"]
+  - name: "uses_ai"
+    expr: "ai_uses_ai"
+    comment: "Whether the accepted AI extraction marks the offer as using AI; NULL means no extraction or abstention, not false."
+    display_name: "Uses AI"
+    synonyms: ["usa IA", "uso de IA", "menciona IA", "uses AI", "AI usage", "AI"]
+measures:
+  - name: "offers_posted"
+    expr: "COUNT(*)"
+    comment: "Number of job offers posted in the selected period under the dashboard salary-range defaults."
+    display_name: "Offers posted"
+    synonyms: ["ofertas publicadas", "volumen de ofertas", "offers posted", "posting volume"]
+    format:
+      type: "number"
+      decimal_places:
+        type: "max"
+        places: 0
+  - name: "remote_friendly_offers"
+    expr: "COUNT(*) FILTER (WHERE WorkModeBucket IN ('Remote', 'Hybrid'))"
+    comment: "Offers posted in the period classified as remote or hybrid."
+    display_name: "Remote-friendly offers"
+    synonyms: ["ofertas favorables a remoto", "ofertas remotas o híbridas", "remote-friendly offers", "remote or hybrid offers"]
+    format:
+      type: "number"
+      decimal_places:
+        type: "max"
+        places: 0

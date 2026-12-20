@@ -1,0 +1,89 @@
+{
+  "schema_version": 1,
+  "joins": [
+    {
+      "name": "fact_offer_skills_to_fact_offers",
+      "left": {"type": "table", "name": "fact_offer_skills"},
+      "right": {"type": "table", "name": "fact_offers"},
+      "on": "fact_offer_skills.JobID = fact_offers.job_id",
+      "cardinality": "many_to_one"
+    },
+    {
+      "name": "fact_offer_skills_to_dim_skill_list",
+      "left": {"type": "table", "name": "fact_offer_skills"},
+      "right": {"type": "table", "name": "dim_skill_list"},
+      "on": "fact_offer_skills.Skill = dim_skill_list.SkillName",
+      "cardinality": "many_to_one"
+    },
+    {
+      "name": "fact_offer_skills_ai_to_fact_offers",
+      "left": {"type": "table", "name": "fact_offer_skills_ai"},
+      "right": {"type": "table", "name": "fact_offers"},
+      "on": "fact_offer_skills_ai.JobID = fact_offers.job_id",
+      "cardinality": "many_to_one"
+    },
+    {
+      "name": "fact_offer_skills_ai_to_dim_skill_list",
+      "left": {"type": "table", "name": "fact_offer_skills_ai"},
+      "right": {"type": "table", "name": "dim_skill_list"},
+      "on": "fact_offer_skills_ai.Skill = dim_skill_list.SkillName",
+      "cardinality": "many_to_one"
+    },
+    {
+      "name": "v_fact_offer_skills_all_to_fact_offers",
+      "left": {"type": "table", "name": "v_fact_offer_skills_all"},
+      "right": {"type": "table", "name": "fact_offers"},
+      "on": "v_fact_offer_skills_all.JobID = fact_offers.job_id",
+      "cardinality": "many_to_one"
+    },
+    {
+      "name": "v_fact_offer_skills_all_to_dim_skill_list",
+      "left": {"type": "table", "name": "v_fact_offer_skills_all"},
+      "right": {"type": "table", "name": "dim_skill_list"},
+      "on": "v_fact_offer_skills_all.Skill = dim_skill_list.SkillName",
+      "cardinality": "many_to_one"
+    },
+    {
+      "name": "fact_offer_benefits_to_fact_offers",
+      "left": {"type": "table", "name": "fact_offer_benefits"},
+      "right": {"type": "table", "name": "fact_offers"},
+      "on": "fact_offer_benefits.JobID = fact_offers.job_id",
+      "cardinality": "many_to_one"
+    },
+    {
+      "name": "fact_offer_certifications_to_fact_offers",
+      "left": {"type": "table", "name": "fact_offer_certifications"},
+      "right": {"type": "table", "name": "fact_offers"},
+      "on": "fact_offer_certifications.JobID = fact_offers.job_id",
+      "cardinality": "many_to_one"
+    },
+    {
+      "name": "fact_offer_languages_to_fact_offers",
+      "left": {"type": "table", "name": "fact_offer_languages"},
+      "right": {"type": "table", "name": "fact_offers"},
+      "on": "fact_offer_languages.JobID = fact_offers.job_id",
+      "cardinality": "many_to_one"
+    },
+    {
+      "name": "fact_offers_to_dim_calendar",
+      "left": {"type": "table", "name": "fact_offers"},
+      "right": {"type": "table", "name": "dim_calendar"},
+      "on": "fact_offers.posted_date = dim_calendar.Date",
+      "cardinality": "many_to_one"
+    },
+    {
+      "name": "fact_offers_to_companies_complete_catalog",
+      "left": {"type": "table", "name": "fact_offers"},
+      "right": {"type": "table", "name": "companies_complete_catalog"},
+      "on": "fact_offers.company_name = companies_complete_catalog.company_name",
+      "cardinality": "many_to_one"
+    },
+    {
+      "name": "fact_offers_to_dim_currency",
+      "left": {"type": "table", "name": "fact_offers"},
+      "right": {"type": "table", "name": "dim_currency"},
+      "on": "fact_offers.salary_currency = dim_currency.CurrencyCode",
+      "cardinality": "many_to_one"
+    }
+  ]
+}

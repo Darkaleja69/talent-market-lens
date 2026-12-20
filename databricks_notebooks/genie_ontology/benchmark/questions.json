@@ -1,0 +1,587 @@
+{
+  "schema_version": 1,
+  "questions": [
+    {
+      "id": "Q01",
+      "category": "routing",
+      "question": {
+        "es": "¿Cuántas ofertas de empleo hay en total?",
+        "en": "How many job offers are there in total?"
+      },
+      "filters": [],
+      "tables": [
+        "fact_offers"
+      ],
+      "joins": [],
+      "expected": {
+        "value": 38886,
+        "unit": "offers",
+        "source": "parity.json#total_job_offers"
+      },
+      "tolerance": 0,
+      "owner": "spec-016",
+      "status": "green",
+      "reference": "SELECT COUNT(*) FROM job_offers.gold.fact_offers WHERE COALESCE(SalaryMaxAnnual_EUR, 0) BETWEEN 0 AND 20000000",
+      "notes": "Global dashboard context (salary-range defaults); routing to offer_volume.total_job_offers on the prod snapshot of 2026-12-16."
+    },
+    {
+      "id": "Q02",
+      "category": "routing",
+      "question": {
+        "es": "¿Qué porcentaje de ofertas son favorables al trabajo en remoto (remotas o híbridas)?",
+        "en": "What percentage of offers are remote-friendly (remote or hybrid)?"
+      },
+      "filters": [],
+      "tables": [
+        "fact_offers"
+      ],
+      "joins": [],
+      "expected": {
+        "value": 34.7734,
+        "unit": "percentage_points",
+        "source": "parity.json#remote_friendly_share_pct"
+      },
+      "tolerance": 0.1,
+      "owner": "spec-016",
+      "status": "green",
+      "reference": "SELECT 100.0 * COUNT(*) FILTER (WHERE WorkModeBucket IN ('Remote', 'Hybrid')) / NULLIF(COUNT(*), 0) FROM job_offers.gold.fact_offers WHERE COALESCE(SalaryMaxAnnual_EUR, 0) BETWEEN 0 AND 20000000",
+      "notes": "Global dashboard context; routing to offer_work_mode.remote_friendly_share_pct on the prod snapshot of 2026-12-16."
+    },
+    {
+      "id": "Q03",
+      "category": "routing",
+      "question": {
+        "es": "¿Cuántas ofertas de empleo hay en España?",
+        "en": "How many job offers are there in Spain?"
+      },
+      "filters": [
+        {
+          "dimension": "country",
+          "operator": "=",
+          "value": "Spain"
+        }
+      ],
+      "tables": [
+        "fact_offers"
+      ],
+      "joins": [],
+      "expected": {
+        "value": 10973,
+        "unit": "offers",
+        "source": "gold/pbi_export_2026-12-16#offers_spain"
+      },
+      "tolerance": 0,
+      "owner": "spec-016",
+      "status": "green",
+      "reference": "SELECT COUNT(*) FROM job_offers.gold.fact_offers WHERE location_country = 'Spain' AND COALESCE(SalaryMaxAnnual_EUR, 0) BETWEEN 0 AND 20000000",
+      "notes": "Single country filter; routing to offer_volume.total_job_offers. location_country = 'Spain' matches the prod snapshot count 10973."
+    },
+    {
+      "id": "Q04",
+      "category": "offers_companies",
+      "question": {
+        "es": "¿Cuántas ofertas de Data Engineer hay en España en noviembre de 2026?",
+        "en": "How many Data Engineer offers are there in Spain in November 2026?"
+      },
+      "filters": [
+        {
+          "dimension": "role_category",
+          "operator": "=",
+          "value": "Data Engineer"
+        },
+        {
+          "dimension": "country",
+          "operator": "=",
+          "value": "Spain"
+        },
+        {
+          "dimension": "posted_month",
+          "operator": "=",
+          "value": "2026-11"
+        }
+      ],
+      "tables": [
+        "fact_offers"
+      ],
+      "joins": [],
+      "expected": {
+        "value": 291,
+        "unit": "offers",
+        "source": "parity.json#example_role_country_month"
+      },
+      "tolerance": 0,
+      "owner": "spec-016",
+      "status": "green",
+      "reference": "SELECT COUNT(*) FROM job_offers.gold.fact_offers WHERE role_category = 'Data Engineer' AND location_country = 'Spain' AND PostedYearMonth = '2026-11' AND COALESCE(SalaryMaxAnnual_EUR, 0) BETWEEN 0 AND 20000000",
+      "notes": "RF-10 mandatory example role_country_month; combined role+country+month filters on offer_volume.total_job_offers.",
+      "mandatory_example": "role_country_month"
+    },
+    {
+      "id": "Q05",
+      "category": "offers_companies",
+      "question": {
+        "es": "¿Qué empresa tiene más ofertas de Data Analyst en Países Bajos con SQL?",
+        "en": "Which company has the most Data Analyst offers in the Netherlands with SQL?"
+      },
+      "filters": [
+        {
+          "dimension": "skill",
+          "operator": "=",
+          "value": "SQL"
+        },
+        {
+          "dimension": "role_category",
+          "operator": "=",
+          "value": "Data Analyst & BI"
+        },
+        {
+          "dimension": "country",
+          "operator": "=",
+          "value": "Netherlands"
+        }
+      ],
+      "tables": [
+        "fact_offers",
+        "fact_offer_skills",
+        "dim_skill_list"
+      ],
+      "joins": [
+        "fact_offer_skills",
+        "dim_skill_list"
+      ],
+      "expected": {
+        "value": "Randstad",
+        "unit": "company",
+        "source": "parity.json#example_company_skill"
+      },
+      "tolerance": 0,
+      "owner": "spec-016",
+      "status": "green",
+      "reference": "SELECT f.company_name FROM job_offers.gold.fact_offers f JOIN job_offers.gold.fact_offer_skills fs ON fs.JobID = f.job_id JOIN job_offers.gold.dim_skill_list s ON s.SkillName = fs.Skill WHERE f.role_category = 'Data Analyst & BI' AND f.location_country = 'Netherlands' AND fs.Skill = 'SQL' GROUP BY f.company_name ORDER BY COUNT(*) DESC, f.company_name ASC LIMIT 1",
+      "notes": "RF-10 mandatory example company_skill; combined company+skill+role+country cross-table question; top company has 11 matching offers and the runner-up has 8.",
+      "group_by": [
+        "company_name"
+      ],
+      "mandatory_example": "company_skill"
+    },
+    {
+      "id": "Q06",
+      "category": "offers_companies",
+      "question": {
+        "es": "¿Cuántas ofertas de Data Scientist hay en Países Bajos en noviembre de 2026?",
+        "en": "How many Data Scientist offers are there in the Netherlands in November 2026?"
+      },
+      "filters": [
+        {
+          "dimension": "role_category",
+          "operator": "=",
+          "value": "Data Scientist"
+        },
+        {
+          "dimension": "country",
+          "operator": "=",
+          "value": "Netherlands"
+        },
+        {
+          "dimension": "posted_month",
+          "operator": "=",
+          "value": "2026-11"
+        }
+      ],
+      "tables": [
+        "fact_offers"
+      ],
+      "joins": [],
+      "expected": {
+        "value": 79,
+        "unit": "offers",
+        "source": "gold/pbi_export_2026-12-16#data_scientist_netherlands_2026_11"
+      },
+      "tolerance": 0,
+      "owner": "spec-016",
+      "status": "green",
+      "reference": "SELECT COUNT(*) FROM job_offers.gold.fact_offers WHERE role_category = 'Data Scientist' AND location_country = 'Netherlands' AND PostedYearMonth = '2026-11' AND COALESCE(SalaryMaxAnnual_EUR, 0) BETWEEN 0 AND 20000000",
+      "notes": "Combined role+country+month filters on offer_volume.total_job_offers; analogous to the RF-10 role_country_month pattern with another role and country."
+    },
+    {
+      "id": "Q07",
+      "category": "offers_companies",
+      "question": {
+        "es": "¿Cuántas empresas distintas contratan en España en noviembre de 2026?",
+        "en": "How many distinct companies are hiring in Spain in November 2026?"
+      },
+      "filters": [
+        {
+          "dimension": "country",
+          "operator": "=",
+          "value": "Spain"
+        },
+        {
+          "dimension": "posted_month",
+          "operator": "=",
+          "value": "2026-11"
+        }
+      ],
+      "tables": [
+        "fact_offers"
+      ],
+      "joins": [],
+      "expected": {
+        "value": 884,
+        "unit": "companies",
+        "source": "gold/pbi_export_2026-12-16#companies_hiring_spain_2026_11"
+      },
+      "tolerance": 0,
+      "owner": "spec-016",
+      "status": "green",
+      "reference": "SELECT COUNT(DISTINCT CASE WHEN TRIM(COALESCE(company_name, '')) <> '' AND NOT (TRIM(company_name) RLIKE '^[0-9]+([.,][0-9]+)?$') THEN LOWER(TRIM(company_name)) END) FROM job_offers.gold.fact_offers WHERE location_country = 'Spain' AND PostedYearMonth = '2026-11' AND COALESCE(SalaryMaxAnnual_EUR, 0) BETWEEN 0 AND 20000000",
+      "notes": "Combined country+month filters on offer_volume.companies_hiring; distinct trimmed lowercase company names excluding blank and pure-numeric rating artifacts as in the dashboard measure."
+    },
+    {
+      "id": "Q08",
+      "category": "salary",
+      "question": {
+        "es": "¿Cuál es la mediana salarial de Data Engineer en España con Python en noviembre de 2026?",
+        "en": "What is the median salary for Data Engineer in Spain with Python in November 2026?"
+      },
+      "filters": [
+        {
+          "dimension": "skill",
+          "operator": "=",
+          "value": "Python"
+        },
+        {
+          "dimension": "role_category",
+          "operator": "=",
+          "value": "Data Engineer"
+        },
+        {
+          "dimension": "country",
+          "operator": "=",
+          "value": "Spain"
+        },
+        {
+          "dimension": "posted_month",
+          "operator": "=",
+          "value": "2026-11"
+        }
+      ],
+      "tables": [
+        "fact_offers",
+        "fact_offer_skills",
+        "dim_skill_list"
+      ],
+      "joins": [
+        "fact_offer_skills",
+        "dim_skill_list"
+      ],
+      "expected": {
+        "value": 36500.0,
+        "unit": "EUR",
+        "source": "parity.json#example_skill_role_country"
+      },
+      "tolerance": 1.0,
+      "owner": "spec-016",
+      "status": "green",
+      "reference": "SELECT MEDIAN(f.SalaryMidAnnual_EUR) FROM job_offers.gold.fact_offers f WHERE f.role_category = 'Data Engineer' AND f.location_country = 'Spain' AND f.PostedYearMonth = '2026-11' AND f.SalaryMidAnnual_EUR > 0 AND f.SalaryMidAnnual_EUR <= 1000000 AND COALESCE(f.SalaryMinAnnual_EUR, 0) <= COALESCE(f.SalaryMaxAnnual_EUR, 0) AND EXISTS (SELECT 1 FROM job_offers.gold.fact_offer_skills fs WHERE fs.JobID = f.job_id AND fs.Skill = 'Python')",
+      "notes": "RF-10 mandatory example skill_role_country; 7 offers with valid salary; skill+role+country+month cross-table question on offer_skills.skill_pair_median_salary_eur (single-skill grain equals offer grain).",
+      "mandatory_example": "skill_role_country"
+    },
+    {
+      "id": "Q09",
+      "category": "salary",
+      "question": {
+        "es": "¿Cuál es la mediana salarial de Data Engineer en España en noviembre de 2026?",
+        "en": "What is the median salary for Data Engineer in Spain in November 2026?"
+      },
+      "filters": [
+        {
+          "dimension": "role_category",
+          "operator": "=",
+          "value": "Data Engineer"
+        },
+        {
+          "dimension": "country",
+          "operator": "=",
+          "value": "Spain"
+        },
+        {
+          "dimension": "posted_month",
+          "operator": "=",
+          "value": "2026-11"
+        }
+      ],
+      "tables": [
+        "fact_offers"
+      ],
+      "joins": [],
+      "expected": {
+        "value": 34500.0,
+        "unit": "EUR",
+        "source": "gold/pbi_export_2026-12-16#median_salary_data_engineer_spain_2026_11"
+      },
+      "tolerance": 1.0,
+      "owner": "spec-016",
+      "status": "green",
+      "reference": "SELECT MEDIAN(SalaryMidAnnual_EUR) FROM job_offers.gold.fact_offers WHERE role_category = 'Data Engineer' AND location_country = 'Spain' AND PostedYearMonth = '2026-11' AND COALESCE(SalaryMaxAnnual_EUR, 0) BETWEEN 0 AND 20000000 AND SalaryMidAnnual_EUR > 0 AND SalaryMidAnnual_EUR <= 1000000 AND COALESCE(SalaryMinAnnual_EUR, 0) <= COALESCE(SalaryMaxAnnual_EUR, 0)",
+      "notes": "Combined role+country+month filters on offer_salary.median_mid_salary_eur; valid mid salary offers only."
+    },
+    {
+      "id": "Q10",
+      "category": "salary",
+      "question": {
+        "es": "¿Cuál es el salario medio de las ofertas remotas de Data Engineer en España?",
+        "en": "What is the average salary for remote Data Engineer offers in Spain?"
+      },
+      "filters": [
+        {
+          "dimension": "role_category",
+          "operator": "=",
+          "value": "Data Engineer"
+        },
+        {
+          "dimension": "country",
+          "operator": "=",
+          "value": "Spain"
+        },
+        {
+          "dimension": "work_mode",
+          "operator": "=",
+          "value": "Remote"
+        }
+      ],
+      "tables": [
+        "fact_offers"
+      ],
+      "joins": [],
+      "expected": {
+        "value": 38767.22,
+        "unit": "EUR",
+        "source": "gold/pbi_export_2026-12-16#avg_salary_remote_data_engineer_spain"
+      },
+      "tolerance": 1.0,
+      "owner": "spec-016",
+      "status": "green",
+      "reference": "SELECT AVG(SalaryMidAnnual_EUR) FROM job_offers.gold.fact_offers WHERE role_category = 'Data Engineer' AND location_country = 'Spain' AND WorkModeBucket = 'Remote' AND COALESCE(SalaryMaxAnnual_EUR, 0) BETWEEN 0 AND 20000000 AND SalaryMidAnnual_EUR > 0 AND SalaryMidAnnual_EUR <= 1000000 AND COALESCE(SalaryMinAnnual_EUR, 0) <= COALESCE(SalaryMaxAnnual_EUR, 0)",
+      "notes": "Combined role+country+work_mode filters on offer_salary.avg_mid_salary_eur; 58 offers with valid salary on the prod snapshot."
+    },
+    {
+      "id": "Q11",
+      "category": "salary",
+      "question": {
+        "es": "¿Cuál es la tasa de transparencia salarial en España?",
+        "en": "What is the salary disclosure rate in Spain?"
+      },
+      "filters": [
+        {
+          "dimension": "country",
+          "operator": "=",
+          "value": "Spain"
+        }
+      ],
+      "tables": [
+        "fact_offers"
+      ],
+      "joins": [],
+      "expected": {
+        "value": 15.8207,
+        "unit": "percentage_points",
+        "source": "gold/pbi_export_2026-12-16#salary_disclosure_rate_spain"
+      },
+      "tolerance": 0.1,
+      "owner": "spec-016",
+      "status": "green",
+      "reference": "SELECT 100.0 * COUNT(*) FILTER (WHERE SalaryMidAnnual_EUR > 0 AND SalaryMidAnnual_EUR <= 1000000 AND COALESCE(SalaryMinAnnual_EUR, 0) <= COALESCE(SalaryMaxAnnual_EUR, 0)) / NULLIF(COUNT(*), 0) FROM job_offers.gold.fact_offers WHERE location_country = 'Spain' AND COALESCE(SalaryMaxAnnual_EUR, 0) BETWEEN 0 AND 20000000",
+      "notes": "Single country filter on offer_salary.salary_disclosure_rate_pct; country-level dashboard approximation for Spain."
+    },
+    {
+      "id": "Q12",
+      "category": "skills",
+      "question": {
+        "es": "¿Cuántas ofertas en España en noviembre de 2026 mencionan la habilidad Python?",
+        "en": "How many offers in Spain in November 2026 mention the Python skill?"
+      },
+      "filters": [
+        {
+          "dimension": "skill",
+          "operator": "=",
+          "value": "Python"
+        },
+        {
+          "dimension": "country",
+          "operator": "=",
+          "value": "Spain"
+        },
+        {
+          "dimension": "posted_month",
+          "operator": "=",
+          "value": "2026-11"
+        }
+      ],
+      "tables": [
+        "fact_offers",
+        "fact_offer_skills",
+        "dim_skill_list"
+      ],
+      "joins": [
+        "fact_offer_skills",
+        "dim_skill_list"
+      ],
+      "expected": {
+        "value": 62,
+        "unit": "offers",
+        "source": "gold/pbi_export_2026-12-16#python_offers_spain_2026_11"
+      },
+      "tolerance": 0,
+      "owner": "spec-016",
+      "status": "green",
+      "reference": "SELECT COUNT(*) FROM job_offers.gold.fact_offer_skills fs JOIN job_offers.gold.fact_offers f ON fs.JobID = f.job_id JOIN job_offers.gold.dim_skill_list s ON s.SkillName = fs.Skill WHERE s.SkillName = 'Python' AND f.location_country = 'Spain' AND f.PostedYearMonth = '2026-11'",
+      "notes": "Skill+country+month cross-table question on offer_skills.skill_demand; one unique pair per offer and skill, catalogued skill only."
+    },
+    {
+      "id": "Q13",
+      "category": "skills",
+      "question": {
+        "es": "¿Cuál es la mediana salarial de las ofertas que requieren SQL en Países Bajos?",
+        "en": "What is the median salary for offers requiring SQL in the Netherlands?"
+      },
+      "filters": [
+        {
+          "dimension": "skill",
+          "operator": "=",
+          "value": "SQL"
+        },
+        {
+          "dimension": "country",
+          "operator": "=",
+          "value": "Netherlands"
+        }
+      ],
+      "tables": [
+        "fact_offers",
+        "fact_offer_skills",
+        "dim_skill_list"
+      ],
+      "joins": [
+        "fact_offer_skills",
+        "dim_skill_list"
+      ],
+      "expected": {
+        "value": 63000.0,
+        "unit": "EUR",
+        "source": "gold/pbi_export_2026-12-16#median_salary_sql_netherlands"
+      },
+      "tolerance": 1.0,
+      "owner": "spec-016",
+      "status": "green",
+      "reference": "SELECT MEDIAN(f.SalaryMidAnnual_EUR) FROM job_offers.gold.fact_offer_skills fs JOIN job_offers.gold.fact_offers f ON fs.JobID = f.job_id JOIN job_offers.gold.dim_skill_list s ON s.SkillName = fs.Skill WHERE s.SkillName = 'SQL' AND f.location_country = 'Netherlands' AND f.SalaryMidAnnual_EUR > 0 AND f.SalaryMidAnnual_EUR <= 1000000 AND COALESCE(f.SalaryMinAnnual_EUR, 0) <= COALESCE(f.SalaryMaxAnnual_EUR, 0)",
+      "notes": "Skill+country cross-table question on offer_skills.skill_pair_median_salary_eur (single-skill grain equals offer grain); valid mid salary offers only."
+    },
+    {
+      "id": "Q14",
+      "category": "skills",
+      "question": {
+        "es": "¿Cuál es la habilidad más demandada en el snapshot?",
+        "en": "Which skill is the most in demand in the snapshot?"
+      },
+      "filters": [],
+      "tables": [
+        "fact_offer_skills",
+        "dim_skill_list"
+      ],
+      "joins": [
+        "dim_skill_list"
+      ],
+      "expected": {
+        "value": "Python",
+        "unit": "skill_name",
+        "source": "parity.json#top_skill_name"
+      },
+      "tolerance": 0,
+      "owner": "spec-016",
+      "status": "green",
+      "reference": "SELECT s.SkillName FROM job_offers.gold.fact_offer_skills fs JOIN job_offers.gold.dim_skill_list s ON s.SkillName = fs.Skill GROUP BY s.SkillName ORDER BY COUNT(*) DESC, s.SkillName ASC LIMIT 1",
+      "notes": "Group by skill ordered by offer_skills.skill_demand descending; catalogued skills only; top skill on the prod snapshot is Python with 4635 pairs.",
+      "group_by": [
+        "skill"
+      ]
+    },
+    {
+      "id": "Q15",
+      "category": "ai_trend",
+      "question": {
+        "es": "¿Cuántas ofertas de IA en remoto hay en España en el último mes?",
+        "en": "How many remote AI offers are there in Spain in the last month?"
+      },
+      "filters": [
+        {
+          "dimension": "uses_ai",
+          "operator": "=",
+          "value": true
+        },
+        {
+          "dimension": "work_mode",
+          "operator": "=",
+          "value": "Remote"
+        },
+        {
+          "dimension": "country",
+          "operator": "=",
+          "value": "Spain"
+        },
+        {
+          "dimension": "posted_date",
+          "operator": "between",
+          "value": [
+            "2026-11-17",
+            "2026-12-16"
+          ]
+        }
+      ],
+      "tables": [
+        "fact_offers"
+      ],
+      "joins": [],
+      "expected": {
+        "value": 1,
+        "unit": "offers",
+        "source": "parity.json#example_ai_remote_country"
+      },
+      "tolerance": 0,
+      "owner": "spec-016",
+      "status": "green",
+      "reference": "WITH anchor AS (SELECT MAX(posted_date) AS last_posting_date FROM job_offers.gold.fact_offers) SELECT COUNT(*) FROM job_offers.gold.fact_offers f CROSS JOIN anchor WHERE f.ai_uses_ai = true AND f.WorkModeBucket = 'Remote' AND f.location_country = 'Spain' AND f.posted_date > anchor.last_posting_date - INTERVAL 30 DAYS AND COALESCE(f.SalaryMaxAnnual_EUR, 0) BETWEEN 0 AND 20000000",
+      "notes": "RF-10 mandatory example ai_remote_country; rolling last-30-days window anchored at the global MAX(posted_date) 2026-12-16 (posted_date between 2026-11-17 and 2026-12-16). ai_uses_ai NULL is not false; low governed AI coverage (62 extracted offers, 36 with ai_uses_ai=true). Calendar November 2026 alternative gives 2 offers.",
+      "mandatory_example": "ai_remote_country"
+    },
+    {
+      "id": "Q16",
+      "category": "ai_trend",
+      "question": {
+        "es": "¿Cuántas ofertas se publicaron en noviembre de 2026?",
+        "en": "How many offers were posted in November 2026?"
+      },
+      "filters": [
+        {
+          "dimension": "posted_month",
+          "operator": "=",
+          "value": "2026-11"
+        }
+      ],
+      "tables": [
+        "fact_offers"
+      ],
+      "joins": [],
+      "expected": {
+        "value": 8228,
+        "unit": "offers",
+        "source": "gold/pbi_export_2026-12-16#offers_posted_2026_11"
+      },
+      "tolerance": 0,
+      "owner": "spec-016",
+      "status": "green",
+      "reference": "SELECT COUNT(*) FROM job_offers.gold.fact_offers WHERE PostedYearMonth = '2026-11' AND COALESCE(SalaryMaxAnnual_EUR, 0) BETWEEN 0 AND 20000000",
+      "notes": "Monthly trend question routed to offer_monthly_trend.offers_posted or offer_volume.total_job_offers with posted_month filter; prod snapshot of 2026-12-16."
+    }
+  ]
+}

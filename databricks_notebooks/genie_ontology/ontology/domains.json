@@ -1,0 +1,112 @@
+{
+  "schema_version": 1,
+  "domains": [
+    {
+      "name": "job_offers",
+      "display_name": "Job Offers",
+      "description": "Domain for the Talent Market Lens job offers ontology over the certified gold tables and metric views.",
+      "tag_key": "job_offers_domain",
+      "synonyms": {
+        "es": [
+          "ofertas de empleo"
+        ],
+        "en": [
+          "job offers"
+        ]
+      },
+      "objects": [
+        {
+          "type": "catalog",
+          "name": "${var.catalog}"
+        },
+        {
+          "type": "schema",
+          "name": "gold"
+        },
+        {
+          "type": "table",
+          "schema": "gold",
+          "name": "companies_complete_catalog"
+        },
+        {
+          "type": "table",
+          "schema": "gold",
+          "name": "dim_calendar"
+        },
+        {
+          "type": "table",
+          "schema": "gold",
+          "name": "dim_currency"
+        },
+        {
+          "type": "table",
+          "schema": "gold",
+          "name": "dim_skill_list"
+        },
+        {
+          "type": "table",
+          "schema": "gold",
+          "name": "fact_offer_benefits"
+        },
+        {
+          "type": "table",
+          "schema": "gold",
+          "name": "fact_offer_certifications"
+        },
+        {
+          "type": "table",
+          "schema": "gold",
+          "name": "fact_offer_languages"
+        },
+        {
+          "type": "table",
+          "schema": "gold",
+          "name": "fact_offer_skills"
+        },
+        {
+          "type": "table",
+          "schema": "gold",
+          "name": "fact_offer_skills_ai"
+        },
+        {
+          "type": "table",
+          "schema": "gold",
+          "name": "fact_offers"
+        },
+        {
+          "type": "table",
+          "schema": "gold",
+          "name": "v_fact_offer_skills_all"
+        },
+        {
+          "type": "metric_view",
+          "name": "offer_ai_adoption"
+        },
+        {
+          "type": "metric_view",
+          "name": "offer_monthly_trend"
+        },
+        {
+          "type": "metric_view",
+          "name": "offer_salary"
+        },
+        {
+          "type": "metric_view",
+          "name": "offer_skills"
+        },
+        {
+          "type": "metric_view",
+          "name": "offer_volume"
+        },
+        {
+          "type": "metric_view",
+          "name": "offer_work_mode"
+        },
+        {
+          "type": "agent",
+          "name": "talent_market_lens"
+        }
+      ]
+    }
+  ]
+}

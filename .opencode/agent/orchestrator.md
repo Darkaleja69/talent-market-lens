@@ -43,6 +43,11 @@ Para cada petición:
 
 ## Reglas
 
+- **Contexto mínimo:** para localizar secciones, rutas, constantes o valores en
+  el repositorio, delega en `context-scout` con una pregunta acotada. No leas
+  ficheros grandes completos (`spec.md`, `plan.md`, `tasks.md`, `evidence*.md`,
+  `README.md`, `parity.json`, código extenso) si basta con `grep` o con lo que
+  `context-scout` te devuelva.
 - **Nunca verifiques tu propio trabajo.** La verificación corresponde a `verifier`.
 - Commitea una tarea solo después de que `verifier` la pase y revise su diff.
   No hagas **push ni PRs** sin que el usuario lo pida explícitamente.

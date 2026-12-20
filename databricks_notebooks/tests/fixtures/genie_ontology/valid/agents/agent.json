@@ -1,0 +1,23 @@
+{
+  "schema_version": 1,
+  "name": "talent_market_lens",
+  "title": "Talent Market Lens",
+  "description": "Genie agent for the Talent Market Lens job offers ontology over certified gold assets.",
+  "data_sources": {
+    "tables": [
+      "fact_offers",
+      "fact_offer_skills",
+      "dim_skill_list"
+    ],
+    "metric_views": [
+      "offer_volume",
+      "offer_work_mode",
+      "offer_salary",
+      "offer_skills",
+      "offer_ai_adoption"
+    ]
+  },
+  "instructions_file": "instructions.md",
+  "sample_questions_file": "sample_questions.json",
+  "joins_file": "joins.json"
+}

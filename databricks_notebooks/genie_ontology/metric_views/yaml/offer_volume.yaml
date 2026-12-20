@@ -1,0 +1,135 @@
+version: 1.1
+source: "${var.catalog}.gold.fact_offers"
+comment: "Job offer volume, hiring entities and recent posting activity under the dashboard salary-range defaults."
+filter: "COALESCE(SalaryMaxAnnual_EUR, 0) BETWEEN 0 AND 20000000"
+dimensions:
+  - name: "country"
+    expr: "location_country"
+    comment: "Country of the job offer as normalized in gold (location_country; empty when unknown)."
+    display_name: "Country"
+    synonyms: ["país", "pais", "nación", "country", "nation"]
+  - name: "region"
+    expr: "location_region"
+    comment: "Region, state or autonomous community of the job offer as normalized in gold."
+    display_name: "Region"
+    synonyms: ["región", "comunidad autónoma", "provincia", "region", "state", "province"]
+  - name: "city"
+    expr: "location_city"
+    comment: "City of the job offer as normalized in gold."
+    display_name: "City"
+    synonyms: ["ciudad", "localidad", "city", "location city"]
+  - name: "role_category"
+    expr: "role_category"
+    comment: "Role category derived from the job title by the gold enrichment rules."
+    display_name: "Role category"
+    synonyms: ["rol", "categoría de rol", "categoría profesional", "role category", "role", "job family"]
+  - name: "posted_date"
+    expr: "posted_date"
+    comment: "Posting date used for analysis; filled from the scrape date when the original date is missing."
+    display_name: "Posting date"
+    synonyms: ["fecha de publicación", "fecha", "posting date", "posted date", "date"]
+    format:
+      type: "date"
+      date_format: "year_month_day"
+      leading_zeros: true
+  - name: "posted_month"
+    expr: "PostedYearMonth"
+    comment: "Posting year and month in yyyy-MM format derived from posted_date."
+    display_name: "Posting month"
+    synonyms: ["mes de publicación", "mes", "posting month", "month", "year month"]
+  - name: "work_mode"
+    expr: "WorkModeBucket"
+    comment: "Work mode bucket of the offer: Remote, Hybrid, On-site or (Not specified)."
+    display_name: "Work mode"
+    synonyms: ["modalidad", "modalidad de trabajo", "tipo de trabajo", "work mode", "remote policy", "workplace type"]
+  - name: "experience_level"
+    expr: "experience_level"
+    comment: "Seniority category inferred for the offer by the gold enrichment rules."
+    display_name: "Experience level"
+    synonyms: ["experiencia", "nivel de experiencia", "seniority", "experience level", "experience"]
+  - name: "source_scraper"
+    expr: "source_scraper"
+    comment: "Source scraper or portal that produced the offer."
+    display_name: "Source"
+    synonyms: ["fuente", "origen", "portal", "source", "scraper"]
+  - name: "company_name"
+    expr: "company_name"
+    comment: "Company name of the job offer as normalized in gold."
+    display_name: "Company"
+    synonyms: ["empresa", "compañía", "compania", "company", "employer", "company name"]
+  - name: "uses_ai"
+    expr: "ai_uses_ai"
+    comment: "Whether the accepted AI extraction marks the offer as using AI; NULL means no extraction or abstention, not false."
+    display_name: "Uses AI"
+    synonyms: ["usa IA", "uso de IA", "menciona IA", "uses AI", "AI usage", "AI"]
+measures:
+  - name: "total_job_offers"
+    expr: "COUNT(*)"
+    comment: "Total number of deduplicated job offers in the current filter context under the default salary range."
+    display_name: "Total job offers"
+    synonyms: ["total de ofertas", "ofertas totales", "número de ofertas", "total job offers", "job offers", "offer count"]
+    format:
+      type: "number"
+      decimal_places:
+        type: "max"
+        places: 0
+  - name: "companies_hiring"
+    expr: "COUNT(DISTINCT CASE WHEN TRIM(COALESCE(company_name, '')) <> '' AND NOT (TRIM(company_name) RLIKE '^[0-9]+([.,][0-9]+)?$') THEN LOWER(TRIM(company_name)) END)"
+    comment: "Distinct non-empty company names excluding pure numeric rating artifacts (dashboard Companies Hiring rule)."
+    display_name: "Companies hiring"
+    synonyms: ["empresas contratando", "empresas que publican", "companies hiring", "hiring companies"]
+    format:
+      type: "number"
+      decimal_places:
+        type: "max"
+        places: 0
+  - name: "countries_hiring"
+    expr: "COUNT(DISTINCT CASE WHEN TRIM(COALESCE(location_country, '')) <> '' THEN LOWER(TRIM(location_country)) END)"
+    comment: "Distinct non-empty countries with at least one offer."
+    display_name: "Countries hiring"
+    synonyms: ["países contratando", "países con ofertas", "countries hiring", "countries with offers"]
+    format:
+      type: "number"
+      decimal_places:
+        type: "max"
+        places: 0
+  - name: "cities_hiring"
+    expr: "COUNT(DISTINCT CASE WHEN TRIM(COALESCE(location_city, '')) <> '' THEN LOWER(TRIM(location_city)) END)"
+    comment: "Distinct non-empty cities with at least one offer (case-insensitive as in the dashboard collation)."
+    display_name: "Cities hiring"
+    synonyms: ["ciudades contratando", "ciudades con ofertas", "cities hiring", "cities with offers"]
+    format:
+      type: "number"
+      decimal_places:
+        type: "max"
+        places: 0
+  - name: "python_offer_share_pct"
+    expr: "100.0 * COUNT(*) FILTER (WHERE array_contains(skills, 'Python')) / NULLIF(COUNT(*), 0)"
+    comment: "Percentage of offers in the current filter context whose deterministic skills array contains Python (filter-respecting denominator COUNT(*)). Global value equals the dashboard Skill Share for the top skill Python; Python-specific because a generic per-skill share with ALL(Dim_SkillList) denominator is not expressible at DBR 17.3."
+    display_name: "Python offer share"
+    synonyms: ["cuota de ofertas con Python", "porcentaje de ofertas con Python", "cuota de Python", "Python offer share", "Python skill share", "share of offers with Python"]
+    format:
+      type: "percentage"
+      decimal_places:
+        type: "max"
+        places: 1
+  - name: "offers_last_7_days"
+    expr: "COUNT(*) FILTER (WHERE posted_date > (SELECT MAX(posted_date) FROM ${var.catalog}.gold.fact_offers) - INTERVAL 7 DAYS)"
+    comment: "Offers posted in the 7 days after the global maximum posted_date of the full offer snapshot (global anchor, not recomputed from query filters)."
+    display_name: "Offers last 7 days (global anchor)"
+    synonyms: ["ofertas últimos 7 días", "ofertas 7 días", "offers last 7 days", "last 7 days offers"]
+    format:
+      type: "number"
+      decimal_places:
+        type: "max"
+        places: 0
+  - name: "offers_last_30_days"
+    expr: "COUNT(*) FILTER (WHERE posted_date > (SELECT MAX(posted_date) FROM ${var.catalog}.gold.fact_offers) - INTERVAL 30 DAYS)"
+    comment: "Offers posted in the 30 days after the global maximum posted_date of the full offer snapshot (global anchor, not recomputed from query filters)."
+    display_name: "Offers last 30 days (global anchor)"
+    synonyms: ["ofertas últimos 30 días", "ofertas 30 días", "offers last 30 days", "last 30 days offers"]
+    format:
+      type: "number"
+      decimal_places:
+        type: "max"
+        places: 0

@@ -1,0 +1,1485 @@
+{
+  "schema_version": 1,
+  "spec": "016-Genie-Ontology",
+  "owner_task": "created in T-01 with measured reference values; metric view/measure references, tolerances and RF-10 mandatory example references finalized in T-03 (2026-12-18); verifier fixes applied in T-03",
+  "data_date": "2026-12-16",
+  "source": "gold/pbi_export",
+  "source_generated_at": "2026-12-16T22:13:24Z",
+  "source_table_rows": {
+    "dim_calendar": 2987,
+    "dim_companies": 13071,
+    "dim_currency": 19,
+    "dim_skill_list": 95,
+    "fact_offer_skills": 63657,
+    "fact_offers": 38886
+  },
+  "export_schema_delta": {
+    "gold_fact_offers_columns": 48,
+    "export_fact_offers_columns": 50,
+    "export_only_columns": [
+      "GeoCountry",
+      "GeoRegion"
+    ],
+    "note": "GeoCountry and GeoRegion are derived in Prepare_PBI_Export.py for the Power BI export (gold/pbi_export/fact_offers.parquet) and are not columns of job_offers.gold.fact_offers. The salary_insights_spain_* KPIs are measured on the export snapshot because the PBIP Salary Insights page filters on these export-only columns; the remaining KPIs use columns present in both schemas.",
+    "gold_geography_columns": [
+      "location_country",
+      "location_region",
+      "location_city"
+    ],
+    "export_derived_columns": [
+      "GeoCountry",
+      "GeoRegion"
+    ],
+    "geography_note": "GeoCountry/GeoRegion are derived in Prepare_PBI_Export.py (same mapping as Prepare_Web_Export.py): GeoCountry normalizes the trimmed location_country (blank or (Not specified) -> (Not specified); CA/FL/PA -> United States; Alemania -> Germany; Austria y Suiza / Austria and Switzerland -> Austria; Oriente Medio y África -> Middle East & Africa); GeoRegion left-joins the trimmed raw (location_country, location_region) pair against REGION_MAP with fallback (Other). On the 2026-12-16 snapshot location_country='Spain' and GeoCountry='Spain' both count 10,973 offers; 507 blank location_country rows map to (Not specified) and 1 'Austria and Switzerland' row maps to Austria. The PBIP Salary Insights page default filter (5-country page filter + GeoSelection Spain + GeoRegion list) selects 9,891 offers, whereas location_country='Spain' alone approximates 10,973 offers."
+  },
+  "measurement": "Measured locally from the read-only gold/pbi_export snapshot (data_date 2026-12-16, generated_at 2026-12-16T22:13:24Z) by replicating the DAX measures in Job_Offers_Dashboard.SemanticModel/definition/tables/Metrics.tmdl and the public dashboard SQL port in docs/dashboard/queries.js; no SQL warehouse, no job, no charge.",
+  "privacy": "Aggregated dashboard references only; no PII, emails, job titles, credentials or internal description text. One public company name (Randstad) appears only as the expected value of the RF-10 company_skill example, not as personal data.",
+  "tolerances": {
+    "exact_count": {
+      "absolute": 0,
+      "note": "integer counts must match exactly"
+    },
+    "percentage_points": {
+      "absolute": 0.1,
+      "note": "percent values are expressed in percentage points (0-100); tolerance +/-0.1 pp"
+    },
+    "eur": {
+      "absolute": 1.0,
+      "note": "EUR amounts tolerance +/-1 EUR for rounding"
+    },
+    "exact_match": {
+      "absolute": 0,
+      "note": "categorical string must match exactly"
+    }
+  },
+  "kpis": [
+    {
+      "id": "total_job_offers",
+      "label": "Total Job Offers (Unique Job Postings)",
+      "definition": "COUNTROWS(Fact_Offers) under the Salary Min/Max what-if defaults (SalaryMaxAnnual_EUR between 0 and 20,000,000; BLANK treated as 0).",
+      "sql": "SELECT COUNT(*) FROM job_offers.gold.fact_offers WHERE COALESCE(SalaryMaxAnnual_EUR, 0) BETWEEN 0 AND 20000000",
+      "value": 38886,
+      "unit": "offers",
+      "tolerance": 0,
+      "measured_from": "gold/pbi_export",
+      "data_date": "2026-12-16",
+      "dashboard_ref": "Market Pulse card 'Total Job Offers' (Metrics[Total Job Offers], Metrics.tmdl); About & Methodology card 'Job Offers'",
+      "notes": "The Market Pulse card carries an Advanced filter on the Show Offer measure whose condition is not serialized in PBIR; the public dashboard port (queries.js) matches the report captures with this definition (verified in spec 015/016 evidence).",
+      "metric_view": "offer_volume",
+      "measure": "total_job_offers"
+    },
+    {
+      "id": "companies_hiring",
+      "label": "Companies Hiring",
+      "definition": "COUNTROWS of distinct non-blank company_name values whose trimmed text is not a pure number (ISERROR(VALUE(SUBSTITUTE(t,'.',','))) OR CONTAINSSTRING(t,' ')); distinct comparison is case-insensitive in the PBIP es-ES collation (approximated with LOWER(TRIM(...))).",
+      "sql": "SELECT COUNT(DISTINCT LOWER(TRIM(company_name))) FROM job_offers.gold.fact_offers WHERE TRIM(COALESCE(company_name, '')) <> '' AND NOT (TRIM(company_name) RLIKE '^[0-9]+([.,][0-9]+)?$')",
+      "value": 13069,
+      "unit": "companies",
+      "tolerance": 0,
+      "measured_from": "gold/pbi_export",
+      "data_date": "2026-12-16",
+      "dashboard_ref": "Market Pulse / About & Methodology card 'Companies Hiring' (Metrics[Companies Hiring])",
+      "notes": "31 pure-numeric company names (520 offer rows, e.g. rating artifacts) are excluded by the DAX rule; exact-case distinct count is the same (13,069).",
+      "metric_view": "offer_volume",
+      "measure": "companies_hiring"
+    },
+    {
+      "id": "countries_hiring",
+      "label": "Countries Hiring",
+      "definition": "DISTINCTCOUNT(location_country) excluding blank strings.",
+      "sql": "SELECT COUNT(DISTINCT LOWER(TRIM(location_country))) FROM job_offers.gold.fact_offers WHERE TRIM(COALESCE(location_country, '')) <> ''",
+      "value": 8,
+      "unit": "countries",
+      "tolerance": 0,
+      "measured_from": "gold/pbi_export",
+      "data_date": "2026-12-16",
+      "dashboard_ref": "About & Methodology card 'Countries' (Metrics[Countries Hiring])",
+      "metric_view": "offer_volume",
+      "measure": "countries_hiring"
+    },
+    {
+      "id": "cities_hiring",
+      "label": "Cities Hiring",
+      "definition": "DISTINCTCOUNT(location_city) excluding blank strings; es-ES collation is case-insensitive (approximated with LOWER(TRIM(...))).",
+      "sql": "SELECT COUNT(DISTINCT LOWER(TRIM(location_city))) FROM job_offers.gold.fact_offers WHERE TRIM(COALESCE(location_city, '')) <> ''",
+      "value": 3666,
+      "unit": "cities",
+      "tolerance": 0,
+      "measured_from": "gold/pbi_export",
+      "data_date": "2026-12-16",
+      "dashboard_ref": "Metrics[Cities Hiring] (model measure; not bound to a page visual)",
+      "notes": "Exact-case distinct count is 3,676; the public dashboard port folds case (3,666) to approximate the es-ES collation. Accent folding is not replicated.",
+      "metric_view": "offer_volume",
+      "measure": "cities_hiring"
+    },
+    {
+      "id": "offers_last_7_days",
+      "label": "Offers Last 7 Days",
+      "definition": "[Total Job Offers] with posted_date > MAX(posted_date) - 7 days; the anchor MAX(posted_date) is computed without the salary what-if range.",
+      "sql": "WITH anchor AS (SELECT MAX(posted_date) AS last_posting_date FROM job_offers.gold.fact_offers) SELECT COUNT(*) FROM job_offers.gold.fact_offers, anchor WHERE COALESCE(SalaryMaxAnnual_EUR, 0) BETWEEN 0 AND 20000000 AND posted_date > anchor.last_posting_date - INTERVAL 7 DAYS",
+      "value": 1638,
+      "unit": "offers",
+      "tolerance": 0,
+      "measured_from": "gold/pbi_export",
+      "data_date": "2026-12-16",
+      "dashboard_ref": "Metrics[Offers Last 7 Days] (model measure; used as filter context of the Market Pulse table)",
+      "metric_view": "offer_volume",
+      "measure": "offers_last_7_days",
+      "notes": "Metric view measure offer_volume.offers_last_7_days uses a global snapshot anchor MAX(posted_date) from the full fact_offers table (strict > MAX(posted_date) - 7 days), not recomputed from query filters (country/role/month); filtered slices can differ from the dashboard DAX LastValid filter context."
+    },
+    {
+      "id": "offers_last_30_days",
+      "label": "Offers Last 30 Days",
+      "definition": "[Total Job Offers] with posted_date > MAX(posted_date) - 30 days; the anchor MAX(posted_date) is computed without the salary what-if range.",
+      "sql": "WITH anchor AS (SELECT MAX(posted_date) AS last_posting_date FROM job_offers.gold.fact_offers) SELECT COUNT(*) FROM job_offers.gold.fact_offers, anchor WHERE COALESCE(SalaryMaxAnnual_EUR, 0) BETWEEN 0 AND 20000000 AND posted_date > anchor.last_posting_date - INTERVAL 30 DAYS",
+      "value": 7903,
+      "unit": "offers",
+      "tolerance": 0,
+      "measured_from": "gold/pbi_export",
+      "data_date": "2026-12-16",
+      "dashboard_ref": "About & Methodology card 'Last 30 Days' (Metrics[Offers Last 30 Days])",
+      "metric_view": "offer_volume",
+      "measure": "offers_last_30_days",
+      "notes": "Metric view measure offer_volume.offers_last_30_days uses a global snapshot anchor MAX(posted_date) from the full fact_offers table (strict > MAX(posted_date) - 30 days), not recomputed from query filters (country/role/month); filtered slices can differ from the dashboard DAX LastValid filter context."
+    },
+    {
+      "id": "remote_offers",
+      "label": "Remote Offers",
+      "definition": "[Total Job Offers] where WorkModeBucket = 'Remote'.",
+      "sql": "SELECT COUNT(*) FROM job_offers.gold.fact_offers WHERE COALESCE(SalaryMaxAnnual_EUR, 0) BETWEEN 0 AND 20000000 AND WorkModeBucket = 'Remote'",
+      "value": 6637,
+      "unit": "offers",
+      "tolerance": 0,
+      "measured_from": "gold/pbi_export",
+      "data_date": "2026-12-16",
+      "dashboard_ref": "Metrics[Remote Offers]",
+      "metric_view": "offer_work_mode",
+      "measure": "remote_offers"
+    },
+    {
+      "id": "hybrid_offers",
+      "label": "Hybrid Offers",
+      "definition": "[Total Job Offers] where WorkModeBucket = 'Hybrid'.",
+      "sql": "SELECT COUNT(*) FROM job_offers.gold.fact_offers WHERE COALESCE(SalaryMaxAnnual_EUR, 0) BETWEEN 0 AND 20000000 AND WorkModeBucket = 'Hybrid'",
+      "value": 6885,
+      "unit": "offers",
+      "tolerance": 0,
+      "measured_from": "gold/pbi_export",
+      "data_date": "2026-12-16",
+      "dashboard_ref": "Metrics[Hybrid Offers]",
+      "metric_view": "offer_work_mode",
+      "measure": "hybrid_offers"
+    },
+    {
+      "id": "on_site_offers",
+      "label": "On-site Offers",
+      "definition": "[Total Job Offers] where WorkModeBucket = 'On-site'.",
+      "sql": "SELECT COUNT(*) FROM job_offers.gold.fact_offers WHERE COALESCE(SalaryMaxAnnual_EUR, 0) BETWEEN 0 AND 20000000 AND WorkModeBucket = 'On-site'",
+      "value": 3433,
+      "unit": "offers",
+      "tolerance": 0,
+      "measured_from": "gold/pbi_export",
+      "data_date": "2026-12-16",
+      "dashboard_ref": "Derived from Metrics[On-site Share] numerator",
+      "metric_view": "offer_work_mode",
+      "measure": "on_site_offers"
+    },
+    {
+      "id": "remote_share_pct",
+      "label": "Remote Share",
+      "definition": "DIVIDE(Remote Offers, Total Job Offers) * 100.",
+      "sql": "SELECT 100.0 * COUNT(*) FILTER (WHERE WorkModeBucket = 'Remote') / NULLIF(COUNT(*), 0) FROM job_offers.gold.fact_offers WHERE COALESCE(SalaryMaxAnnual_EUR, 0) BETWEEN 0 AND 20000000",
+      "value": 17.0678,
+      "unit": "percentage_points",
+      "tolerance": 0.1,
+      "measured_from": "gold/pbi_export",
+      "data_date": "2026-12-16",
+      "dashboard_ref": "Metrics[Remote Share]",
+      "metric_view": "offer_work_mode",
+      "measure": "remote_share_pct"
+    },
+    {
+      "id": "hybrid_share_pct",
+      "label": "Hybrid Share",
+      "definition": "DIVIDE(Hybrid Offers, Total Job Offers) * 100.",
+      "sql": "SELECT 100.0 * COUNT(*) FILTER (WHERE WorkModeBucket = 'Hybrid') / NULLIF(COUNT(*), 0) FROM job_offers.gold.fact_offers WHERE COALESCE(SalaryMaxAnnual_EUR, 0) BETWEEN 0 AND 20000000",
+      "value": 17.7056,
+      "unit": "percentage_points",
+      "tolerance": 0.1,
+      "measured_from": "gold/pbi_export",
+      "data_date": "2026-12-16",
+      "dashboard_ref": "Metrics[Hybrid Share]",
+      "metric_view": "offer_work_mode",
+      "measure": "hybrid_share_pct"
+    },
+    {
+      "id": "on_site_share_pct",
+      "label": "On-site Share",
+      "definition": "DIVIDE(On-site Offers, Total Job Offers) * 100.",
+      "sql": "SELECT 100.0 * COUNT(*) FILTER (WHERE WorkModeBucket = 'On-site') / NULLIF(COUNT(*), 0) FROM job_offers.gold.fact_offers WHERE COALESCE(SalaryMaxAnnual_EUR, 0) BETWEEN 0 AND 20000000",
+      "value": 8.8284,
+      "unit": "percentage_points",
+      "tolerance": 0.1,
+      "measured_from": "gold/pbi_export",
+      "data_date": "2026-12-16",
+      "dashboard_ref": "Metrics[On-site Share]",
+      "metric_view": "offer_work_mode",
+      "measure": "on_site_share_pct"
+    },
+    {
+      "id": "remote_friendly_share_pct",
+      "label": "Remote-Friendly Share",
+      "definition": "DIVIDE(Remote Offers + Hybrid Offers, Total Job Offers) * 100.",
+      "sql": "SELECT 100.0 * COUNT(*) FILTER (WHERE WorkModeBucket IN ('Remote', 'Hybrid')) / NULLIF(COUNT(*), 0) FROM job_offers.gold.fact_offers WHERE COALESCE(SalaryMaxAnnual_EUR, 0) BETWEEN 0 AND 20000000",
+      "value": 34.7734,
+      "unit": "percentage_points",
+      "tolerance": 0.1,
+      "measured_from": "gold/pbi_export",
+      "data_date": "2026-12-16",
+      "dashboard_ref": "Market Pulse / About & Methodology card 'Remote-Friendly Share' (Metrics[Remote-Friendly Share])",
+      "metric_view": "offer_work_mode",
+      "measure": "remote_friendly_share_pct"
+    },
+    {
+      "id": "offers_with_salary",
+      "label": "Offers With Salary",
+      "definition": "[Total Job Offers] where SalaryMidAnnual_EUR > 0, SalaryMidAnnual_EUR <= 1,000,000 and COALESCE(SalaryMinAnnual_EUR,0) <= COALESCE(SalaryMaxAnnual_EUR,0).",
+      "sql": "SELECT COUNT(*) FROM job_offers.gold.fact_offers WHERE COALESCE(SalaryMaxAnnual_EUR, 0) BETWEEN 0 AND 20000000 AND SalaryMidAnnual_EUR > 0 AND SalaryMidAnnual_EUR <= 1000000 AND COALESCE(SalaryMinAnnual_EUR, 0) <= COALESCE(SalaryMaxAnnual_EUR, 0)",
+      "value": 11433,
+      "unit": "offers",
+      "tolerance": 0,
+      "measured_from": "gold/pbi_export",
+      "data_date": "2026-12-16",
+      "dashboard_ref": "Metrics[Offers With Salary] (numerator of Salary Disclosure Rate)",
+      "metric_view": "offer_salary",
+      "measure": "offers_with_salary"
+    },
+    {
+      "id": "salary_disclosure_rate_pct",
+      "label": "Salary Disclosure Rate",
+      "definition": "DIVIDE(Offers With Salary, Total Job Offers) * 100.",
+      "sql": "SELECT 100.0 * COUNT(*) FILTER (WHERE SalaryMidAnnual_EUR > 0 AND SalaryMidAnnual_EUR <= 1000000 AND COALESCE(SalaryMinAnnual_EUR, 0) <= COALESCE(SalaryMaxAnnual_EUR, 0)) / NULLIF(COUNT(*), 0) FROM job_offers.gold.fact_offers WHERE COALESCE(SalaryMaxAnnual_EUR, 0) BETWEEN 0 AND 20000000",
+      "value": 29.4013,
+      "unit": "percentage_points",
+      "tolerance": 0.1,
+      "measured_from": "gold/pbi_export",
+      "data_date": "2026-12-16",
+      "dashboard_ref": "Market Pulse card and About & Methodology card '% with Salary' (Metrics[Salary Disclosure Rate])",
+      "metric_view": "offer_salary",
+      "measure": "salary_disclosure_rate_pct"
+    },
+    {
+      "id": "avg_mid_salary_eur",
+      "label": "Avg Mid Salary EUR",
+      "definition": "AVERAGE(SalaryMidAnnual_EUR) over offers with SalaryMidAnnual_EUR > 0, <= 1,000,000 and min <= max (no salary what-if range).",
+      "sql": "SELECT AVG(SalaryMidAnnual_EUR) FROM job_offers.gold.fact_offers WHERE SalaryMidAnnual_EUR > 0 AND SalaryMidAnnual_EUR <= 1000000 AND COALESCE(SalaryMinAnnual_EUR, 0) <= COALESCE(SalaryMaxAnnual_EUR, 0)",
+      "value": 78976.02,
+      "unit": "EUR",
+      "tolerance": 1.0,
+      "measured_from": "gold/pbi_export",
+      "data_date": "2026-12-16",
+      "dashboard_ref": "Salary Insights card 'Avg Mid Salary' (Metrics[Avg Mid Salary EUR])",
+      "metric_view": "offer_salary",
+      "measure": "avg_mid_salary_eur"
+    },
+    {
+      "id": "median_mid_salary_eur",
+      "label": "Median Mid Salary EUR",
+      "definition": "MEDIAN(SalaryMidAnnual_EUR) over offers with SalaryMidAnnual_EUR > 0, <= 1,000,000 and min <= max (no salary what-if range).",
+      "sql": "SELECT MEDIAN(SalaryMidAnnual_EUR) FROM job_offers.gold.fact_offers WHERE SalaryMidAnnual_EUR > 0 AND SalaryMidAnnual_EUR <= 1000000 AND COALESCE(SalaryMinAnnual_EUR, 0) <= COALESCE(SalaryMaxAnnual_EUR, 0)",
+      "value": 70250.0,
+      "unit": "EUR",
+      "tolerance": 1.0,
+      "measured_from": "gold/pbi_export",
+      "data_date": "2026-12-16",
+      "dashboard_ref": "Salary Insights card 'Median Mid Salary' (Metrics[Median Mid Salary EUR])",
+      "notes": "Global (unfiltered) context: public web dashboard Salary Insights default. The Power BI Salary Insights page defaults to Spain (see salary_insights_spain_* entries).",
+      "metric_view": "offer_salary",
+      "measure": "median_mid_salary_eur"
+    },
+    {
+      "id": "p25_mid_salary_eur",
+      "label": "P25 Mid Salary EUR",
+      "definition": "PERCENTILE.INC(SalaryMidAnnual_EUR, 0.25) over offers with SalaryMidAnnual_EUR > 0, <= 1,000,000 and min <= max.",
+      "sql": "SELECT PERCENTILE_CONT(0.25) WITHIN GROUP (ORDER BY SalaryMidAnnual_EUR) FROM job_offers.gold.fact_offers WHERE SalaryMidAnnual_EUR > 0 AND SalaryMidAnnual_EUR <= 1000000 AND COALESCE(SalaryMinAnnual_EUR, 0) <= COALESCE(SalaryMaxAnnual_EUR, 0)",
+      "value": 48073.0,
+      "unit": "EUR",
+      "tolerance": 1.0,
+      "measured_from": "gold/pbi_export",
+      "data_date": "2026-12-16",
+      "dashboard_ref": "Salary Insights card 'P25 Mid Salary' (Metrics[P25 Mid Salary EUR])",
+      "metric_view": "offer_salary",
+      "measure": "p25_mid_salary_eur"
+    },
+    {
+      "id": "p75_mid_salary_eur",
+      "label": "P75 Mid Salary EUR",
+      "definition": "PERCENTILE.INC(SalaryMidAnnual_EUR, 0.75) over offers with SalaryMidAnnual_EUR > 0, <= 1,000,000 and min <= max.",
+      "sql": "SELECT PERCENTILE_CONT(0.75) WITHIN GROUP (ORDER BY SalaryMidAnnual_EUR) FROM job_offers.gold.fact_offers WHERE SalaryMidAnnual_EUR > 0 AND SalaryMidAnnual_EUR <= 1000000 AND COALESCE(SalaryMinAnnual_EUR, 0) <= COALESCE(SalaryMaxAnnual_EUR, 0)",
+      "value": 99259.59,
+      "unit": "EUR",
+      "tolerance": 1.0,
+      "measured_from": "gold/pbi_export",
+      "data_date": "2026-12-16",
+      "dashboard_ref": "Salary Insights card 'P75 Mid Salary' (Metrics[P75 Mid Salary EUR])",
+      "metric_view": "offer_salary",
+      "measure": "p75_mid_salary_eur"
+    },
+    {
+      "id": "avg_min_salary_eur",
+      "label": "Avg Min Salary EUR",
+      "definition": "AVERAGE(SalaryMinAnnual_EUR) over offers with both min and max in (0, 1,000,000] and min <= max.",
+      "sql": "SELECT AVG(SalaryMinAnnual_EUR) FROM job_offers.gold.fact_offers WHERE COALESCE(SalaryMinAnnual_EUR, 0) > 0 AND COALESCE(SalaryMinAnnual_EUR, 0) <= 1000000 AND COALESCE(SalaryMaxAnnual_EUR, 0) > 0 AND COALESCE(SalaryMaxAnnual_EUR, 0) <= 1000000 AND COALESCE(SalaryMinAnnual_EUR, 0) <= COALESCE(SalaryMaxAnnual_EUR, 0)",
+      "value": 66968.75,
+      "unit": "EUR",
+      "tolerance": 1.0,
+      "measured_from": "gold/pbi_export",
+      "data_date": "2026-12-16",
+      "dashboard_ref": "Metrics[Avg Min Salary EUR]",
+      "metric_view": "offer_salary",
+      "measure": "avg_min_salary_eur"
+    },
+    {
+      "id": "avg_max_salary_eur",
+      "label": "Avg Max Salary EUR",
+      "definition": "AVERAGE(SalaryMaxAnnual_EUR) over offers with both min and max in (0, 1,000,000] and min <= max.",
+      "sql": "SELECT AVG(SalaryMaxAnnual_EUR) FROM job_offers.gold.fact_offers WHERE COALESCE(SalaryMinAnnual_EUR, 0) > 0 AND COALESCE(SalaryMinAnnual_EUR, 0) <= 1000000 AND COALESCE(SalaryMaxAnnual_EUR, 0) > 0 AND COALESCE(SalaryMaxAnnual_EUR, 0) <= 1000000 AND COALESCE(SalaryMinAnnual_EUR, 0) <= COALESCE(SalaryMaxAnnual_EUR, 0)",
+      "value": 90983.29,
+      "unit": "EUR",
+      "tolerance": 1.0,
+      "measured_from": "gold/pbi_export",
+      "data_date": "2026-12-16",
+      "dashboard_ref": "Metrics[Avg Max Salary EUR]",
+      "metric_view": "offer_salary",
+      "measure": "avg_max_salary_eur"
+    },
+    {
+      "id": "median_min_salary_eur",
+      "label": "Median Min Salary EUR",
+      "definition": "MEDIAN(SalaryMinAnnual_EUR) over offers with both min and max in (0, 1,000,000] and min <= max.",
+      "sql": "SELECT MEDIAN(SalaryMinAnnual_EUR) FROM job_offers.gold.fact_offers WHERE COALESCE(SalaryMinAnnual_EUR, 0) > 0 AND COALESCE(SalaryMinAnnual_EUR, 0) <= 1000000 AND COALESCE(SalaryMaxAnnual_EUR, 0) > 0 AND COALESCE(SalaryMaxAnnual_EUR, 0) <= 1000000 AND COALESCE(SalaryMinAnnual_EUR, 0) <= COALESCE(SalaryMaxAnnual_EUR, 0)",
+      "value": 59572.36,
+      "unit": "EUR",
+      "tolerance": 1.0,
+      "measured_from": "gold/pbi_export",
+      "data_date": "2026-12-16",
+      "dashboard_ref": "Metrics[Median Min Salary EUR]",
+      "metric_view": "offer_salary",
+      "measure": "median_min_salary_eur"
+    },
+    {
+      "id": "median_max_salary_eur",
+      "label": "Median Max Salary EUR",
+      "definition": "MEDIAN(SalaryMaxAnnual_EUR) over offers with both min and max in (0, 1,000,000] and min <= max.",
+      "sql": "SELECT MEDIAN(SalaryMaxAnnual_EUR) FROM job_offers.gold.fact_offers WHERE COALESCE(SalaryMinAnnual_EUR, 0) > 0 AND COALESCE(SalaryMinAnnual_EUR, 0) <= 1000000 AND COALESCE(SalaryMaxAnnual_EUR, 0) > 0 AND COALESCE(SalaryMaxAnnual_EUR, 0) <= 1000000 AND COALESCE(SalaryMinAnnual_EUR, 0) <= COALESCE(SalaryMaxAnnual_EUR, 0)",
+      "value": 80536.91,
+      "unit": "EUR",
+      "tolerance": 1.0,
+      "measured_from": "gold/pbi_export",
+      "data_date": "2026-12-16",
+      "dashboard_ref": "Metrics[Median Max Salary EUR]",
+      "metric_view": "offer_salary",
+      "measure": "median_max_salary_eur"
+    },
+    {
+      "id": "salary_insights_spain_total_offers",
+      "label": "Total Job Offers (Salary Insights default context)",
+      "definition": "Measured on the export snapshot gold/pbi_export/fact_offers.parquet (logical table `export.fact_offers`; includes the export-only columns GeoCountry and GeoRegion derived by Prepare_PBI_Export.py, which are not columns of job_offers.gold.fact_offers). [Total Job Offers] under the Salary Insights page default filters: Geo Selection = Spain (Fact_Offers.GeoCountry = 'Spain' via Dim_Country) AND Dim_Geo.Country IN (Ireland, Netherlands, Spain, Switzerland, United States) via Fact_Offers.GeoRegion -> Dim_Geo.Region. GeoRegion filter list: the 72 Dim_Geo regions of those five countries from Job_Offers_Dashboard.SemanticModel/definition/tables/Dim_Geo.tmdl (explicit list in sql).",
+      "sql": "SELECT COUNT(*) FROM export.fact_offers WHERE COALESCE(SalaryMaxAnnual_EUR, 0) BETWEEN 0 AND 20000000 AND GeoCountry = 'Spain' AND GeoRegion IN ('Madrid', 'Catalonia', 'Valencia', 'Sevilla', 'Basque Country', 'Málaga', 'Zaragoza', 'Granada', 'Pontevedra', 'Murcia', 'Islas Baleares', 'Las Palmas', 'Santa Cruz de Tenerife', 'A Coruña', 'Asturias', 'Cantabria', 'Navarra', 'La Rioja', 'Valladolid', 'Alicante', 'Córdoba', 'Salamanca', 'Burgos', 'Dublin', 'Cork', 'Galway', 'Limerick', 'Waterford', 'Kilkenny', 'Sligo', 'Louth', 'Westmeath', 'Kerry', 'Clare', 'Wexford', 'North Holland', 'South Holland', 'Utrecht', 'North Brabant', 'Groningen', 'Gelderland', 'Limburg', 'Overijssel', 'Flevoland', 'Zurich', 'Geneva', 'Basel-Stadt', 'Bern', 'Vaud', 'Lucerne', 'St. Gallen', 'Ticino', 'Zug', 'Fribourg', 'Neuchâtel', 'New York', 'California', 'Illinois', 'Texas', 'Arizona', 'Pennsylvania', 'Washington', 'Colorado', 'District of Columbia', 'Massachusetts', 'Florida', 'Georgia', 'Michigan', 'Minnesota', 'Nevada', 'Oregon', 'Tennessee')",
+      "value": 9891,
+      "unit": "offers",
+      "tolerance": 0,
+      "measured_from": "gold/pbi_export",
+      "data_date": "2026-12-16",
+      "dashboard_ref": "Salary Insights page default context (page filter + Geo Selection slicer default = Spain)",
+      "notes": "Faithful PBIP context (9,891). A GeoCountry='Spain'-only approximation (as used for the public web dashboard country selector) gives 10,973 offers; the page filter excludes 1,082 Spain rows whose GeoRegion is not in the 72 Dim_Geo regions (mainly '(Country)' 607 and '(Other)' 474, plus 'Toledo' 1). Export-only context: GeoCountry and GeoRegion are derived only in Prepare_PBI_Export.py from trimmed location_country/location_region (REGION_MAP left join with fallback (Other); blanks and (Not specified) -> (Not specified); CA/FL/PA -> United States; Alemania -> Germany; Austria y Suiza / Austria and Switzerland -> Austria; Oriente Medio y África -> Middle East & Africa) and are not columns of gold.fact_offers. No gold metric view reproduces the faithful page filter exactly; the metric views expose global measures with country/region/city dimensions (filtering country='Spain' on offer_salary gives the country-level approximation without the 5-country GeoRegion page filter).",
+      "source_table": "gold/pbi_export/fact_offers.parquet",
+      "source_columns": [
+        "GeoCountry",
+        "GeoRegion"
+      ],
+      "metric_view": null,
+      "measure": null
+    },
+    {
+      "id": "salary_insights_spain_salary_disclosure_rate_pct",
+      "label": "Salary Disclosure Rate (Salary Insights default context)",
+      "definition": "Measured on the export snapshot gold/pbi_export/fact_offers.parquet (logical table `export.fact_offers`; includes the export-only columns GeoCountry and GeoRegion derived by Prepare_PBI_Export.py, which are not columns of job_offers.gold.fact_offers). DIVIDE(Offers With Salary, Total Job Offers) * 100 under the Salary Insights default filters (Spain + 5-country page filter, explicit GeoRegion list in sql).",
+      "sql": "SELECT 100.0 * COUNT(*) FILTER (WHERE SalaryMidAnnual_EUR > 0 AND SalaryMidAnnual_EUR <= 1000000 AND COALESCE(SalaryMinAnnual_EUR, 0) <= COALESCE(SalaryMaxAnnual_EUR, 0)) / NULLIF(COUNT(*), 0) FROM export.fact_offers WHERE COALESCE(SalaryMaxAnnual_EUR, 0) BETWEEN 0 AND 20000000 AND GeoCountry = 'Spain' AND GeoRegion IN ('Madrid', 'Catalonia', 'Valencia', 'Sevilla', 'Basque Country', 'Málaga', 'Zaragoza', 'Granada', 'Pontevedra', 'Murcia', 'Islas Baleares', 'Las Palmas', 'Santa Cruz de Tenerife', 'A Coruña', 'Asturias', 'Cantabria', 'Navarra', 'La Rioja', 'Valladolid', 'Alicante', 'Córdoba', 'Salamanca', 'Burgos', 'Dublin', 'Cork', 'Galway', 'Limerick', 'Waterford', 'Kilkenny', 'Sligo', 'Louth', 'Westmeath', 'Kerry', 'Clare', 'Wexford', 'North Holland', 'South Holland', 'Utrecht', 'North Brabant', 'Groningen', 'Gelderland', 'Limburg', 'Overijssel', 'Flevoland', 'Zurich', 'Geneva', 'Basel-Stadt', 'Bern', 'Vaud', 'Lucerne', 'St. Gallen', 'Ticino', 'Zug', 'Fribourg', 'Neuchâtel', 'New York', 'California', 'Illinois', 'Texas', 'Arizona', 'Pennsylvania', 'Washington', 'Colorado', 'District of Columbia', 'Massachusetts', 'Florida', 'Georgia', 'Michigan', 'Minnesota', 'Nevada', 'Oregon', 'Tennessee')",
+      "value": 17.1975,
+      "unit": "percentage_points",
+      "tolerance": 0.1,
+      "measured_from": "gold/pbi_export",
+      "data_date": "2026-12-16",
+      "dashboard_ref": "Salary Insights card 'Salary Disclosure Rate'",
+      "notes": "GeoCountry='Spain'-only approximation gives 15.82%; faithful PBIP page context gives 17.20% (1,701 of 9,891 offers). Export-only context: GeoCountry and GeoRegion are derived only in Prepare_PBI_Export.py from trimmed location_country/location_region (REGION_MAP left join with fallback (Other); blanks and (Not specified) -> (Not specified); CA/FL/PA -> United States; Alemania -> Germany; Austria y Suiza / Austria and Switzerland -> Austria; Oriente Medio y África -> Middle East & Africa) and are not columns of gold.fact_offers. No gold metric view reproduces the faithful page filter exactly; the metric views expose global measures with country/region/city dimensions (filtering country='Spain' on offer_salary gives the country-level approximation without the 5-country GeoRegion page filter).",
+      "source_table": "gold/pbi_export/fact_offers.parquet",
+      "source_columns": [
+        "GeoCountry",
+        "GeoRegion"
+      ],
+      "metric_view": null,
+      "measure": null
+    },
+    {
+      "id": "salary_insights_spain_avg_mid_salary_eur",
+      "label": "Avg Mid Salary EUR (Salary Insights default context)",
+      "definition": "Measured on the export snapshot gold/pbi_export/fact_offers.parquet (logical table `export.fact_offers`; includes the export-only columns GeoCountry and GeoRegion derived by Prepare_PBI_Export.py, which are not columns of job_offers.gold.fact_offers). Avg Mid Salary EUR under the Salary Insights default filters (Spain + 5-country page filter, explicit GeoRegion list in sql).",
+      "sql": "SELECT AVG(SalaryMidAnnual_EUR) FROM export.fact_offers WHERE SalaryMidAnnual_EUR > 0 AND SalaryMidAnnual_EUR <= 1000000 AND COALESCE(SalaryMinAnnual_EUR, 0) <= COALESCE(SalaryMaxAnnual_EUR, 0) AND GeoCountry = 'Spain' AND GeoRegion IN ('Madrid', 'Catalonia', 'Valencia', 'Sevilla', 'Basque Country', 'Málaga', 'Zaragoza', 'Granada', 'Pontevedra', 'Murcia', 'Islas Baleares', 'Las Palmas', 'Santa Cruz de Tenerife', 'A Coruña', 'Asturias', 'Cantabria', 'Navarra', 'La Rioja', 'Valladolid', 'Alicante', 'Córdoba', 'Salamanca', 'Burgos', 'Dublin', 'Cork', 'Galway', 'Limerick', 'Waterford', 'Kilkenny', 'Sligo', 'Louth', 'Westmeath', 'Kerry', 'Clare', 'Wexford', 'North Holland', 'South Holland', 'Utrecht', 'North Brabant', 'Groningen', 'Gelderland', 'Limburg', 'Overijssel', 'Flevoland', 'Zurich', 'Geneva', 'Basel-Stadt', 'Bern', 'Vaud', 'Lucerne', 'St. Gallen', 'Ticino', 'Zug', 'Fribourg', 'Neuchâtel', 'New York', 'California', 'Illinois', 'Texas', 'Arizona', 'Pennsylvania', 'Washington', 'Colorado', 'District of Columbia', 'Massachusetts', 'Florida', 'Georgia', 'Michigan', 'Minnesota', 'Nevada', 'Oregon', 'Tennessee')",
+      "value": 33275.47,
+      "unit": "EUR",
+      "tolerance": 1.0,
+      "measured_from": "gold/pbi_export",
+      "data_date": "2026-12-16",
+      "dashboard_ref": "Salary Insights card 'Avg Mid Salary'",
+      "notes": "GeoCountry='Spain'-only approximation gives 33,453.54 EUR; faithful context gives 33,275.47 EUR. Export-only context: GeoCountry and GeoRegion are derived only in Prepare_PBI_Export.py from trimmed location_country/location_region (REGION_MAP left join with fallback (Other); blanks and (Not specified) -> (Not specified); CA/FL/PA -> United States; Alemania -> Germany; Austria y Suiza / Austria and Switzerland -> Austria; Oriente Medio y África -> Middle East & Africa) and are not columns of gold.fact_offers. No gold metric view reproduces the faithful page filter exactly; the metric views expose global measures with country/region/city dimensions (filtering country='Spain' on offer_salary gives the country-level approximation without the 5-country GeoRegion page filter).",
+      "source_table": "gold/pbi_export/fact_offers.parquet",
+      "source_columns": [
+        "GeoCountry",
+        "GeoRegion"
+      ],
+      "metric_view": null,
+      "measure": null
+    },
+    {
+      "id": "salary_insights_spain_median_mid_salary_eur",
+      "label": "Median Mid Salary EUR (Salary Insights default context)",
+      "definition": "Measured on the export snapshot gold/pbi_export/fact_offers.parquet (logical table `export.fact_offers`; includes the export-only columns GeoCountry and GeoRegion derived by Prepare_PBI_Export.py, which are not columns of job_offers.gold.fact_offers). Median Mid Salary EUR under the Salary Insights default filters (Spain + 5-country page filter, explicit GeoRegion list in sql).",
+      "sql": "SELECT MEDIAN(SalaryMidAnnual_EUR) FROM export.fact_offers WHERE SalaryMidAnnual_EUR > 0 AND SalaryMidAnnual_EUR <= 1000000 AND COALESCE(SalaryMinAnnual_EUR, 0) <= COALESCE(SalaryMaxAnnual_EUR, 0) AND GeoCountry = 'Spain' AND GeoRegion IN ('Madrid', 'Catalonia', 'Valencia', 'Sevilla', 'Basque Country', 'Málaga', 'Zaragoza', 'Granada', 'Pontevedra', 'Murcia', 'Islas Baleares', 'Las Palmas', 'Santa Cruz de Tenerife', 'A Coruña', 'Asturias', 'Cantabria', 'Navarra', 'La Rioja', 'Valladolid', 'Alicante', 'Córdoba', 'Salamanca', 'Burgos', 'Dublin', 'Cork', 'Galway', 'Limerick', 'Waterford', 'Kilkenny', 'Sligo', 'Louth', 'Westmeath', 'Kerry', 'Clare', 'Wexford', 'North Holland', 'South Holland', 'Utrecht', 'North Brabant', 'Groningen', 'Gelderland', 'Limburg', 'Overijssel', 'Flevoland', 'Zurich', 'Geneva', 'Basel-Stadt', 'Bern', 'Vaud', 'Lucerne', 'St. Gallen', 'Ticino', 'Zug', 'Fribourg', 'Neuchâtel', 'New York', 'California', 'Illinois', 'Texas', 'Arizona', 'Pennsylvania', 'Washington', 'Colorado', 'District of Columbia', 'Massachusetts', 'Florida', 'Georgia', 'Michigan', 'Minnesota', 'Nevada', 'Oregon', 'Tennessee')",
+      "value": 30500.0,
+      "unit": "EUR",
+      "tolerance": 1.0,
+      "measured_from": "gold/pbi_export",
+      "data_date": "2026-12-16",
+      "dashboard_ref": "Salary Insights card 'Median Mid Salary'",
+      "notes": "Same value (30,500 EUR) under the GeoCountry='Spain'-only approximation. Export-only context: GeoCountry and GeoRegion are derived only in Prepare_PBI_Export.py from trimmed location_country/location_region (REGION_MAP left join with fallback (Other); blanks and (Not specified) -> (Not specified); CA/FL/PA -> United States; Alemania -> Germany; Austria y Suiza / Austria and Switzerland -> Austria; Oriente Medio y África -> Middle East & Africa) and are not columns of gold.fact_offers. No gold metric view reproduces the faithful page filter exactly; the metric views expose global measures with country/region/city dimensions (filtering country='Spain' on offer_salary gives the country-level approximation without the 5-country GeoRegion page filter).",
+      "source_table": "gold/pbi_export/fact_offers.parquet",
+      "source_columns": [
+        "GeoCountry",
+        "GeoRegion"
+      ],
+      "metric_view": null,
+      "measure": null
+    },
+    {
+      "id": "salary_insights_spain_p25_mid_salary_eur",
+      "label": "P25 Mid Salary EUR (Salary Insights default context)",
+      "definition": "Measured on the export snapshot gold/pbi_export/fact_offers.parquet (logical table `export.fact_offers`; includes the export-only columns GeoCountry and GeoRegion derived by Prepare_PBI_Export.py, which are not columns of job_offers.gold.fact_offers). P25 Mid Salary EUR under the Salary Insights default filters (Spain + 5-country page filter, explicit GeoRegion list in sql).",
+      "sql": "SELECT PERCENTILE_CONT(0.25) WITHIN GROUP (ORDER BY SalaryMidAnnual_EUR) FROM export.fact_offers WHERE SalaryMidAnnual_EUR > 0 AND SalaryMidAnnual_EUR <= 1000000 AND COALESCE(SalaryMinAnnual_EUR, 0) <= COALESCE(SalaryMaxAnnual_EUR, 0) AND GeoCountry = 'Spain' AND GeoRegion IN ('Madrid', 'Catalonia', 'Valencia', 'Sevilla', 'Basque Country', 'Málaga', 'Zaragoza', 'Granada', 'Pontevedra', 'Murcia', 'Islas Baleares', 'Las Palmas', 'Santa Cruz de Tenerife', 'A Coruña', 'Asturias', 'Cantabria', 'Navarra', 'La Rioja', 'Valladolid', 'Alicante', 'Córdoba', 'Salamanca', 'Burgos', 'Dublin', 'Cork', 'Galway', 'Limerick', 'Waterford', 'Kilkenny', 'Sligo', 'Louth', 'Westmeath', 'Kerry', 'Clare', 'Wexford', 'North Holland', 'South Holland', 'Utrecht', 'North Brabant', 'Groningen', 'Gelderland', 'Limburg', 'Overijssel', 'Flevoland', 'Zurich', 'Geneva', 'Basel-Stadt', 'Bern', 'Vaud', 'Lucerne', 'St. Gallen', 'Ticino', 'Zug', 'Fribourg', 'Neuchâtel', 'New York', 'California', 'Illinois', 'Texas', 'Arizona', 'Pennsylvania', 'Washington', 'Colorado', 'District of Columbia', 'Massachusetts', 'Florida', 'Georgia', 'Michigan', 'Minnesota', 'Nevada', 'Oregon', 'Tennessee')",
+      "value": 22500.0,
+      "unit": "EUR",
+      "tolerance": 1.0,
+      "measured_from": "gold/pbi_export",
+      "data_date": "2026-12-16",
+      "dashboard_ref": "Salary Insights card 'P25 Mid Salary'",
+      "notes": "Same value (22,500 EUR) under the GeoCountry='Spain'-only approximation. Export-only context: GeoCountry and GeoRegion are derived only in Prepare_PBI_Export.py from trimmed location_country/location_region (REGION_MAP left join with fallback (Other); blanks and (Not specified) -> (Not specified); CA/FL/PA -> United States; Alemania -> Germany; Austria y Suiza / Austria and Switzerland -> Austria; Oriente Medio y África -> Middle East & Africa) and are not columns of gold.fact_offers. No gold metric view reproduces the faithful page filter exactly; the metric views expose global measures with country/region/city dimensions (filtering country='Spain' on offer_salary gives the country-level approximation without the 5-country GeoRegion page filter).",
+      "source_table": "gold/pbi_export/fact_offers.parquet",
+      "source_columns": [
+        "GeoCountry",
+        "GeoRegion"
+      ],
+      "metric_view": null,
+      "measure": null
+    },
+    {
+      "id": "salary_insights_spain_p75_mid_salary_eur",
+      "label": "P75 Mid Salary EUR (Salary Insights default context)",
+      "definition": "Measured on the export snapshot gold/pbi_export/fact_offers.parquet (logical table `export.fact_offers`; includes the export-only columns GeoCountry and GeoRegion derived by Prepare_PBI_Export.py, which are not columns of job_offers.gold.fact_offers). P75 Mid Salary EUR under the Salary Insights default filters (Spain + 5-country page filter, explicit GeoRegion list in sql).",
+      "sql": "SELECT PERCENTILE_CONT(0.75) WITHIN GROUP (ORDER BY SalaryMidAnnual_EUR) FROM export.fact_offers WHERE SalaryMidAnnual_EUR > 0 AND SalaryMidAnnual_EUR <= 1000000 AND COALESCE(SalaryMinAnnual_EUR, 0) <= COALESCE(SalaryMaxAnnual_EUR, 0) AND GeoCountry = 'Spain' AND GeoRegion IN ('Madrid', 'Catalonia', 'Valencia', 'Sevilla', 'Basque Country', 'Málaga', 'Zaragoza', 'Granada', 'Pontevedra', 'Murcia', 'Islas Baleares', 'Las Palmas', 'Santa Cruz de Tenerife', 'A Coruña', 'Asturias', 'Cantabria', 'Navarra', 'La Rioja', 'Valladolid', 'Alicante', 'Córdoba', 'Salamanca', 'Burgos', 'Dublin', 'Cork', 'Galway', 'Limerick', 'Waterford', 'Kilkenny', 'Sligo', 'Louth', 'Westmeath', 'Kerry', 'Clare', 'Wexford', 'North Holland', 'South Holland', 'Utrecht', 'North Brabant', 'Groningen', 'Gelderland', 'Limburg', 'Overijssel', 'Flevoland', 'Zurich', 'Geneva', 'Basel-Stadt', 'Bern', 'Vaud', 'Lucerne', 'St. Gallen', 'Ticino', 'Zug', 'Fribourg', 'Neuchâtel', 'New York', 'California', 'Illinois', 'Texas', 'Arizona', 'Pennsylvania', 'Washington', 'Colorado', 'District of Columbia', 'Massachusetts', 'Florida', 'Georgia', 'Michigan', 'Minnesota', 'Nevada', 'Oregon', 'Tennessee')",
+      "value": 39500.0,
+      "unit": "EUR",
+      "tolerance": 1.0,
+      "measured_from": "gold/pbi_export",
+      "data_date": "2026-12-16",
+      "dashboard_ref": "Salary Insights card 'P75 Mid Salary'",
+      "notes": "Same value (39,500 EUR) under the GeoCountry='Spain'-only approximation. Export-only context: GeoCountry and GeoRegion are derived only in Prepare_PBI_Export.py from trimmed location_country/location_region (REGION_MAP left join with fallback (Other); blanks and (Not specified) -> (Not specified); CA/FL/PA -> United States; Alemania -> Germany; Austria y Suiza / Austria and Switzerland -> Austria; Oriente Medio y África -> Middle East & Africa) and are not columns of gold.fact_offers. No gold metric view reproduces the faithful page filter exactly; the metric views expose global measures with country/region/city dimensions (filtering country='Spain' on offer_salary gives the country-level approximation without the 5-country GeoRegion page filter).",
+      "source_table": "gold/pbi_export/fact_offers.parquet",
+      "source_columns": [
+        "GeoCountry",
+        "GeoRegion"
+      ],
+      "metric_view": null,
+      "measure": null
+    },
+    {
+      "id": "top_skill_name",
+      "label": "Most in-demand skill",
+      "definition": "Skill with the highest Skill Demand = COUNTROWS(Fact_OfferSkills) filtered to catalogued skills (Dim_SkillList); rows of Fact_OfferSkills are unique offer+skill pairs (63,657 rows = 63,657 distinct pairs).",
+      "sql": "SELECT s.SkillName FROM job_offers.gold.fact_offer_skills fs JOIN job_offers.gold.dim_skill_list s ON s.SkillName = fs.Skill GROUP BY s.SkillName ORDER BY COUNT(*) DESC, s.SkillName LIMIT 1",
+      "value": "Python",
+      "unit": "skill_name",
+      "tolerance": 0,
+      "measured_from": "gold/pbi_export",
+      "data_date": "2026-12-16",
+      "dashboard_ref": "Roles & Skills page: Skills Benchmark table and scatter chart (Metrics[Skill Demand])",
+      "comparison": "exact_match",
+      "metric_view": "offer_skills",
+      "measure": "skill_demand",
+      "notes": "Metric view reference: offer_skills grouped by skill ordered by skill_demand descending (first row is the most in-demand catalogued skill; top_skill_demand measures that ranking on the same snapshot). top_skill_share_pct is mapped separately to offer_volume.python_offer_share_pct (global Python offer share with a filter-respecting denominator)."
+    },
+    {
+      "id": "top_skill_demand",
+      "label": "Skill Demand of the most in-demand skill",
+      "definition": "Skill Demand = COUNTROWS(Fact_OfferSkills) for the top skill (catalogued skills only).",
+      "sql": "SELECT COUNT(*) FROM job_offers.gold.fact_offer_skills fs JOIN job_offers.gold.dim_skill_list s ON s.SkillName = fs.Skill GROUP BY s.SkillName ORDER BY COUNT(*) DESC, s.SkillName LIMIT 1",
+      "value": 4635,
+      "unit": "offers",
+      "tolerance": 0,
+      "measured_from": "gold/pbi_export",
+      "data_date": "2026-12-16",
+      "dashboard_ref": "Roles & Skills page: Skills Benchmark table 'Skill Demand' for the top skill",
+      "notes": "The skill bridge has no duplicate offer+skill pairs (63,657 rows = 63,657 distinct pairs), so COUNT(*) equals COUNT(DISTINCT JobID) for a skill. The top skill on data_date 2026-12-16 is Python; re-measure if the snapshot changes.",
+      "metric_view": "offer_skills",
+      "measure": "skill_demand"
+    },
+    {
+      "id": "top_skill_share_pct",
+      "label": "Skill Share of the most in-demand skill",
+      "definition": "DIVIDE(Skill Demand, Total Job Offers) * 100 (denominator excludes the skill filter, ALLSELECTED(Fact_Offers) + ALL(Dim_SkillList)).",
+      "sql": "SELECT 100.0 * (SELECT COUNT(*) FROM job_offers.gold.fact_offer_skills fs JOIN job_offers.gold.dim_skill_list s ON s.SkillName = fs.Skill WHERE s.SkillName = 'Python') / (SELECT COUNT(*) FROM job_offers.gold.fact_offers WHERE COALESCE(SalaryMaxAnnual_EUR, 0) BETWEEN 0 AND 20000000)",
+      "value": 11.9195,
+      "unit": "percentage_points",
+      "tolerance": 0.1,
+      "measured_from": "gold/pbi_export",
+      "data_date": "2026-12-16",
+      "dashboard_ref": "Roles & Skills page: Skills Benchmark table 'Skill Share' for the top skill",
+      "metric_view": "offer_volume",
+      "measure": "python_offer_share_pct",
+      "notes": "Metric view reference is offer_volume.python_offer_share_pct: 100*COUNT(*) FILTER (WHERE array_contains(skills, 'Python')) / COUNT(*) at offer grain, so the denominator respects the query filters (role/country/month). Filtered slice role_category='Data Engineer', country='Spain', posted_month='2026-11' gives 19/291 = 6.53% (matches the dashboard Skill Share); global value 4635/38886 = 11.9195%. Python-specific: a generic per-skill share with ALL(Dim_SkillList) denominator is not expressible at DBR 17.3 without one-to-many joins or parameters; use offer_skills.skill_demand plus offer_volume.total_job_offers for other skills."
+    },
+    {
+      "id": "top_skill_median_salary_eur",
+      "label": "Skill Median Salary EUR of the most in-demand skill",
+      "definition": "MEDIAN(SalaryMidAnnual_EUR) over offers mentioning the top skill with a valid mid salary (mid > 0, <= 1,000,000, min <= max).",
+      "sql": "SELECT MEDIAN(SalaryMidAnnual_EUR) FROM job_offers.gold.fact_offer_skills fs JOIN job_offers.gold.fact_offers f ON fs.JobID = f.job_id JOIN job_offers.gold.dim_skill_list s ON s.SkillName = fs.Skill WHERE f.SalaryMidAnnual_EUR > 0 AND f.SalaryMidAnnual_EUR <= 1000000 AND COALESCE(f.SalaryMinAnnual_EUR,0) <= COALESCE(f.SalaryMaxAnnual_EUR,0) AND s.SkillName = 'Python'",
+      "value": 75000.0,
+      "unit": "EUR",
+      "tolerance": 1.0,
+      "measured_from": "gold/pbi_export",
+      "data_date": "2026-12-16",
+      "dashboard_ref": "Roles & Skills page: Skills Benchmark table 'Skill Median Salary EUR' for the top skill",
+      "metric_view": "offer_skills",
+      "measure": "skill_pair_median_salary_eur",
+      "notes": "Metric view measure skill_pair_median_salary_eur is at offer-skill pair grain: it equals the dashboard offer-grain median for a single skill filter (Python 75000 EUR; RF-10 example 36500 EUR), but pair-weights offers with several matching skills for multi-skill filters such as skill_category (Data & AI: 83200 EUR pair-weighted vs 77286 EUR dashboard offer grain on data_date 2026-12-16). A generic offer-grain category median is not expressible at DBR 17.3 without one-to-many joins or helper views."
+    },
+    {
+      "id": "example_role_country_month",
+      "label": "Mandatory example: Data Engineer offers in Spain, November 2026",
+      "definition": "Count of job offers filtered to role_category = 'Data Engineer', location_country = 'Spain' and PostedYearMonth = '2026-11' in the global dashboard context (salary-range defaults).",
+      "sql": "SELECT COUNT(*) FROM job_offers.gold.fact_offers WHERE role_category = 'Data Engineer' AND location_country = 'Spain' AND PostedYearMonth = '2026-11' AND COALESCE(SalaryMaxAnnual_EUR, 0) BETWEEN 0 AND 20000000",
+      "value": 291,
+      "unit": "offers",
+      "tolerance": 0,
+      "measured_from": "gold/pbi_export",
+      "data_date": "2026-12-16",
+      "dashboard_ref": "RF-10 mandatory example role_country_month (benchmark T-09; dashboard-equivalent fact_offers count)",
+      "notes": "filters: role_category='Data Engineer', country='Spain', posted_month='2026-11'; tables: fact_offers; joins: none; group_by: none; metric_view=offer_volume; measure=total_job_offers. location_country='Spain' matches GeoCountry='Spain' on the snapshot (10,973 offers).",
+      "metric_view": "offer_volume",
+      "measure": "total_job_offers"
+    },
+    {
+      "id": "example_skill_role_country",
+      "label": "Mandatory example: median salary of Data Engineer offers in Spain with Python, November 2026",
+      "definition": "Median of SalaryMidAnnual_EUR over offers with role_category = 'Data Engineer', location_country = 'Spain', PostedYearMonth = '2026-11' that mention skill 'Python' in fact_offer_skills and have a valid annual mid salary (SalaryMidAnnual_EUR > 0, <= 1,000,000, COALESCE(SalaryMinAnnual_EUR,0) <= COALESCE(SalaryMaxAnnual_EUR,0)). 7 salary-valid offers qualify.",
+      "sql": "SELECT MEDIAN(f.SalaryMidAnnual_EUR) FROM job_offers.gold.fact_offers f WHERE f.role_category = 'Data Engineer' AND f.location_country = 'Spain' AND f.PostedYearMonth = '2026-11' AND f.SalaryMidAnnual_EUR > 0 AND f.SalaryMidAnnual_EUR <= 1000000 AND COALESCE(f.SalaryMinAnnual_EUR, 0) <= COALESCE(f.SalaryMaxAnnual_EUR, 0) AND EXISTS (SELECT 1 FROM job_offers.gold.fact_offer_skills fs WHERE fs.JobID = f.job_id AND fs.Skill = 'Python')",
+      "value": 36500.0,
+      "unit": "EUR",
+      "tolerance": 1.0,
+      "measured_from": "gold/pbi_export",
+      "data_date": "2026-12-16",
+      "dashboard_ref": "RF-10 mandatory example skill_role_country (benchmark T-09; salary median over valid salary offers)",
+      "notes": "filters: skill='Python', role_category='Data Engineer', country='Spain', posted_month='2026-11'; tables: fact_offers, fact_offer_skills; joins: fact_offer_skills many-to-one on JobID = job_id (dim_skill_list also joins in the metric view for skill_category, not needed for this filter); metric_view=offer_skills; measure=skill_pair_median_salary_eur. 7 offers with valid salary; expected median 36,500 EUR. Single-skill filter (Python), so pair grain equals offer grain (7 offers with valid salary).",
+      "metric_view": "offer_skills",
+      "measure": "skill_pair_median_salary_eur"
+    },
+    {
+      "id": "example_company_skill",
+      "label": "Mandatory example: company with most Data Analyst & BI offers in the Netherlands mentioning SQL",
+      "definition": "Company with the highest count of offers with role_category = 'Data Analyst & BI', location_country = 'Netherlands' and catalogued skill 'SQL' in fact_offer_skills. Ties are broken by company_name ascending; the top company has 11 matching offers and the runner-up has 8.",
+      "sql": "SELECT f.company_name FROM job_offers.gold.fact_offers f JOIN job_offers.gold.fact_offer_skills fs ON fs.JobID = f.job_id JOIN job_offers.gold.dim_skill_list s ON s.SkillName = fs.Skill WHERE f.role_category = 'Data Analyst & BI' AND f.location_country = 'Netherlands' AND fs.Skill = 'SQL' GROUP BY f.company_name ORDER BY COUNT(*) DESC, f.company_name ASC LIMIT 1",
+      "value": "Randstad",
+      "unit": "company",
+      "tolerance": 0,
+      "measured_from": "gold/pbi_export",
+      "data_date": "2026-12-16",
+      "dashboard_ref": "RF-10 mandatory example company_skill (benchmark T-09; company grouped offer count)",
+      "comparison": "exact_match",
+      "notes": "filters: skill='SQL', role_category='Data Analyst & BI', country='Netherlands'; group_by: company_name; tables: fact_offers, fact_offer_skills, dim_skill_list; joins: fact_offer_skills, dim_skill_list; metric_view=offer_skills; measure=skill_demand (grouped by company_name, ordered descending, limit 1). 386 offers match the filters; the top company has 11 matching offers.",
+      "metric_view": "offer_skills",
+      "measure": "skill_demand"
+    },
+    {
+      "id": "example_ai_remote_country",
+      "label": "Mandatory example: AI remote offers in Spain in the last month",
+      "definition": "Count of offers with ai_uses_ai = true (NULL is not false), WorkModeBucket = 'Remote' and location_country = 'Spain' posted in the last 30 days relative to the latest posted_date anchor (strict > MAX(posted_date) - 30 days, the Offers Last 30 Days rule), under the dashboard salary-range defaults. On data_date 2026-12-16 the anchor is 2026-12-16. Alternative calendar-month reading (PostedYearMonth = '2026-11') gives 2 offers.",
+      "sql": "WITH anchor AS (SELECT MAX(posted_date) AS last_posting_date FROM job_offers.gold.fact_offers) SELECT COUNT(*) FROM job_offers.gold.fact_offers f CROSS JOIN anchor WHERE f.ai_uses_ai = true AND f.WorkModeBucket = 'Remote' AND f.location_country = 'Spain' AND f.posted_date > anchor.last_posting_date - INTERVAL 30 DAYS AND COALESCE(f.SalaryMaxAnnual_EUR, 0) BETWEEN 0 AND 20000000",
+      "value": 1,
+      "unit": "offers",
+      "tolerance": 0,
+      "measured_from": "gold/pbi_export",
+      "data_date": "2026-12-16",
+      "dashboard_ref": "RF-10 mandatory example ai_remote_country (benchmark T-09; AI usage from ai_uses_ai, not a dashboard card)",
+      "notes": "filters: uses_ai=true, work_mode='Remote', country='Spain', posted_date between 2026-11-17 and 2026-12-16 (rolling 30-day window anchored at MAX(posted_date)=2026-12-16, strict > MAX - 30 days); tables: fact_offers; joins: none; metric_view=offer_ai_adoption; measure=ai_uses_ai_offers. AI coverage on this snapshot is low: 62 offers with ai_prompt_version='v6', 36 with ai_uses_ai=true, 0 with false, 26 abstained/NULL; ai_uses_ai NULL is not false. Calendar month 2026-11 reading (posted_month='2026-11') gives 2 offers.",
+      "metric_view": "offer_ai_adoption",
+      "measure": "ai_uses_ai_offers"
+    }
+  ],
+  "reference_lists": {
+    "note": "Supporting ranked distributions measured with the same snapshot; values are aggregated. The only company name is the expected value of the RF-10 company_skill example (public company name, not personal data); no job titles or PII are included.",
+    "top_skills_by_demand": {
+      "definition": "Skill Demand per catalogued skill (COUNTROWS(Fact_OfferSkills)); Skill Share = demand / Total Job Offers * 100.",
+      "items": [
+        {
+          "rank": 1,
+          "skill": "Python",
+          "category": "Programming Languages",
+          "offers": 4635,
+          "share_pct": 11.9195
+        },
+        {
+          "rank": 2,
+          "skill": "SQL",
+          "category": "Programming Languages",
+          "offers": 4210,
+          "share_pct": 10.8265
+        },
+        {
+          "rank": 3,
+          "skill": "Azure",
+          "category": "Cloud & DevOps",
+          "offers": 2583,
+          "share_pct": 6.6425
+        },
+        {
+          "rank": 4,
+          "skill": "Excel",
+          "category": "BI & Analytics",
+          "offers": 2211,
+          "share_pct": 5.6859
+        },
+        {
+          "rank": 5,
+          "skill": "Power BI",
+          "category": "BI & Analytics",
+          "offers": 2138,
+          "share_pct": 5.4981
+        },
+        {
+          "rank": 6,
+          "skill": "AWS",
+          "category": "Cloud & DevOps",
+          "offers": 1946,
+          "share_pct": 5.0044
+        },
+        {
+          "rank": 7,
+          "skill": "CI/CD",
+          "category": "Cloud & DevOps",
+          "offers": 1927,
+          "share_pct": 4.9555
+        },
+        {
+          "rank": 8,
+          "skill": "Machine Learning",
+          "category": "Data & AI",
+          "offers": 1639,
+          "share_pct": 4.2149
+        },
+        {
+          "rank": 9,
+          "skill": "ETL",
+          "category": "Data & AI",
+          "offers": 1218,
+          "share_pct": 3.1322
+        },
+        {
+          "rank": 10,
+          "skill": "R",
+          "category": "Programming Languages",
+          "offers": 1196,
+          "share_pct": 3.0757
+        }
+      ]
+    },
+    "highest_median_salary_skills": {
+      "definition": "Skill Median Salary EUR = MEDIAN(SalaryMidAnnual_EUR) over offers mentioning the skill with valid mid salary; ranked by median.",
+      "items": [
+        {
+          "rank": 1,
+          "skill": "PyTorch",
+          "category": "Data & AI",
+          "median_eur": 109447.6,
+          "salary_offers": 174
+        },
+        {
+          "rank": 2,
+          "skill": "NLP",
+          "category": "Data & AI",
+          "median_eur": 107554.64,
+          "salary_offers": 103
+        },
+        {
+          "rank": 3,
+          "skill": "TensorFlow",
+          "category": "Data & AI",
+          "median_eur": 107554.64,
+          "salary_offers": 145
+        },
+        {
+          "rank": 4,
+          "skill": "Deep Learning",
+          "category": "Data & AI",
+          "median_eur": 100886.25,
+          "salary_offers": 122
+        },
+        {
+          "rank": 5,
+          "skill": "Statistics",
+          "category": "Data & AI",
+          "median_eur": 89556.87,
+          "salary_offers": 480
+        },
+        {
+          "rank": 6,
+          "skill": "Hadoop",
+          "category": "Data & AI",
+          "median_eur": 88915.42,
+          "salary_offers": 82
+        },
+        {
+          "rank": 7,
+          "skill": "Machine Learning",
+          "category": "Data & AI",
+          "median_eur": 85783.43,
+          "salary_offers": 879
+        },
+        {
+          "rank": 8,
+          "skill": "Terraform",
+          "category": "Cloud & DevOps",
+          "median_eur": 85000.0,
+          "salary_offers": 227
+        },
+        {
+          "rank": 9,
+          "skill": "Kubernetes",
+          "category": "Cloud & DevOps",
+          "median_eur": 84000.0,
+          "salary_offers": 345
+        },
+        {
+          "rank": 10,
+          "skill": "GCP",
+          "category": "Cloud & DevOps",
+          "median_eur": 83400.41,
+          "salary_offers": 348
+        }
+      ]
+    },
+    "skill_demand_by_category": {
+      "definition": "Skill Demand by Category = COUNT(*) rows of Fact_OfferSkills joined to Dim_SkillList, grouped by SkillCategory; share over catalogue pairs.",
+      "items": [
+        {
+          "category": "Programming Languages",
+          "pairs": 11427,
+          "share_pct": 30.0126
+        },
+        {
+          "category": "Cloud & DevOps",
+          "pairs": 10836,
+          "share_pct": 28.4604
+        },
+        {
+          "category": "Data & AI",
+          "pairs": 8803,
+          "share_pct": 23.1208
+        },
+        {
+          "category": "BI & Analytics",
+          "pairs": 5550,
+          "share_pct": 14.5769
+        },
+        {
+          "category": "ERP & Platforms",
+          "pairs": 1451,
+          "share_pct": 3.811
+        },
+        {
+          "category": "Frameworks & Web",
+          "pairs": 6,
+          "share_pct": 0.0158
+        },
+        {
+          "category": "Methods & Practices",
+          "pairs": 1,
+          "share_pct": 0.0026
+        }
+      ]
+    },
+    "median_salary_by_skill_category": {
+      "definition": "MEDIAN(SalaryMidAnnual_EUR) per SkillCategory over distinct offer+category pairs with valid mid salary.",
+      "items": [
+        {
+          "category": "Data & AI",
+          "median_eur": 77286.0
+        },
+        {
+          "category": "Cloud & DevOps",
+          "median_eur": 73278.0
+        },
+        {
+          "category": "Programming Languages",
+          "median_eur": 71472.0
+        },
+        {
+          "category": "BI & Analytics",
+          "median_eur": 63444.0
+        },
+        {
+          "category": "Frameworks & Web",
+          "median_eur": 61000.0
+        },
+        {
+          "category": "Methods & Practices",
+          "median_eur": 60942.0
+        },
+        {
+          "category": "ERP & Platforms",
+          "median_eur": 53000.0
+        }
+      ]
+    },
+    "role_offers": {
+      "definition": "Total Job Offers grouped by role_category (no filter).",
+      "items": [
+        {
+          "role_category": "Other",
+          "offers": 17434,
+          "share_pct": 44.8336
+        },
+        {
+          "role_category": "Data Analyst & BI",
+          "offers": 7099,
+          "share_pct": 18.2559
+        },
+        {
+          "role_category": "Machine Learning & AI",
+          "offers": 5332,
+          "share_pct": 13.7119
+        },
+        {
+          "role_category": "Data Engineer",
+          "offers": 4140,
+          "share_pct": 10.6465
+        },
+        {
+          "role_category": "Data (Other)",
+          "offers": 2813,
+          "share_pct": 7.234
+        },
+        {
+          "role_category": "Data Scientist",
+          "offers": 1714,
+          "share_pct": 4.4078
+        },
+        {
+          "role_category": "Analytics Engineer",
+          "offers": 354,
+          "share_pct": 0.9104
+        }
+      ]
+    },
+    "work_mode_offers": {
+      "definition": "Total Job Offers grouped by WorkModeBucket.",
+      "items": [
+        {
+          "work_mode_bucket": "(Not specified)",
+          "offers": 21931,
+          "share_pct": 56.3982
+        },
+        {
+          "work_mode_bucket": "Hybrid",
+          "offers": 6885,
+          "share_pct": 17.7056
+        },
+        {
+          "work_mode_bucket": "Remote",
+          "offers": 6637,
+          "share_pct": 17.0678
+        },
+        {
+          "work_mode_bucket": "On-site",
+          "offers": 3433,
+          "share_pct": 8.8284
+        }
+      ]
+    },
+    "experience_level_offers": {
+      "definition": "Total Job Offers grouped by experience_level.",
+      "items": [
+        {
+          "experience_level": "Unknown",
+          "offers": 23496,
+          "share_pct": 60.4228
+        },
+        {
+          "experience_level": "Mid-Senior",
+          "offers": 6137,
+          "share_pct": 15.782
+        },
+        {
+          "experience_level": "Senior",
+          "offers": 5295,
+          "share_pct": 13.6167
+        },
+        {
+          "experience_level": "Junior",
+          "offers": 1727,
+          "share_pct": 4.4412
+        },
+        {
+          "experience_level": "Intern",
+          "offers": 1150,
+          "share_pct": 2.9574
+        },
+        {
+          "experience_level": "Executive",
+          "offers": 1081,
+          "share_pct": 2.7799
+        }
+      ]
+    },
+    "source_offers": {
+      "definition": "Total Job Offers grouped by source_scraper.",
+      "items": [
+        {
+          "source_scraper": "Linkedin",
+          "offers": 15360,
+          "share_pct": 39.5001
+        },
+        {
+          "source_scraper": "glassdoor",
+          "offers": 7819,
+          "share_pct": 20.1075
+        },
+        {
+          "source_scraper": "jobs_ch",
+          "offers": 3985,
+          "share_pct": 10.2479
+        },
+        {
+          "source_scraper": "Indeed",
+          "offers": 3720,
+          "share_pct": 9.5664
+        },
+        {
+          "source_scraper": "infojobs",
+          "offers": 3650,
+          "share_pct": 9.3864
+        },
+        {
+          "source_scraper": "nvb",
+          "offers": 2066,
+          "share_pct": 5.313
+        },
+        {
+          "source_scraper": "irishjobs",
+          "offers": 1912,
+          "share_pct": 4.9169
+        },
+        {
+          "source_scraper": "stepstone_nl",
+          "offers": 190,
+          "share_pct": 0.4886
+        },
+        {
+          "source_scraper": "devitjobs",
+          "offers": 184,
+          "share_pct": 0.4732
+        }
+      ]
+    },
+    "salary_quality_offers": {
+      "definition": "Total Job Offers grouped by salary_quality.",
+      "items": [
+        {
+          "salary_quality": "missing",
+          "offers": 23091,
+          "share_pct": 59.3813
+        },
+        {
+          "salary_quality": "ok",
+          "offers": 11637,
+          "share_pct": 29.9259
+        },
+        {
+          "salary_quality": "unknown_period",
+          "offers": 3978,
+          "share_pct": 10.2299
+        },
+        {
+          "salary_quality": "invalid",
+          "offers": 143,
+          "share_pct": 0.3677
+        },
+        {
+          "salary_quality": "outlier_review",
+          "offers": 37,
+          "share_pct": 0.0951
+        }
+      ]
+    },
+    "posting_date_provenance_offers": {
+      "definition": "Total Job Offers grouped by posted_date_source.",
+      "items": [
+        {
+          "posted_date_source": "posted",
+          "offers": 34730,
+          "share_pct": 89.3123
+        },
+        {
+          "posted_date_source": "scraped",
+          "offers": 4156,
+          "share_pct": 10.6877
+        }
+      ]
+    },
+    "offers_by_geo_country": {
+      "definition": "Total Job Offers grouped by GeoCountry.",
+      "items": [
+        {
+          "geo_country": "Spain",
+          "offers": 10973,
+          "share_pct": 28.2184
+        },
+        {
+          "geo_country": "Ireland",
+          "offers": 7802,
+          "share_pct": 20.0638
+        },
+        {
+          "geo_country": "Netherlands",
+          "offers": 7543,
+          "share_pct": 19.3977
+        },
+        {
+          "geo_country": "Switzerland",
+          "offers": 6116,
+          "share_pct": 15.728
+        },
+        {
+          "geo_country": "United States",
+          "offers": 5738,
+          "share_pct": 14.756
+        },
+        {
+          "geo_country": "(Not specified)",
+          "offers": 507,
+          "share_pct": 1.3038
+        },
+        {
+          "geo_country": "Europe",
+          "offers": 205,
+          "share_pct": 0.5272
+        },
+        {
+          "geo_country": "Austria",
+          "offers": 1,
+          "share_pct": 0.0026
+        },
+        {
+          "geo_country": "Germany",
+          "offers": 1,
+          "share_pct": 0.0026
+        }
+      ]
+    },
+    "rf10_mandatory_examples": {
+      "definition": "Expected values of the four mandatory RF-10 benchmark examples measured on the prod gold/pbi_export snapshot data_date 2026-12-16; each item mirrors a KPI entry in kpis[] (id example_*) with its SQL, value, tolerance and metric view/measure reference.",
+      "items": [
+        {
+          "id": "example_role_country_month",
+          "parity_kpi_ref": "parity.json#example_role_country_month",
+          "definition": "Count of job offers filtered to role_category = 'Data Engineer', location_country = 'Spain' and PostedYearMonth = '2026-11' in the global dashboard context (salary-range defaults).",
+          "sql": "SELECT COUNT(*) FROM job_offers.gold.fact_offers WHERE role_category = 'Data Engineer' AND location_country = 'Spain' AND PostedYearMonth = '2026-11' AND COALESCE(SalaryMaxAnnual_EUR, 0) BETWEEN 0 AND 20000000",
+          "value": 291,
+          "unit": "offers",
+          "tolerance": 0,
+          "metric_view": "offer_volume",
+          "measure": "total_job_offers",
+          "data_date": "2026-12-16",
+          "measured_from": "gold/pbi_export",
+          "notes": "filters: role_category='Data Engineer', country='Spain', posted_month='2026-11'; tables: fact_offers; joins: none; group_by: none; metric_view=offer_volume; measure=total_job_offers. location_country='Spain' matches GeoCountry='Spain' on the snapshot (10,973 offers).",
+          "mandatory_example": "role_country_month",
+          "question": {
+            "es": "¿Cuántas ofertas de Data Engineer hay en España en noviembre de 2026?",
+            "en": "How many Data Engineer offers are there in Spain in November 2026?"
+          },
+          "filters": [
+            {
+              "dimension": "role_category",
+              "operator": "=",
+              "value": "Data Engineer"
+            },
+            {
+              "dimension": "country",
+              "operator": "=",
+              "value": "Spain"
+            },
+            {
+              "dimension": "posted_month",
+              "operator": "=",
+              "value": "2026-11"
+            }
+          ],
+          "tables": [
+            "fact_offers"
+          ],
+          "joins": []
+        },
+        {
+          "id": "example_skill_role_country",
+          "parity_kpi_ref": "parity.json#example_skill_role_country",
+          "definition": "Median of SalaryMidAnnual_EUR over offers with role_category = 'Data Engineer', location_country = 'Spain', PostedYearMonth = '2026-11' that mention skill 'Python' in fact_offer_skills and have a valid annual mid salary (SalaryMidAnnual_EUR > 0, <= 1,000,000, COALESCE(SalaryMinAnnual_EUR,0) <= COALESCE(SalaryMaxAnnual_EUR,0)). 7 salary-valid offers qualify.",
+          "sql": "SELECT MEDIAN(f.SalaryMidAnnual_EUR) FROM job_offers.gold.fact_offers f WHERE f.role_category = 'Data Engineer' AND f.location_country = 'Spain' AND f.PostedYearMonth = '2026-11' AND f.SalaryMidAnnual_EUR > 0 AND f.SalaryMidAnnual_EUR <= 1000000 AND COALESCE(f.SalaryMinAnnual_EUR, 0) <= COALESCE(f.SalaryMaxAnnual_EUR, 0) AND EXISTS (SELECT 1 FROM job_offers.gold.fact_offer_skills fs WHERE fs.JobID = f.job_id AND fs.Skill = 'Python')",
+          "value": 36500.0,
+          "unit": "EUR",
+          "tolerance": 1.0,
+          "metric_view": "offer_skills",
+          "measure": "skill_pair_median_salary_eur",
+          "data_date": "2026-12-16",
+          "measured_from": "gold/pbi_export",
+          "notes": "filters: skill='Python', role_category='Data Engineer', country='Spain', posted_month='2026-11'; tables: fact_offers, fact_offer_skills; joins: fact_offer_skills many-to-one on JobID = job_id (dim_skill_list also joins in the metric view for skill_category, not needed for this filter); metric_view=offer_skills; measure=skill_pair_median_salary_eur. 7 offers with valid salary; expected median 36,500 EUR. Single-skill filter (Python), so pair grain equals offer grain (7 offers with valid salary).",
+          "mandatory_example": "skill_role_country",
+          "question": {
+            "es": "¿Cuál es la mediana salarial de Data Engineer en España con Python en noviembre de 2026?",
+            "en": "What is the median salary for Data Engineer in Spain with Python in November 2026?"
+          },
+          "filters": [
+            {
+              "dimension": "skill",
+              "operator": "=",
+              "value": "Python"
+            },
+            {
+              "dimension": "role_category",
+              "operator": "=",
+              "value": "Data Engineer"
+            },
+            {
+              "dimension": "country",
+              "operator": "=",
+              "value": "Spain"
+            },
+            {
+              "dimension": "posted_month",
+              "operator": "=",
+              "value": "2026-11"
+            }
+          ],
+          "tables": [
+            "fact_offers",
+            "fact_offer_skills",
+            "dim_skill_list"
+          ],
+          "joins": [
+            "fact_offer_skills",
+            "dim_skill_list"
+          ]
+        },
+        {
+          "id": "example_company_skill",
+          "parity_kpi_ref": "parity.json#example_company_skill",
+          "definition": "Company with the highest count of offers with role_category = 'Data Analyst & BI', location_country = 'Netherlands' and catalogued skill 'SQL' in fact_offer_skills. Ties are broken by company_name ascending; the top company has 11 matching offers and the runner-up has 8.",
+          "sql": "SELECT f.company_name FROM job_offers.gold.fact_offers f JOIN job_offers.gold.fact_offer_skills fs ON fs.JobID = f.job_id JOIN job_offers.gold.dim_skill_list s ON s.SkillName = fs.Skill WHERE f.role_category = 'Data Analyst & BI' AND f.location_country = 'Netherlands' AND fs.Skill = 'SQL' GROUP BY f.company_name ORDER BY COUNT(*) DESC, f.company_name ASC LIMIT 1",
+          "value": "Randstad",
+          "unit": "company",
+          "tolerance": 0,
+          "metric_view": "offer_skills",
+          "measure": "skill_demand",
+          "data_date": "2026-12-16",
+          "measured_from": "gold/pbi_export",
+          "comparison": "exact_match",
+          "notes": "filters: skill='SQL', role_category='Data Analyst & BI', country='Netherlands'; group_by: company_name; tables: fact_offers, fact_offer_skills, dim_skill_list; joins: fact_offer_skills, dim_skill_list; metric_view=offer_skills; measure=skill_demand (grouped by company_name, ordered descending, limit 1). 386 offers match the filters; the top company has 11 matching offers.",
+          "mandatory_example": "company_skill",
+          "question": {
+            "es": "¿Qué empresa tiene más ofertas de Data Analyst en Países Bajos con SQL?",
+            "en": "Which company has the most Data Analyst offers in the Netherlands with SQL?"
+          },
+          "filters": [
+            {
+              "dimension": "skill",
+              "operator": "=",
+              "value": "SQL"
+            },
+            {
+              "dimension": "role_category",
+              "operator": "=",
+              "value": "Data Analyst & BI"
+            },
+            {
+              "dimension": "country",
+              "operator": "=",
+              "value": "Netherlands"
+            }
+          ],
+          "tables": [
+            "fact_offers",
+            "fact_offer_skills",
+            "dim_skill_list"
+          ],
+          "joins": [
+            "fact_offer_skills",
+            "dim_skill_list"
+          ],
+          "group_by": [
+            "company_name"
+          ]
+        },
+        {
+          "id": "example_ai_remote_country",
+          "parity_kpi_ref": "parity.json#example_ai_remote_country",
+          "definition": "Count of offers with ai_uses_ai = true (NULL is not false), WorkModeBucket = 'Remote' and location_country = 'Spain' posted in the last 30 days relative to the latest posted_date anchor (strict > MAX(posted_date) - 30 days, the Offers Last 30 Days rule), under the dashboard salary-range defaults. On data_date 2026-12-16 the anchor is 2026-12-16. Alternative calendar-month reading (PostedYearMonth = '2026-11') gives 2 offers.",
+          "sql": "WITH anchor AS (SELECT MAX(posted_date) AS last_posting_date FROM job_offers.gold.fact_offers) SELECT COUNT(*) FROM job_offers.gold.fact_offers f CROSS JOIN anchor WHERE f.ai_uses_ai = true AND f.WorkModeBucket = 'Remote' AND f.location_country = 'Spain' AND f.posted_date > anchor.last_posting_date - INTERVAL 30 DAYS AND COALESCE(f.SalaryMaxAnnual_EUR, 0) BETWEEN 0 AND 20000000",
+          "value": 1,
+          "unit": "offers",
+          "tolerance": 0,
+          "metric_view": "offer_ai_adoption",
+          "measure": "ai_uses_ai_offers",
+          "data_date": "2026-12-16",
+          "measured_from": "gold/pbi_export",
+          "notes": "Rolling last-30-days window anchored at MAX(posted_date)=2026-12-16: strict posted_date > 2026-11-16, equivalent to posted_date between 2026-11-17 and 2026-12-16 (1 offer). Calendar month 2026-11 alternative gives 2 offers. ai_uses_ai NULL is not false.",
+          "mandatory_example": "ai_remote_country",
+          "question": {
+            "es": "¿Cuántas ofertas de IA en remoto hay en España el último mes?",
+            "en": "How many AI remote offers are there in Spain in the last month?"
+          },
+          "filters": [
+            {
+              "dimension": "uses_ai",
+              "operator": "=",
+              "value": true
+            },
+            {
+              "dimension": "work_mode",
+              "operator": "=",
+              "value": "Remote"
+            },
+            {
+              "dimension": "country",
+              "operator": "=",
+              "value": "Spain"
+            },
+            {
+              "dimension": "posted_date",
+              "operator": "between",
+              "value": [
+                "2026-11-17",
+                "2026-12-16"
+              ]
+            }
+          ],
+          "tables": [
+            "fact_offers"
+          ],
+          "joins": [],
+          "alternatives": [
+            {
+              "name": "calendar_month_2026_11",
+              "filters": [
+                {
+                  "dimension": "uses_ai",
+                  "operator": "=",
+                  "value": true
+                },
+                {
+                  "dimension": "work_mode",
+                  "operator": "=",
+                  "value": "Remote"
+                },
+                {
+                  "dimension": "country",
+                  "operator": "=",
+                  "value": "Spain"
+                },
+                {
+                  "dimension": "posted_month",
+                  "operator": "=",
+                  "value": "2026-11"
+                }
+              ],
+              "value": 2,
+              "notes": "Calendar month November 2026 reading gives 2 offers (posted 2026-11-16 and 2026-11-18)."
+            }
+          ]
+        }
+      ]
+    },
+    "video_question_skill_pair": {
+      "definition": "Most frequent catalogued skill pair co-occurring in the same offer (distinct job_id) among role_category = 'Data Engineer' and location_country = 'United States' offers: unordered pairs from a self-join of fact_offer_skills on JobID with a.Skill < b.Skill, joined to fact_offers and dim_skill_list; ties broken alphabetically by skill_a then skill_b.",
+      "question": {
+        "en": "What are the most paired skills in Data Engineer offers in the United States?"
+      },
+      "filters": [
+        {
+          "dimension": "role_category",
+          "operator": "=",
+          "value": "Data Engineer"
+        },
+        {
+          "dimension": "country",
+          "operator": "=",
+          "value": "United States"
+        }
+      ],
+      "tables": [
+        "fact_offers",
+        "fact_offer_skills",
+        "dim_skill_list"
+      ],
+      "joins": [
+        "fact_offer_skills.JobID = fact_offers.job_id",
+        "fact_offer_skills.Skill = dim_skill_list.SkillName",
+        "fact_offer_skills a JOIN fact_offer_skills b ON b.JobID = a.JobID AND a.Skill < b.Skill"
+      ],
+      "top_pair": [
+        "Python",
+        "SQL"
+      ],
+      "offers": 113,
+      "unit": "offers",
+      "tolerance": 0,
+      "tie_break": "offers DESC, skill_a ASC, skill_b ASC",
+      "data_date": "2026-12-16",
+      "measured_from": "gold/pbi_export",
+      "sql": "SELECT s1.SkillName AS skill_a, s2.SkillName AS skill_b, COUNT(DISTINCT f.job_id) AS offers FROM job_offers.gold.fact_offers f JOIN job_offers.gold.fact_offer_skills a ON a.JobID = f.job_id JOIN job_offers.gold.fact_offer_skills b ON b.JobID = a.JobID AND a.Skill < b.Skill JOIN job_offers.gold.dim_skill_list s1 ON s1.SkillName = a.Skill JOIN job_offers.gold.dim_skill_list s2 ON s2.SkillName = b.Skill WHERE f.role_category = 'Data Engineer' AND f.location_country = 'United States' GROUP BY s1.SkillName, s2.SkillName ORDER BY offers DESC, skill_a ASC, skill_b ASC LIMIT 1",
+      "context_offers": {
+        "data_engineer_united_states": 433,
+        "with_at_least_one_skill": 189,
+        "with_at_least_two_skills_in_fact_offers_skills_array": 189,
+        "with_at_least_two_catalogued_skills": 170,
+        "with_at_least_two_skills_in_bridge": 178
+      },
+      "catalogued_ranking": [
+        {
+          "rank": 1,
+          "pair": [
+            "Python",
+            "SQL"
+          ],
+          "offers": 113
+        },
+        {
+          "rank": 2,
+          "pair": [
+            "ETL",
+            "SQL"
+          ],
+          "offers": 95
+        },
+        {
+          "rank": 3,
+          "pair": [
+            "ETL",
+            "Python"
+          ],
+          "offers": 87
+        }
+      ],
+      "uncatalogued_note": "Without the dim_skill_list restriction the top pair is unchanged (Python + SQL, 113 offers); the next uncatalogued pair is Cloud + SQL (106 offers; Cloud is not in dim_skill_list).",
+      "notes": "T-10 video prompt 1 approved by the person on 2026-12-19; not a dashboard KPI (skill co-occurrence is not in the report, the six metric views or the T-01 candidates). Measured locally with DuckDB over the read-only gold/pbi_export snapshot (data_date 2026-12-16); no SQL warehouse, no charge. The default salary-range filter leaves 433 offers and the same top pair. Metric views expose no co-occurrence measure (offer_skills only measures skill demand and pair-grain salary)."
+    },
+    "video_question_cloud_platform_spain": {
+      "definition": "Most requested cloud platform (AWS, Azure or GCP) among role_category = 'Data Engineer' and location_country = 'Spain' offers: catalogued cloud skill counts (dim_skill_list SkillName in AWS, Azure, GCP) by distinct JobID over fact_offer_skills joined to fact_offers; ties broken alphabetically by cloud platform skill name.",
+      "question": {
+        "en": "For Data Engineer offers in Spain, which cloud platform is most requested?"
+      },
+      "filters": [
+        {
+          "dimension": "role_category",
+          "operator": "=",
+          "value": "Data Engineer"
+        },
+        {
+          "dimension": "country",
+          "operator": "=",
+          "value": "Spain"
+        },
+        {
+          "dimension": "skill",
+          "operator": "in",
+          "value": [
+            "AWS",
+            "Azure",
+            "GCP"
+          ]
+        }
+      ],
+      "tables": [
+        "fact_offers",
+        "fact_offer_skills",
+        "dim_skill_list"
+      ],
+      "joins": [
+        "fact_offer_skills.JobID = fact_offers.job_id",
+        "fact_offer_skills.Skill = dim_skill_list.SkillName"
+      ],
+      "top_platform": "AWS",
+      "offers": 149,
+      "unit": "offers",
+      "comparison": "exact_match",
+      "tolerance": 0,
+      "tie_break": "offers DESC, cloud_platform ASC",
+      "data_date": "2026-12-16",
+      "measured_from": "gold/pbi_export",
+      "sql": "SELECT fs.Skill AS cloud_platform, COUNT(DISTINCT fs.JobID) AS offers FROM job_offers.gold.fact_offers f JOIN job_offers.gold.fact_offer_skills fs ON fs.JobID = f.job_id JOIN job_offers.gold.dim_skill_list sl ON sl.SkillName = fs.Skill WHERE f.role_category = 'Data Engineer' AND f.location_country = 'Spain' AND fs.Skill IN ('AWS', 'Azure', 'GCP') GROUP BY fs.Skill ORDER BY COUNT(DISTINCT fs.JobID) DESC, fs.Skill ASC",
+      "platform_counts": [
+        {
+          "rank": 1,
+          "platform": "AWS",
+          "offers": 149
+        },
+        {
+          "rank": 2,
+          "platform": "Azure",
+          "offers": 139
+        },
+        {
+          "rank": 3,
+          "platform": "GCP",
+          "offers": 82
+        }
+      ],
+      "other_cloud_skills": [
+        {
+          "platform": "Databricks",
+          "offers": 114
+        },
+        {
+          "platform": "Snowflake",
+          "offers": 64
+        },
+        {
+          "platform": "Microsoft Fabric",
+          "offers": 28
+        }
+      ],
+      "context_offers": {
+        "data_engineer_spain": 1354
+      },
+      "notes": "T-10 video prompt 2 approved by the person on 2026-12-19, with no Python/SQL skill filter: Data Engineer offers in Spain ranked by catalogued cloud platform demand (AWS, Azure or GCP). Not a dashboard KPI (the report and the six metric views do not expose a cloud platform ranking KPI; offer_skills.skill_demand counts offer-skill pairs per skill, not a named cloud platform report metric). Measured locally with DuckDB over the read-only gold/pbi_export snapshot (data_date 2026-12-16); no SQL warehouse, no charge. Catalogued skills only through dim_skill_list; broadened to other cloud platforms the counts are Databricks 114, Snowflake 64 and Microsoft Fabric 28, so AWS remains the top platform. The margin over Azure is 10 offers (exact count of the snapshot). The default salary-range filter leaves 1354 offers and the same ranking."
+    }
+  },
+  "notes": [
+    "data_date is max(posted_date) of the export and must be refreshed/checked when the weekly job changes the snapshot; exact-count parity requires measuring against the same data_date.",
+    "The Power BI semantic model's Fact_Offers exposes 31 base columns (including description_clean) plus calculated MapKey and does not bind the 19 ai_* columns; dashboard metrics do not cover AI fields. AI/tendency benchmark questions must define expected values directly on fact_offers.ai_* from the export.",
+    "The PBIP has two whole-model filters not serialized in visual JSON conditions (Show Offer advanced filter on the Total Job Offers card and advanced filters on Top Paying Skills); the definitions above follow the DAX measures and the verified public dashboard SQL port (docs/dashboard/queries.js).",
+    "Salary Insights has two contexts: the Power BI page defaults to Spain plus a 5-country page filter via Dim_Geo (faithful values in salary_insights_spain_*, measured on the export snapshot because GeoCountry/GeoRegion are export-only columns), while the public web dashboard defaults to all countries (global values in avg/median/p25/p75 and salary_disclosure_rate_pct). T-03 decision: metric views expose the global web-dashboard context (all offers under the default salary range) with country/region/city dimensions; the PBIP Spain page context remains an export-only reference with metric_view/measure null.",
+    "Schema delta Gold vs export: job_offers.gold.fact_offers has 48 columns; gold/pbi_export/fact_offers.parquet has 50 columns (the same 48 plus GeoCountry and GeoRegion, derived by Prepare_PBI_Export.py). The salary_insights_spain_* SQL is therefore expressed on the export snapshot (`export.fact_offers` = gold/pbi_export/fact_offers.parquet), not on job_offers.gold.fact_offers.",
+    "T-03 context decision: metric views expose the global dashboard context (all countries; default salary range COALESCE(SalaryMaxAnnual_EUR,0) BETWEEN 0 AND 20000000) and expose country/region/city dimensions so any country slice (including Spain) can be filtered. The PBIP Salary Insights page default (5-country page filter plus GeoRegion from export-only columns) is kept as export-only reference in salary_insights_spain_* and is not reproduced exactly by gold metric views.",
+    "T-03 metric view coverage: each KPI carries optional metric_view/measure fields naming the metric view and measure that reproduce it; export-only salary_insights_spain_* KPIs carry null references because GeoCountry/GeoRegion do not exist in gold. The four RF-10 mandatory example expected values are appended to kpis[] with ids example_* and detailed filters/joins in reference_lists.rf10_mandatory_examples.",
+    "T-03 AI coverage caveat: offers without an accepted AI extraction have NULL ai_* columns; ai_uses_ai NULL is not false. On data_date 2026-12-16 only 62 offers in prod have ai_prompt_version='v6' (36 with ai_uses_ai=true, 0 with false, 26 abstained/NULL); AI counts are small and benchmark questions must state NULL != false explicitly.",
+    "T-03 verifier fixes: (1) top_skill_share_pct is reproduced by offer_volume.python_offer_share_pct at offer grain with a filter-respecting denominator (Python-specific; generic per-skill share with ALL(Dim_SkillList) denominator is not expressible at DBR 17.3); (2) skill median is renamed offer_skills.skill_pair_median_salary_eur to make pair-grain weighting explicit (offer-grain for single-skill filters such as Python and RF-10 skill_role_country; category filters differ from the dashboard offer-grain median); (3) all table references inside SQL expressions use ${var.catalog}.gold.<table> and render_metric_view substitutes the placeholder for concrete catalogs; (4) offers_last_7_days and offers_last_30_days use a global snapshot MAX(posted_date) anchor that is not recomputed from query filters; (5) offer_skills has no root salary-range filter because the dashboard skills DAX measures do not apply the salary what-if range (all offers pass the range on the snapshot; the skill median measure filters valid salary rows).",
+    "Measures without parity_kpi remain outside the automatic parity comparison: offer_ai_adoption.* (the pbip does not measure ai_*), offer_monthly_trend.offers_posted and remote_friendly_offers, and offer_skills.offers_by_skill_with_salary. They are documented in evidence/t03-metric-views.md; display_name/synonyms at metric view root are contract/agent metadata and are not rendered into the Unity Catalog YAML (only root comment and per-field metadata are rendered)."
+  ]
+}

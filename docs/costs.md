@@ -636,3 +636,143 @@ job de Databricks ni el informe; el primer run nocturno con el flag
 - **Acumulado de la spec 015:** T-06+T-07 **~0,60 € estimados de 1 €** de techo
   operativo (remanente ~0,40 €); T-08+T-09 **0 €**; factura real DBU/Azure sigue
   **`[NO VERIFICADO]`**. No se despertó ningún SQL warehouse en T-08/T-09.
+
+## Spec 016 — Ontología de Genie (metric views, certificación, Pages y agentes) (2026-12-18)
+
+- **Método:** duración total del run (setup del clúster de job + ejecución) ×
+  la referencia de este documento de **0,75 €/h** de jobs clásicos para los
+  runs del job; las ventanas de SQL warehouse se imputan a 10 min facturables
+  del 2X-Small (~0,43 € cada una). **T-05: 0 SQL warehouse** (sin despertares
+  ni sesiones); las ventanas SQL consumidas por la spec son **4** en total:
+  T-06 #1, T-09 #2, T-10 #3 y la 4.ª ventana (2026-12-19 09:26–09:27 UTC,
+  Catalog Explorer sobre `offer_skills`) aprobada como **Desviación aprobada**
+  por la persona el 2026-12-19 (4/3 ventanas). Factura real DBU/Azure y Account
+  Console **`[NO VERIFICADO]`**. Solo se usó el perfil `vs_code`.
+- **Job:** `genie_ontology` en dev (id `400799043323929`), sin schedule,
+  clúster de job single-node `Standard_D4ds_v4` DBR `17.3.x-scala2.13`. 4 runs
+  el 2026-12-18: dos fallidos por incompatibilidades de esquema YAML de DBR
+  17.3 corregidas en la misma spec (formato `decimal_places` como objeto y
+  `dimensions` en lugar de `fields`), el de aplicación y el de idempotencia.
+
+| Run | Estado | Duración total | Setup + ejecución | Resultado | Coste estimado (0,75 €/h) |
+|---|---|---|---:|---|---|
+| `431452146551150` | FAILED | 516,275 s (8 min 36 s) | 442 s + 73 s | Sentencia 1/23 rechazada por DBR 17.3 (`decimal_places` entero); 0 aplicados | ~0,108 € |
+| `566544192380002` | FAILED | 443,563 s (7 min 24 s) | 382 s + 60 s | Sentencia 1/23 rechazada por DBR 17.3 (`fields` no reconocido; se usa `dimensions`); 0 aplicados | ~0,092 € |
+| `164448514095775` | SUCCESS | 573,592 s (9 min 34 s) | 443 s + 130 s | **26 cambios**: 6 metric views creadas, 17 tags de certificación y 3 Pages (`DRAFT`); paridad dev informativa (17 OK, 14 desviaciones de snapshot, 6 omitidos, 0 errores) | ~0,119 € |
+| `1007405122570682` | SUCCESS | 496,799 s (8 min 17 s) | 382 s + 114 s | **0 changes** (idempotencia; 0 sentencias y 0 REST ejecutados); misma paridad informativa | ~0,103 € |
+
+- **Total T-05: ~0,423 € ≈ 0,42 € estimados** (2 030,229 s = 33,84 min) frente
+  al techo parcial de **0,40 €** (32 min equivalentes): **desviación marginal
+  de ~+0,02 €** (~+0,023 €) debida a los dos runs fallidos necesarios para
+  detectar y corregir los bugs de compatibilidad DBR 17.3. Con el acumulado de
+  T-05 (~0,423 €), el techo de T-07 (0,25 €) y las 3 ventanas SQL
+  presupuestadas (3 × ~0,43 € = ~1,29 €), el peor caso por techos suma
+  **~1,963 € de 2 €: margen real ~0,037 €, no holgado**. La superación del
+  techo parcial y los 4 runs frente a 2–3 previstos requieren **aprobación
+  explícita de la persona antes de T-06** (`tasks.md`: si un run supera lo
+  previsto se para y se pide aprobación).
+- **Verificación asociada (0 €, CLI/API de solo lectura):** 17 objetos en
+  `job_offers_dev.gold` (11 tablas/vistas + 6 metric views `METRIC_VIEW`),
+  `system.certification_status = certified` en los 17, tags previos de
+  catálogo/esquema/tablas preservados, 3 Pages `DRAFT` en dominio `General`,
+  `cli.py ddl --dry-run ... --catalog job_offers_dev` **0 changes**, 44 + 111
+  tests offline en verde; warehouse `STOPPED` (`num_clusters=0`) antes y
+  después, 0 sesiones SQL. Evidencia en
+  `specs/016-Genie-Ontology/evidence/t05-dev-run.md`.
+- **Pendiente:** T-06 (agente dev, ventana SQL #1 y Pages/dominio — requiere
+  aprobación previa de la persona por el exceso de T-05), T-07 (run prod con
+  aprobación, paridad estricta), T-09/T-10 (ventanas SQL #2/#3) y factura real
+  DBU/Azure `[NO VERIFICADO]`.
+- **Workaround L-1 (2026-12-18, T-05): 0 €.** Solo lecturas CLI/API de solo
+  lectura (API REST 2.1 de Unity Catalog), tests y CLI offline; sin deploy,
+  runs, SQL ni REST de escritura; warehouse `STOPPED` (`num_clusters=0`).
+  Implementación y verificación en `evidence/t05-dev-run.md` §9.
+- **T-06 — agente dev, dominio/Pages y humo ES/EN (ventana SQL #1, 2026-12-18): ~0,43 € estimados; factura real `[NO VERIFICADO]`.** Sin runs del job
+  `genie_ontology` (0 DBU de jobs): el tag gobernado, el dominio, las 3 Pages
+  (publicadas, `PUBLISHED`) y el recurso bundle `genie_spaces.talent_market_lens`
+  se aplicaron con CLI/REST/deploy (coste 0 €; `bundle deploy` solo sube
+  ficheros y crea/actualiza el recurso, no ejecuta SQL). **Ventana SQL #1:**
+  única ventana de la spec consumida (1/3): `warehouses list` → `STOPPED`
+  (`num_clusters=0`) antes; 4 preguntas ES/EN al agente dev agrupadas entre
+  las ~14:42:57 y las ~14:45:25 UTC del 2026-12-18; parada explícita
+  (`databricks warehouses stop`, 14:45:25 UTC) y `STOPPED` (`num_clusters=0`)
+  confirmado a las 14:45:28 UTC. Se imputa la ventana facturable estándar de
+  10 min del 2X-Small: **~0,43 €** (factura real DBU/Azure y Account Console
+  `[NO VERIFICADO]`). 0 cargos propios de Genie Agent observados
+  (`[NO VERIFICADO]` en facturación). Detalle y resultados del humo en
+  `specs/016-Genie-Ontology/evidence/t06-dev-agent.md`. **Acumulado estimado
+  de la spec 016:** T-05 ~0,423 € + T-06 ~0,43 € = **~0,85 €** de 2 €; quedan
+  T-07 (techo 0,25 €) y las ventanas SQL #2/#3 (2 × ~0,43 €): peor caso por
+  techos ~1,963 € (margen ~0,037 €, no holgado).
+- **T-07 — aplicación prod (2026-12-18, aprobación explícita): ~0,126 €
+  estimados; factura real `[NO VERIFICADO]`.** 1 run manual del job
+  `genie_ontology` prod (id `384666574116605`), run `233543431980875` (tarea
+  `815851621613111`), **SUCCESS**, duración total **603,603 s (10 min 03,6 s)**
+  = setup 442 s + ejecución 161 s; clúster de job single-node clásico,
+  `Standard_D4ds_v4`/DBR 17.3, sin SQL warehouse. Coste estimado: 603,603 s ×
+  0,75 €/h = **~0,126 € ≈ 0,13 €** (techo parcial 0,25 € **no superado**).
+  Aplicó **23 cambios** (6 metric views + 17 tags de certificación; 0 REST) y
+  la paridad estricta fue conforme (31/31 evaluados; 0 desviaciones, 0
+  errores). `bundle deploy -t prod` fue parcial (rc=1): creó el job y subió
+  156 ficheros, pero no creó `genie_spaces.talent_market_lens` (T-08) con 403
+  y mensaje de tablas metric view inexistentes (aún no creadas); sin gasto
+  adicional ni SQL.
+  **Verificación:** CLI/API de solo lectura (0 €), `ddl --dry-run` prod 0
+  changes, warehouse `STOPPED` (`num_clusters=0`) antes y después; 0
+  ventanas SQL consumidas en T-07 (**1/3** acumuladas en la spec). **Acumulado
+  estimado de la spec 016:** T-05 ~0,423 € + T-06 ~0,43 € + T-07 ~0,126 € =
+  **~0,98 € de 2 €** (remanente nominal ~1,02 €); con las 2 ventanas SQL
+  pendientes (#2/#3, ~0,86 €), peor caso por techos **~1,84 €** (margen
+  ~0,16 €). Detalle en `specs/016-Genie-Ontology/evidence/t07-prod-run.md`.
+- **T-09 — benchmark en prod (ventana SQL #2, 2026-12-18): ~0,43 € estimados;
+  factura real `[NO VERIFICADO]`.** Agente prod `talent_market_lens`; 0 runs
+  del job `genie_ontology` (0 DBU de jobs). 32 respuestas ES/EN (16 preguntas
+  × 2 idiomas): 29/32 conformes en el primer intento y 3 reintentos conformes
+  tras corregir instrucciones del agente (`agents/instructions.md`, 0 €;
+  `bundle deploy -t prod` rc=0 a las 21:52:31 UTC y `bundle deploy -t dev`
+  rc=0 a las 21:59:01 UTC para alinear dev/prod desde el mismo origen; ambos
+  con 0 jobs y 0 SQL) dentro de la misma ventana; **16/16 preguntas en
+  Verde**. **Ventana SQL #2 (2/3):** `warehouses list`
+  → `STOPPED` (`num_clusters=0`) a las 21:48:28 UTC antes; primera pregunta
+  21:48:36 UTC; tanda paralela 21:49:24–21:50:49 UTC; reintentos
+  21:52:39–21:53:13 UTC; parada explícita (`databricks warehouses stop`,
+  21:53:23 UTC) y `STOPPED` (`num_clusters=0`) confirmado a las 21:53:35 UTC.
+  Actividad ~4 min 47 s; se imputa la ventana mínima facturable de 10 min del
+  2X-Small: **~0,43 €** (factura real DBU/Azure y Account Console
+  `[NO VERIFICADO]`; 0 cargos propios de Genie Agent observados,
+  `[NO VERIFICADO]` en facturación). Detalle en
+  `specs/016-Genie-Ontology/evidence/t09-benchmark.md`. **Acumulado estimado
+  de la spec 016:** T-05 ~0,423 € + T-06 ~0,43 € + T-07 ~0,126 € + T-09
+  ~0,43 € = **~1,41 € de 2 €** (remanente nominal ~0,59 €; queda la ventana
+  #3 de T-10 ~0,43 €: peor caso ~1,84 €, margen ~0,16 €).
+- **T-10 — vídeo en inglés y ventana SQL #3 (2026-12-19): ~0,86 € estimados;
+  factura real `[NO VERIFICADO]`.** Agente prod `talent_market_lens`; 0 runs
+  del job `genie_ontology` (0 DBU de jobs). Prompts grabados ejecutados en la
+  ventana SQL #3 (**3/3**): actividad 08:59–09:07 UTC (incluye grabación
+  09:06–09:07 UTC), con `warehouses list` `STOPPED` (`num_clusters=0`) antes
+  (venía de la parada explícita de la ventana #2 del 2026-12-18 21:53 UTC);
+  respuestas conformes con la referencia (Python + SQL, 113 ofertas; AWS, 149
+  ofertas; tolerancia 0). Se imputa la ventana mínima facturable de 10 min del
+  2X-Small: **~0,43 €**. **4.ª ventana (2026-12-19 09:26–09:27 UTC):** tras
+  19 min de inactividad, Catalog Explorer sobre `offer_skills`; **~0,43 €**
+  estimados. **Desviación aprobada por la persona (2026-12-19):** 4/3 ventanas
+  SQL y T-10 **~0,86 €** estimados (0,43 + 0,43); 0 cargos propios de Genie
+  Agent observados (`[NO VERIFICADO]` en facturación). Warehouse `STOPPED`
+  (`num_clusters=0`) verificado tras el cierre del 2026-12-19. **Acumulado
+  estimado de la spec 016:** T-05 ~0,423 € + T-06 ~0,43 € + T-07 ~0,126 € +
+  T-09 ~0,43 € + T-10 ~0,86 € = **~2,27 € de 2 €** (techo superado en ~0,27 €
+  por la **Desviación aprobada** de la 4.ª ventana). Detalle en
+  `specs/016-Genie-Ontology/evidence/t10-video.md`.
+- **T-11 — documentación, tests, convergencia y cierre (2026-12-20): 0 €; sin
+  runs ni ventanas SQL; factura real `[NO VERIFICADO]`.** Desarrollo offline:
+  actualización de `docs/RUNBOOK.md` (§9.12, paso manual consolidado),
+  `docs/DATA_SOURCES.md` (§5.3), `docs/costs.md` (método y cierre T-10/T-11),
+  `databricks_notebooks/tests/test_genie_ontology_docs.py` (tests de
+  documentación, coste y convergencia) y `specs/016-Genie-Ontology/convergence.md`
+  (matriz RF-1..RF-14 en verde salvo RF-12 en **Desviación aprobada**;
+  `--require-green` rc=0), sin red, sin clúster, sin SQL ni deploy; precios y
+  cargos reales de Genie Agent `[NO VERIFICADO]`. **Cierre acumulado de la spec
+  016:** **~2,27 € de 2 €** con **Desviación aprobada** (4/3 ventanas SQL:
+  T-06 #1, T-09 #2, T-10 #3 y la 4.ª ventana aprobada el 2026-12-19); factura
+  real DBU/Azure y Account Console `[NO VERIFICADO]`. Detalle en
+  `specs/016-Genie-Ontology/evidence/t11-close.md`.

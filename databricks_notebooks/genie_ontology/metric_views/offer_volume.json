@@ -1,0 +1,373 @@
+{
+  "schema_version": 1,
+  "name": "offer_volume",
+  "display_name": "Offer volume",
+  "comment": "Job offer volume, hiring entities and recent posting activity under the dashboard salary-range defaults.",
+  "synonyms": {
+    "es": [
+      "volumen de ofertas",
+      "ofertas de empleo",
+      "total de ofertas"
+    ],
+    "en": [
+      "offer volume",
+      "job offers",
+      "total job offers"
+    ]
+  },
+  "source": {
+    "table": "fact_offers"
+  },
+  "filter": "COALESCE(SalaryMaxAnnual_EUR, 0) BETWEEN 0 AND 20000000",
+  "dimensions": [
+    {
+      "name": "country",
+      "expr": "location_country",
+      "display_name": "Country",
+      "comment": "Country of the job offer as normalized in gold (location_country; empty when unknown).",
+      "synonyms": {
+        "es": [
+          "país",
+          "pais",
+          "nación"
+        ],
+        "en": [
+          "country",
+          "nation"
+        ]
+      }
+    },
+    {
+      "name": "region",
+      "expr": "location_region",
+      "display_name": "Region",
+      "comment": "Region, state or autonomous community of the job offer as normalized in gold.",
+      "synonyms": {
+        "es": [
+          "región",
+          "comunidad autónoma",
+          "provincia"
+        ],
+        "en": [
+          "region",
+          "state",
+          "province"
+        ]
+      }
+    },
+    {
+      "name": "city",
+      "expr": "location_city",
+      "display_name": "City",
+      "comment": "City of the job offer as normalized in gold.",
+      "synonyms": {
+        "es": [
+          "ciudad",
+          "localidad"
+        ],
+        "en": [
+          "city",
+          "location city"
+        ]
+      }
+    },
+    {
+      "name": "role_category",
+      "expr": "role_category",
+      "display_name": "Role category",
+      "comment": "Role category derived from the job title by the gold enrichment rules.",
+      "synonyms": {
+        "es": [
+          "rol",
+          "categoría de rol",
+          "categoría profesional"
+        ],
+        "en": [
+          "role category",
+          "role",
+          "job family"
+        ]
+      }
+    },
+    {
+      "name": "posted_date",
+      "expr": "posted_date",
+      "display_name": "Posting date",
+      "comment": "Posting date used for analysis; filled from the scrape date when the original date is missing.",
+      "synonyms": {
+        "es": [
+          "fecha de publicación",
+          "fecha"
+        ],
+        "en": [
+          "posting date",
+          "posted date",
+          "date"
+        ]
+      },
+      "format": {
+        "type": "date"
+      }
+    },
+    {
+      "name": "posted_month",
+      "expr": "PostedYearMonth",
+      "display_name": "Posting month",
+      "comment": "Posting year and month in yyyy-MM format derived from posted_date.",
+      "synonyms": {
+        "es": [
+          "mes de publicación",
+          "mes"
+        ],
+        "en": [
+          "posting month",
+          "month",
+          "year month"
+        ]
+      }
+    },
+    {
+      "name": "work_mode",
+      "expr": "WorkModeBucket",
+      "display_name": "Work mode",
+      "comment": "Work mode bucket of the offer: Remote, Hybrid, On-site or (Not specified).",
+      "synonyms": {
+        "es": [
+          "modalidad",
+          "modalidad de trabajo",
+          "tipo de trabajo"
+        ],
+        "en": [
+          "work mode",
+          "remote policy",
+          "workplace type"
+        ]
+      }
+    },
+    {
+      "name": "experience_level",
+      "expr": "experience_level",
+      "display_name": "Experience level",
+      "comment": "Seniority category inferred for the offer by the gold enrichment rules.",
+      "synonyms": {
+        "es": [
+          "experiencia",
+          "nivel de experiencia",
+          "seniority"
+        ],
+        "en": [
+          "experience level",
+          "seniority",
+          "experience"
+        ]
+      }
+    },
+    {
+      "name": "source_scraper",
+      "expr": "source_scraper",
+      "display_name": "Source",
+      "comment": "Source scraper or portal that produced the offer.",
+      "synonyms": {
+        "es": [
+          "fuente",
+          "origen",
+          "portal"
+        ],
+        "en": [
+          "source",
+          "scraper",
+          "portal"
+        ]
+      }
+    },
+    {
+      "name": "company_name",
+      "expr": "company_name",
+      "display_name": "Company",
+      "comment": "Company name of the job offer as normalized in gold.",
+      "synonyms": {
+        "es": [
+          "empresa",
+          "compañía",
+          "compania"
+        ],
+        "en": [
+          "company",
+          "employer",
+          "company name"
+        ]
+      }
+    },
+    {
+      "name": "uses_ai",
+      "expr": "ai_uses_ai",
+      "display_name": "Uses AI",
+      "comment": "Whether the accepted AI extraction marks the offer as using AI; NULL means no extraction or abstention, not false.",
+      "synonyms": {
+        "es": [
+          "usa IA",
+          "uso de IA",
+          "menciona IA"
+        ],
+        "en": [
+          "uses AI",
+          "AI usage",
+          "AI"
+        ]
+      }
+    }
+  ],
+  "measures": [
+    {
+      "name": "total_job_offers",
+      "expr": "COUNT(*)",
+      "display_name": "Total job offers",
+      "comment": "Total number of deduplicated job offers in the current filter context under the default salary range.",
+      "synonyms": {
+        "es": [
+          "total de ofertas",
+          "ofertas totales",
+          "número de ofertas"
+        ],
+        "en": [
+          "total job offers",
+          "job offers",
+          "offer count"
+        ]
+      },
+      "format": {
+        "type": "number",
+        "decimal_places": 0
+      },
+      "parity_kpi": "total_job_offers"
+    },
+    {
+      "name": "companies_hiring",
+      "expr": "COUNT(DISTINCT CASE WHEN TRIM(COALESCE(company_name, '')) <> '' AND NOT (TRIM(company_name) RLIKE '^[0-9]+([.,][0-9]+)?$') THEN LOWER(TRIM(company_name)) END)",
+      "display_name": "Companies hiring",
+      "comment": "Distinct non-empty company names excluding pure numeric rating artifacts (dashboard Companies Hiring rule).",
+      "synonyms": {
+        "es": [
+          "empresas contratando",
+          "empresas que publican"
+        ],
+        "en": [
+          "companies hiring",
+          "hiring companies"
+        ]
+      },
+      "format": {
+        "type": "number",
+        "decimal_places": 0
+      },
+      "parity_kpi": "companies_hiring"
+    },
+    {
+      "name": "countries_hiring",
+      "expr": "COUNT(DISTINCT CASE WHEN TRIM(COALESCE(location_country, '')) <> '' THEN LOWER(TRIM(location_country)) END)",
+      "display_name": "Countries hiring",
+      "comment": "Distinct non-empty countries with at least one offer.",
+      "synonyms": {
+        "es": [
+          "países contratando",
+          "países con ofertas"
+        ],
+        "en": [
+          "countries hiring",
+          "countries with offers"
+        ]
+      },
+      "format": {
+        "type": "number",
+        "decimal_places": 0
+      },
+      "parity_kpi": "countries_hiring"
+    },
+    {
+      "name": "cities_hiring",
+      "expr": "COUNT(DISTINCT CASE WHEN TRIM(COALESCE(location_city, '')) <> '' THEN LOWER(TRIM(location_city)) END)",
+      "display_name": "Cities hiring",
+      "comment": "Distinct non-empty cities with at least one offer (case-insensitive as in the dashboard collation).",
+      "synonyms": {
+        "es": [
+          "ciudades contratando",
+          "ciudades con ofertas"
+        ],
+        "en": [
+          "cities hiring",
+          "cities with offers"
+        ]
+      },
+      "format": {
+        "type": "number",
+        "decimal_places": 0
+      },
+      "parity_kpi": "cities_hiring"
+    },
+    {
+      "name": "python_offer_share_pct",
+      "expr": "100.0 * COUNT(*) FILTER (WHERE array_contains(skills, 'Python')) / NULLIF(COUNT(*), 0)",
+      "display_name": "Python offer share",
+      "comment": "Percentage of offers in the current filter context whose deterministic skills array contains Python (filter-respecting denominator COUNT(*)). Global value equals the dashboard Skill Share for the top skill Python; Python-specific because a generic per-skill share with ALL(Dim_SkillList) denominator is not expressible at DBR 17.3.",
+      "synonyms": {
+        "es": [
+          "cuota de ofertas con Python",
+          "porcentaje de ofertas con Python",
+          "cuota de Python"
+        ],
+        "en": [
+          "Python offer share",
+          "Python skill share",
+          "share of offers with Python"
+        ]
+      },
+      "format": {
+        "type": "percentage",
+        "decimal_places": 1
+      },
+      "parity_kpi": "top_skill_share_pct"
+    },
+    {
+      "name": "offers_last_7_days",
+      "expr": "COUNT(*) FILTER (WHERE posted_date > (SELECT MAX(posted_date) FROM ${var.catalog}.gold.fact_offers) - INTERVAL 7 DAYS)",
+      "display_name": "Offers last 7 days (global anchor)",
+      "comment": "Offers posted in the 7 days after the global maximum posted_date of the full offer snapshot (global anchor, not recomputed from query filters).",
+      "synonyms": {
+        "es": [
+          "ofertas últimos 7 días",
+          "ofertas 7 días"
+        ],
+        "en": [
+          "offers last 7 days",
+          "last 7 days offers"
+        ]
+      },
+      "format": {
+        "type": "number",
+        "decimal_places": 0
+      },
+      "parity_kpi": "offers_last_7_days"
+    },
+    {
+      "name": "offers_last_30_days",
+      "expr": "COUNT(*) FILTER (WHERE posted_date > (SELECT MAX(posted_date) FROM ${var.catalog}.gold.fact_offers) - INTERVAL 30 DAYS)",
+      "display_name": "Offers last 30 days (global anchor)",
+      "comment": "Offers posted in the 30 days after the global maximum posted_date of the full offer snapshot (global anchor, not recomputed from query filters).",
+      "synonyms": {
+        "es": [
+          "ofertas últimos 30 días",
+          "ofertas 30 días"
+        ],
+        "en": [
+          "offers last 30 days",
+          "last 30 days offers"
+        ]
+      },
+      "format": {
+        "type": "number",
+        "decimal_places": 0
+      },
+      "parity_kpi": "offers_last_30_days"
+    }
+  ]
+}

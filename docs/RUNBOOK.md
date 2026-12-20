@@ -702,6 +702,304 @@ runbook. Descriptions and tags live in Unity Catalog (source:
 (`t06-dev-run.md`, `t07-prod-run.md`, `t08-genie-instructions.md`,
 `t09-close.md`), and costs in [`docs/costs.md`](costs.md).
 
+### 9.11 Genie ontology: metric view metadata updates and explicit force (spec 016)
+
+Metric views, certification, Pages and benchmark references are versioned under
+`databricks_notebooks/genie_ontology/` (`metric_views/*.json` is the single
+editable source; `metric_views/yaml/*.yaml` is rendered with `cli.py render`).
+The `genie_ontology` bundle job applies changes idempotently (`CREATE VIEW ...
+WITH METRICS LANGUAGE YAML` / `ALTER VIEW ... AS $$...$$`, certification tags
+and Pages by REST) on `job_offers_dev`/`job_offers` and never uses the SQL
+warehouse.
+
+**Agent metadata (L-1, mitigated):** the canonical `view_definition` returned
+by `tables get` re-serializes the executable YAML and omits agent metadata
+(`comment` per field, `display_name`, `synonyms`, `format`). The read-only
+Unity Catalog REST API 2.1 table read (`GET /api/2.1/unity-catalog/tables/
+<catalog>.gold.<name>`) exposes them under `columns[].metadata`
+(`display_name`, `synonyms`, `format`) plus table/column comments. The CLI and
+the job wrapper read that endpoint (read-only, no SQL warehouse) and the diff
+emits `ALTER VIEW` when any of those values differ from the versioned JSON;
+without changes the plan stays `0 changes`. If a snapshot has no metadata (or
+you want to force the update deterministically), use the explicit force
+parameter below; unknown metric view names fail validation without applying
+anything.
+
+**Procedure for a metric view change (no SQL warehouse):**
+
+1. Edit `metric_views/<name>.json`, render and validate offline:
+
+   ```powershell
+   python databricks_notebooks/genie_ontology/cli.py render --config-dir databricks_notebooks/genie_ontology
+   python databricks_notebooks/genie_ontology/cli.py validate --config-dir databricks_notebooks/genie_ontology
+   ```
+
+2. Inspect the plan read-only. Metadata changes detected through API 2.1 appear
+   automatically; to force selected metric views (for example metadata-only
+   changes on a snapshot without metadata), add
+   `--force-metric-view-metadata <name|name1,name2|all>` (validates names and
+   emits `ALTER VIEW ... AS $$...$$`; dry-run never applies SQL):
+
+   ```powershell
+   python databricks_notebooks/genie_ontology/cli.py ddl --dry-run --config-dir databricks_notebooks/genie_ontology --catalog job_offers_dev --force-metric-view-metadata offer_volume --profile <profile>
+   ```
+
+   `--live-state <json>` works offline when a snapshot is available. Expected:
+   only the selected metric views emit `ALTER VIEW`; certification tags are not
+   rewritten and foreign tags are untouched.
+
+3. Apply through the job cluster (never a SQL warehouse) using the job
+   parameter `force_metric_view_metadata` (empty by default; set it only for
+   the deterministic forced update):
+
+   ```powershell
+   databricks bundle run genie_ontology -t dev --profile <profile> --params force_metric_view_metadata=offer_volume
+   ```
+
+   Use `force_metric_view_metadata=all` to rewrite every declared metric view,
+   or omit the parameter for the normal idempotent run. Cost is the DBU of the
+   short job-cluster run (reference 0,75 €/h; real invoice `[NO VERIFICADO]`),
+   recorded in `docs/costs.md`; any extra run beyond the approved budget
+   requires explicit approval from the person first.
+
+4. Verify read-only: metadata via
+   `databricks api get /api/2.1/unity-catalog/tables/<catalog>.gold.<name>
+   --profile <profile>` and `python databricks_notebooks/genie_ontology/cli.py
+   ddl --dry-run --config-dir databricks_notebooks/genie_ontology --catalog
+   <catalog> --profile <profile>` must return `0 changes` without the force
+   parameter; warehouse stays `STOPPED`.
+
+5. Emergency fallback only if the job parameter/API path is unavailable: run
+   the `ALTER VIEW <catalog>.gold.<name> AS $$<rendered YAML>$$` generated from
+   the versioned JSON on a single-node job cluster (DBR 17.3) and record
+   approval/cost. Do not wake the SQL warehouse as the primary route; if a SQL
+   editor/warehouse is used it costs ~0,43 € per 10-minute window and consumes
+   one of the 3 SQL windows with explicit approval. Editing only in Catalog
+   Explorer is not a source of truth: fix the JSON + rendered YAML first.
+
+Executable changes (expressions, filters, joins, source, dimensions/measures)
+are always detected by the diff; metadata-only changes are detected through
+API 2.1 or applied deterministically with the force parameter.
+
+### 9.12 Genie Agent, catalog domain and Unity Catalog Pages (spec 016)
+
+The Genie Agent configuration is versioned under
+`databricks_notebooks/genie_ontology/agents/` (`agent.json`,
+`instructions.md`, `sample_questions.json`, `joins.json`). The catalog domain
+is versioned in `databricks_notebooks/genie_ontology/ontology/domains.json`
+and the three approved Pages in `ontology/pages/*.json`. These files are the
+single source of truth; do not edit the space or Pages in the UI as the source
+of truth.
+
+**Genie Agent as code (dev and prod from the same source):**
+
+1. Edit `agents/*` (English instructions with routing, freshness, privacy and
+   ES/EN rules, combined-filter/cross-table recipes; bilingual sample
+   questions; joins with cardinality) and update the versioned catalog
+   artifacts:
+
+   ```powershell
+   python databricks_notebooks/genie_ontology/cli.py agents --config-dir databricks_notebooks/genie_ontology --catalog all
+   python databricks_notebooks/genie_ontology/cli.py agents --config-dir databricks_notebooks/genie_ontology --catalog all --check
+   python databricks_notebooks/genie_ontology/cli.py validate --config-dir databricks_notebooks/genie_ontology
+   ```
+
+   `agents/spaces/job_offers_dev.geniespace.json` and
+   `agents/spaces/job_offers.geniespace.json` are deterministic renderings
+   (`serialized_space` v2, `<catalog>.gold.<name>` identifiers, 32-hex
+   deterministic IDs, sorted arrays) of the same `agents/` source.
+
+2. Deploy the bundle resource `resources.genie_ontology.genie_space.yml`
+   (`resources.genie_spaces.talent_market_lens`; `file_path` resolves
+   `${var.catalog}.geniespace.json`, `warehouse_id` is the existing
+   `Serverless Starter Warehouse`, `parent_path` is under the current user's
+   workspace home). For dev:
+
+   ```powershell
+   databricks bundle validate -t dev --profile vs_code
+   databricks bundle deploy -t dev --profile vs_code
+   ```
+
+   For production (T-08, with explicit approval; run after the 6 metric views
+   exist, e.g. after the T-07 job run — otherwise the resource fails with 403
+   and missing metric view tables; re-run the same deploy once they exist):
+
+   ```powershell
+   databricks bundle validate -t prod --profile vs_code
+   databricks bundle deploy -t prod --profile vs_code
+   ```
+
+   `bundle deploy` only creates/updates the Genie space resource and its
+   permissions and uploads files; it does not run the job, execute SQL or wake
+   the SQL warehouse. The space is associated with the warehouse but only
+   questions asked to Genie run SQL there (see the window rules below). Dev-mode
+   bundles prefix the space title with the developer label; production (`-t
+   prod`) uses the versioned title. Production was deployed and verified as code
+   on 2026-12-18 (T-08): `Created genie_spaces.talent_market_lens` and its
+   permissions, rc=0, 0 files uploaded/deleted, 2 resources created and 8
+   unchanged, with no manual UI step and no 403 once the metric views existed.
+   `warehouse_id` and `parent_path` stay fixed in the resource (under the current
+   user's workspace home); if either must change, edit the resource and redeploy
+   instead of editing the space in the UI.
+
+3. Verify read-only (no SQL, no warehouse wake):
+
+   ```powershell
+   databricks genie list-spaces --page-size 100 --profile vs_code -o json
+   databricks genie get-space <space-id> --include-serialized-space --profile vs_code -o json
+   ```
+
+   Expect the dev space over `job_offers_dev.gold.*` (title prefixed in dev
+   mode) and the prod space over `job_offers.gold.*`: 11 certified gold tables
+   + 6 certified metric views (17 sorted identifiers ≤ 50), instructions,
+   bilingual sample questions (12 sample_questions) and 12 join specs with
+   relationship annotations (`--rt=FROM_RELATIONSHIP_TYPE_MANY_TO_ONE--`).
+   Unity Catalog normalizes the export: `data_sources.metric_views` comes back
+   merged into `data_sources.tables` (17 sorted identifiers) and the text
+   instruction content is split into lines (concatenate the lines to compare
+   with `instructions.md`); IDs, join specs and sample questions are preserved.
+   In prod, `get-space` returned `version=2`, title/description equal to
+   `agents/agent.json`, 17 `job_offers.gold.*` identifiers, 12 sample questions,
+   1 text instruction and 12 join specs; normalized comparison against the
+   versioned `agents/spaces/job_offers.geniespace.json` matched exactly (T-08).
+   Keep sanitized evidence (no tokens, user home path/email, account IDs, space
+   IDs, `parent_path` or PII).
+
+4. Manual/UI fallback only if the bundle resource cannot be created or
+   updated (e.g. entitlement or permission failure): create/update the space
+   in the Genie UI or with `databricks genie create-space`/`update-space`
+   using the versioned `.geniespace.json` content and the same warehouse,
+   then record the deviation, owner and follow-up in `convergence.md`. If
+   someone edits the space in the UI, export it read-only and reconcile the
+   change back into `agents/` and the rendered `.geniespace.json` before
+   redeploying; never leave UI edits as an unversioned second source of truth.
+
+**Catalog domain and Pages (dev T-06, prod T-08):**
+
+1. Domain creation requires an existing governed tag policy for its
+   `tag_key` (`job_offers_domain`). If it does not exist yet, create it with
+   the official path permitted by the profile (account/admin permission
+   required):
+
+   ```powershell
+   databricks tag-policies list-tag-policies --profile vs_code -o json
+   databricks tag-policies create-tag-policy job_offers_domain --description "Governed tag for the Talent Market Lens job offers catalog domain." --profile vs_code -o json
+   ```
+
+2. Create the catalog domain by REST. Unity Catalog domain ids must be
+   RFC-1034 (lowercase letters, digits and hyphens; no underscores), so the
+   declared `name: job_offers` maps to `domain_id=job-offers`:
+
+   ```powershell
+   databricks domains create-domain job_offers_domain --domain-id job-offers --description "<description from ontology/domains.json>" --profile vs_code -o json
+   databricks api get /api/2.0/domains --profile vs_code
+   ```
+
+   Domains are account-level; the diff resolves the live domain by
+   `tag_key` and updates only the description if it changes. Display name,
+   synonyms and object lists are contract/UI-only (the domain API does not
+   expose them). If the tag policy or domain write fails for permissions or
+   availability, do not force it: record the sanitized failure and approved
+   deviation in `convergence.md` and manual UI steps (Governed Tags / Domains
+   in Catalog Explorer) without blocking Pages or the rest of the spec.
+
+3. Pages live in the existing system domain `General` and are applied by the
+   job's REST diff (`POST /api/2.0/knowledge/pages`, `PATCH
+   /api/2.0/knowledge/pages/<id>` with `update_mask`). Verify content and
+   state with `GET /api/2.0/knowledge/pages` plus each page detail. Publishing
+   requires Page Manager/Domain Admin (or equivalent account/workspace
+   permission); attempt `PATCH ...?update_mask=state` with `state=PUBLISHED`
+   and keep the versioned JSON state in sync. If publishing is not permitted,
+   keep `DRAFT`, document the sanitized permission failure and the approved
+   deviation in `convergence.md`, and leave the manual UI publish step here.
+
+4. After any domain/Pages change verify read-only with
+
+   ```powershell
+   python databricks_notebooks/genie_ontology/cli.py ddl --dry-run --config-dir databricks_notebooks/genie_ontology --catalog job_offers_dev --profile vs_code
+   ```
+
+   It must return `0 changes` (REST reads only, never the SQL warehouse).
+
+**SQL windows when asking Genie (cost control):**
+
+- `bundle deploy`, `list-spaces`, `get-space`, `cli.py validate/render/agents`
+  and `cli.py ddl --dry-run` cost 0 € and never wake the warehouse.
+- Each question sent to Genie (`databricks genie start-conversation`,
+  `create-message`, `ask`, or the UI) executes SQL and wakes the warehouse:
+  the wake costs ~0.43 € per 10-minute window (2X-Small; real invoice
+  `[NO VERIFICADO]`). Group the few smoke/benchmark questions into one
+  window, check `databricks warehouses list --profile vs_code -o json` shows
+  `STOPPED` before starting, stop it explicitly at the end
+  (`databricks warehouses stop <warehouse-id> --profile vs_code`), confirm
+  `STOPPED` (`num_clusters=0`) afterwards and record the window and estimated
+  cost in `docs/costs.md`. The spec 016 budget allows at most 3 windows
+  (T-06 smoke #1; T-09 benchmark #2; T-10 video #3) and an extra window or
+  run requires explicit approval from the person.
+
+**Consolidated manual step after changing metric views, the agent, the 3 Pages or the approved domain:**
+
+The versioned files under `databricks_notebooks/genie_ontology/` remain the
+single source of truth (contract in its `README.md`; routing context in
+`docs/DATA_SOURCES.md`); never leave an edit made in the UI as a second source
+of truth. Run in order, with explicit approval for prod and for any extra job
+run or SQL window beyond the approved budget:
+
+1. Render and validate offline (metric view YAML and agent spaces; see §9.11
+   for the metric view procedure and the forced metadata update):
+
+   ```powershell
+   python databricks_notebooks/genie_ontology/cli.py render --config-dir databricks_notebooks/genie_ontology
+   python databricks_notebooks/genie_ontology/cli.py agents --config-dir databricks_notebooks/genie_ontology --catalog all
+   python databricks_notebooks/genie_ontology/cli.py agents --config-dir databricks_notebooks/genie_ontology --catalog all --check
+   python databricks_notebooks/genie_ontology/cli.py validate --config-dir databricks_notebooks/genie_ontology
+   ```
+
+2. Apply the bundle to dev first and then to prod (with explicit approval) so
+   both environments come from the same source. For metric views, the catalog
+   domain and the 3 Pages, run the `genie_ontology` job on its job cluster
+   (never the SQL warehouse; see the detailed procedures above and §9.11); the
+   agent space resource is created/updated by the deploy itself. If a change
+   adds or renames metric views referenced by the agent, run the job before
+   deploying the space or redeploy once the metric views exist (the space
+   resource fails with 403 while they are missing):
+
+   ```powershell
+   databricks bundle validate -t dev --profile vs_code
+   databricks bundle deploy -t dev --profile vs_code
+   databricks bundle run genie_ontology -t dev --profile vs_code
+   databricks bundle validate -t prod --profile vs_code
+   databricks bundle deploy -t prod --profile vs_code
+   databricks bundle run genie_ontology -t prod --profile vs_code
+   ```
+
+   `bundle deploy` only uploads files and creates/updates the bundle
+   resources; it does not run the job, execute SQL or wake the warehouse. The
+   job run costs the DBU of the short job cluster (reference 0,75 €/h in
+   `docs/costs.md`; real invoice `[NO VERIFICADO]`).
+
+3. Verify read-only through REST/CLI (no SQL, no warehouse wake):
+   `list-spaces`/`get-space --include-serialized-space` for the agent,
+   `GET /api/2.0/domains` and `GET /api/2.0/knowledge/pages` plus each page
+   detail for the domain and the 3 Pages, `tables get` and the read-only REST
+   API 2.1 for certification tags and metadata, and:
+
+   ```powershell
+   python databricks_notebooks/genie_ontology/cli.py ddl --dry-run --config-dir databricks_notebooks/genie_ontology --catalog job_offers_dev --profile vs_code
+   ```
+
+   It must return `0 changes` (use `--catalog job_offers` for prod).
+
+4. SQL windows and budget: render, validate, deploy, read-only REST checks and
+   `ddl --dry-run` cost 0 € and never wake the SQL warehouse. Only questions
+   sent to Genie execute SQL and consume a window: follow the SQL window rules
+   above (`warehouses list` shows `STOPPED` before starting, explicit
+   `warehouses stop` and `STOPPED` with `num_clusters=0` confirmed afterwards,
+   and every run/window recorded with reason, identifier and estimated cost in
+   `docs/costs.md`). The spec 016 total budget is ≤ 2 € including job DBU and
+   at most 3 SQL windows; if the budget or the windows are exhausted or
+   threatened, stop and request explicit approval from the person.
+
 ## 10. Local scrapers pipeline: quarantine and the config clone
 
 ### 10.1 Quarantine: rejected file vs separated rows

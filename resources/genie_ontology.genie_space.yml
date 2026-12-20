@@ -1,0 +1,15 @@
+# Genie Agent as code (spec 016). The versioned source of truth is
+# databricks_notebooks/genie_ontology/agents/; the .geniespace.json file is
+# rendered deterministically with `cli.py agents --config-dir ... --catalog all`
+# (serialized_space v2, catalog resolved from ${var.catalog} at deploy time).
+# `bundle deploy` only creates/updates the space resource: it does not run the
+# job and does not execute SQL or wake the SQL warehouse. The warehouse_id is
+# only associated with the space; questions asked to Genie do run SQL there.
+resources:
+  genie_spaces:
+    talent_market_lens:
+      title: Talent Market Lens
+      description: Genie agent for the Talent Market Lens job offers ontology over certified gold assets.
+      warehouse_id: 53d8e3e91af6749c
+      parent_path: /Workspace/Users/${workspace.current_user.userName}
+      file_path: ../databricks_notebooks/genie_ontology/agents/spaces/${var.catalog}.geniespace.json

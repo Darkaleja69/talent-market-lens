@@ -1,0 +1,36 @@
+resources:
+  jobs:
+    genie_ontology:
+      name: Genie Ontology
+      max_concurrent_runs: 1
+      timeout_seconds: 1200
+      parameters:
+        - name: force_metric_view_metadata
+          default: ""
+      job_clusters:
+        - job_cluster_key: tm-lens-genie-ontology
+          new_cluster:
+            cluster_name: ""
+            custom_tags:
+              "project": "talent-market-lens"
+            data_security_mode: DATA_SECURITY_MODE_DEDICATED
+            is_single_node: true
+            kind: CLASSIC_PREVIEW
+            node_type_id: Standard_D4ds_v4
+            runtime_engine: STANDARD
+            spark_version: 17.3.x-scala2.13
+      tasks:
+        - task_key: apply_genie_ontology
+          job_cluster_key: tm-lens-genie-ontology
+          disabled: false
+          email_notifications: {}
+          notebook_task:
+            base_parameters:
+              catalog: ${var.catalog}
+              config_dir: ${workspace.file_path}/databricks_notebooks/genie_ontology
+              force_metric_view_metadata: "{{job.parameters.force_metric_view_metadata}}"
+            notebook_path: ${workspace.file_path}/databricks_notebooks/genie_ontology_apply.ipynb
+            source: WORKSPACE
+          run_if: ALL_SUCCESS
+          timeout_seconds: 1200
+          webhook_notifications: {}

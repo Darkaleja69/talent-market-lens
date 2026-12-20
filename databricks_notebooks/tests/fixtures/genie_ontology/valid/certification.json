@@ -1,0 +1,50 @@
+{
+  "schema_version": 1,
+  "tag_key": "system.certification_status",
+  "tag_value": "certified",
+  "objects": [
+    {
+      "type": "table",
+      "schema": "gold",
+      "name": "fact_offers",
+      "reason": "Gold table exposed to the Genie agent for benchmarked business questions."
+    },
+    {
+      "type": "table",
+      "schema": "gold",
+      "name": "fact_offer_skills",
+      "reason": "Gold table exposed to the Genie agent for benchmarked business questions."
+    },
+    {
+      "type": "table",
+      "schema": "gold",
+      "name": "dim_skill_list",
+      "reason": "Gold table exposed to the Genie agent for benchmarked business questions."
+    },
+    {
+      "type": "metric_view",
+      "name": "offer_volume",
+      "reason": "Canonical metric view mirroring a dashboard KPI group."
+    },
+    {
+      "type": "metric_view",
+      "name": "offer_work_mode",
+      "reason": "Canonical metric view mirroring a dashboard KPI group."
+    },
+    {
+      "type": "metric_view",
+      "name": "offer_salary",
+      "reason": "Canonical metric view mirroring a dashboard KPI group."
+    },
+    {
+      "type": "metric_view",
+      "name": "offer_skills",
+      "reason": "Canonical metric view mirroring a dashboard KPI group."
+    },
+    {
+      "type": "metric_view",
+      "name": "offer_ai_adoption",
+      "reason": "Canonical metric view mirroring a dashboard KPI group."
+    }
+  ]
+}

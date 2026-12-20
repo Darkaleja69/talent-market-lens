@@ -1,0 +1,121 @@
+version: 1.1
+source: "${var.catalog}.gold.fact_offers"
+comment: "Counts of job offers and hiring entities under the dashboard salary range defaults."
+filter: "COALESCE(SalaryMaxAnnual_EUR, 0) BETWEEN 0 AND 20000000"
+dimensions:
+  - name: "country"
+    expr: "location_country"
+    comment: "Country of the job offer."
+    display_name: "Country"
+    synonyms: ["país", "country"]
+  - name: "region"
+    expr: "location_region"
+    comment: "Region of the job offer."
+    display_name: "Region"
+    synonyms: ["región", "region"]
+  - name: "city"
+    expr: "location_city"
+    comment: "City of the job offer."
+    display_name: "City"
+    synonyms: ["ciudad", "city"]
+  - name: "role_category"
+    expr: "role_category"
+    comment: "Role category derived from the job title."
+    display_name: "Role category"
+    synonyms: ["rol", "role category"]
+  - name: "posted_date"
+    expr: "posted_date"
+    comment: "Posting date used for analysis."
+    display_name: "Posting date"
+    synonyms: ["fecha de publicación", "posting date"]
+  - name: "posted_month"
+    expr: "PostedYearMonth"
+    comment: "Year-month bucket of the posting date."
+    display_name: "Posting month"
+    synonyms: ["mes de publicación", "posting month"]
+  - name: "work_mode"
+    expr: "WorkModeBucket"
+    comment: "Work mode bucket of the offer."
+    display_name: "Work mode"
+    synonyms: ["modalidad", "work mode"]
+  - name: "experience_level"
+    expr: "experience_level"
+    comment: "Experience level classified for the offer."
+    display_name: "Experience level"
+    synonyms: ["experiencia", "experience level"]
+  - name: "source_scraper"
+    expr: "source_scraper"
+    comment: "Scraper source of the offer."
+    display_name: "Source"
+    synonyms: ["fuente", "source"]
+  - name: "company_name"
+    expr: "company_name"
+    comment: "Company name of the offer."
+    display_name: "Company"
+    synonyms: ["empresa", "company"]
+  - name: "uses_ai"
+    expr: "ai_uses_ai"
+    comment: "Whether the offer mentions AI usage in the extracted AI fields."
+    display_name: "Uses AI"
+    synonyms: ["usa IA", "uses AI"]
+measures:
+  - name: "total_job_offers"
+    expr: "COUNT(*)"
+    comment: "Total number of job offers in the salary range default."
+    display_name: "Total job offers"
+    synonyms: ["total de ofertas", "total job offers"]
+    format:
+      type: "number"
+      decimal_places:
+        type: "max"
+        places: 0
+  - name: "companies_hiring"
+    expr: "COUNT(DISTINCT CASE WHEN TRIM(COALESCE(company_name, '')) <> '' AND NOT (TRIM(company_name) RLIKE '^[0-9]+([.,][0-9]+)?$') THEN LOWER(TRIM(company_name)) END)"
+    comment: "Distinct valid company names with at least one offer."
+    display_name: "Companies hiring"
+    synonyms: ["empresas contratando", "companies hiring"]
+    format:
+      type: "number"
+      decimal_places:
+        type: "max"
+        places: 0
+  - name: "countries_hiring"
+    expr: "COUNT(DISTINCT CASE WHEN TRIM(COALESCE(location_country, '')) <> '' THEN LOWER(TRIM(location_country)) END)"
+    comment: "Distinct countries with at least one offer."
+    display_name: "Countries hiring"
+    synonyms: ["países contratando", "countries hiring"]
+    format:
+      type: "number"
+      decimal_places:
+        type: "max"
+        places: 0
+  - name: "cities_hiring"
+    expr: "COUNT(DISTINCT CASE WHEN TRIM(COALESCE(location_city, '')) <> '' THEN LOWER(TRIM(location_city)) END)"
+    comment: "Distinct cities with at least one offer."
+    display_name: "Cities hiring"
+    synonyms: ["ciudades contratando", "cities hiring"]
+    format:
+      type: "number"
+      decimal_places:
+        type: "max"
+        places: 0
+  - name: "offers_last_7_days"
+    expr: "COUNT(*) FILTER (WHERE posted_date > (SELECT MAX(posted_date) FROM ${var.catalog}.gold.fact_offers) - INTERVAL 7 DAYS)"
+    comment: "Offers posted in the last 7 days relative to the latest posting date."
+    display_name: "Offers last 7 days"
+    synonyms: ["ofertas últimos 7 días", "offers last 7 days"]
+    format:
+      type: "number"
+      decimal_places:
+        type: "max"
+        places: 0
+  - name: "offers_last_30_days"
+    expr: "COUNT(*) FILTER (WHERE posted_date > (SELECT MAX(posted_date) FROM ${var.catalog}.gold.fact_offers) - INTERVAL 30 DAYS)"
+    comment: "Offers posted in the last 30 days relative to the latest posting date."
+    display_name: "Offers last 30 days"
+    synonyms: ["ofertas últimos 30 días", "offers last 30 days"]
+    format:
+      type: "number"
+      decimal_places:
+        type: "max"
+        places: 0

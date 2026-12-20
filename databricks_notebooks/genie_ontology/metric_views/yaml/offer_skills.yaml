@@ -1,0 +1,112 @@
+version: 1.1
+source: "${var.catalog}.gold.fact_offer_skills"
+comment: "Skill demand and pair-grain salary metrics from the deterministic offer-skill bridge and the reporting skill catalog; single-skill filters match the dashboard, while multi-skill category filters can differ from the offer-grain dashboard median."
+joins:
+  - name: "offers"
+    source: "${var.catalog}.gold.fact_offers"
+    "on": "source.JobID = offers.job_id"
+  - name: "skill_catalog"
+    source: "${var.catalog}.gold.dim_skill_list"
+    "on": "source.Skill = skill_catalog.SkillName"
+dimensions:
+  - name: "skill"
+    expr: "skill_catalog.SkillName"
+    comment: "Catalogued skill name from the reporting skill catalog."
+    display_name: "Skill"
+    synonyms: ["habilidad", "competencia", "skill", "technology", "tool"]
+  - name: "skill_category"
+    expr: "skill_catalog.SkillCategory"
+    comment: "Reporting category of the catalogued skill."
+    display_name: "Skill category"
+    synonyms: ["categoría de habilidad", "familia de habilidad", "skill category", "skill family"]
+  - name: "country"
+    expr: "offers.location_country"
+    comment: "Country of the job offer as normalized in gold (location_country; empty when unknown)."
+    display_name: "Country"
+    synonyms: ["país", "pais", "nación", "country", "nation"]
+  - name: "region"
+    expr: "offers.location_region"
+    comment: "Region, state or autonomous community of the job offer as normalized in gold."
+    display_name: "Region"
+    synonyms: ["región", "comunidad autónoma", "provincia", "region", "state", "province"]
+  - name: "city"
+    expr: "offers.location_city"
+    comment: "City of the job offer as normalized in gold."
+    display_name: "City"
+    synonyms: ["ciudad", "localidad", "city", "location city"]
+  - name: "role_category"
+    expr: "offers.role_category"
+    comment: "Role category derived from the job title by the gold enrichment rules."
+    display_name: "Role category"
+    synonyms: ["rol", "categoría de rol", "categoría profesional", "role category", "role", "job family"]
+  - name: "posted_date"
+    expr: "offers.posted_date"
+    comment: "Posting date used for analysis; filled from the scrape date when the original date is missing."
+    display_name: "Posting date"
+    synonyms: ["fecha de publicación", "fecha", "posting date", "posted date", "date"]
+    format:
+      type: "date"
+      date_format: "year_month_day"
+      leading_zeros: true
+  - name: "posted_month"
+    expr: "offers.PostedYearMonth"
+    comment: "Posting year and month in yyyy-MM format derived from posted_date."
+    display_name: "Posting month"
+    synonyms: ["mes de publicación", "mes", "posting month", "month", "year month"]
+  - name: "work_mode"
+    expr: "offers.WorkModeBucket"
+    comment: "Work mode bucket of the offer: Remote, Hybrid, On-site or (Not specified)."
+    display_name: "Work mode"
+    synonyms: ["modalidad", "modalidad de trabajo", "tipo de trabajo", "work mode", "remote policy", "workplace type"]
+  - name: "experience_level"
+    expr: "offers.experience_level"
+    comment: "Seniority category inferred for the offer by the gold enrichment rules."
+    display_name: "Experience level"
+    synonyms: ["experiencia", "nivel de experiencia", "seniority", "experience level", "experience"]
+  - name: "source_scraper"
+    expr: "offers.source_scraper"
+    comment: "Source scraper or portal that produced the offer."
+    display_name: "Source"
+    synonyms: ["fuente", "origen", "portal", "source", "scraper"]
+  - name: "company_name"
+    expr: "offers.company_name"
+    comment: "Company name of the job offer as normalized in gold."
+    display_name: "Company"
+    synonyms: ["empresa", "compañía", "compania", "company", "employer", "company name"]
+  - name: "uses_ai"
+    expr: "offers.ai_uses_ai"
+    comment: "Whether the accepted AI extraction marks the offer as using AI; NULL means no extraction or abstention, not false."
+    display_name: "Uses AI"
+    synonyms: ["usa IA", "uso de IA", "menciona IA", "uses AI", "AI usage", "AI"]
+measures:
+  - name: "skill_demand"
+    expr: "COUNT(*) FILTER (WHERE skill_catalog.SkillName IS NOT NULL)"
+    comment: "Number of offer-skill pairs for catalogued skills (one row per offer and skill in the deterministic bridge)."
+    display_name: "Skill demand"
+    synonyms: ["demanda de habilidad", "demanda de la habilidad", "skill demand", "skill count"]
+    format:
+      type: "number"
+      decimal_places:
+        type: "max"
+        places: 0
+  - name: "skill_pair_median_salary_eur"
+    expr: "MEDIAN(offers.SalaryMidAnnual_EUR) FILTER (WHERE skill_catalog.SkillName IS NOT NULL AND offers.SalaryMidAnnual_EUR > 0 AND offers.SalaryMidAnnual_EUR <= 1000000 AND COALESCE(offers.SalaryMinAnnual_EUR, 0) <= COALESCE(offers.SalaryMaxAnnual_EUR, 0))"
+    comment: "Median of SalaryMidAnnual_EUR over catalogued offer-skill rows with valid salary (offer-skill pair grain). For a single skill filter each offer appears once, so it equals the dashboard offer-grain skill median; for multi-skill filters such as a skill category, offers with several matching skills are weighted once per matching pair, so it can differ from the dashboard offer-grain category median. Offer-grain category median is not expressible at DBR 17.3 without one-to-many joins or helper views."
+    display_name: "Skill pair median salary EUR"
+    synonyms: ["salario mediano por habilidad", "mediana salarial de la habilidad", "salario mediano por par oferta habilidad", "skill pair median salary", "pair-weighted skill median salary", "median salary by skill"]
+    format:
+      type: "currency"
+      decimal_places:
+        type: "max"
+        places: 2
+      currency_code: "EUR"
+  - name: "offers_by_skill_with_salary"
+    expr: "COUNT(*) FILTER (WHERE skill_catalog.SkillName IS NOT NULL AND offers.SalaryMidAnnual_EUR > 0 AND offers.SalaryMidAnnual_EUR <= 1000000 AND COALESCE(offers.SalaryMinAnnual_EUR, 0) <= COALESCE(offers.SalaryMaxAnnual_EUR, 0))"
+    comment: "Offer-skill pairs for catalogued skills where the offer has a valid annual salary."
+    display_name: "Offers by skill with salary"
+    synonyms: ["ofertas por habilidad con salario", "ofertas con salario por habilidad", "offers by skill with salary", "salaried offers by skill"]
+    format:
+      type: "number"
+      decimal_places:
+        type: "max"
+        places: 0

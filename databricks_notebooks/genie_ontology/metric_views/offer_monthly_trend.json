@@ -1,0 +1,231 @@
+{
+  "schema_version": 1,
+  "name": "offer_monthly_trend",
+  "display_name": "Offer monthly trend",
+  "comment": "Monthly posting volume and remote-friendly offer counts using the gold calendar dimension under the dashboard salary-range defaults.",
+  "synonyms": {
+    "es": [
+      "evolución mensual",
+      "tendencia mensual",
+      "ofertas por mes"
+    ],
+    "en": [
+      "monthly trend",
+      "offer trend",
+      "offers by month"
+    ]
+  },
+  "source": {
+    "table": "fact_offers"
+  },
+  "filter": "COALESCE(SalaryMaxAnnual_EUR, 0) BETWEEN 0 AND 20000000",
+  "joins": [
+    {
+      "name": "calendar",
+      "source": {
+        "table": "dim_calendar"
+      },
+      "on": "source.posted_date = calendar.Date"
+    }
+  ],
+  "dimensions": [
+    {
+      "name": "posted_month",
+      "expr": "calendar.YearMonth",
+      "display_name": "Posting month",
+      "comment": "Posting year and month in yyyy-MM format from the gold calendar dimension.",
+      "synonyms": {
+        "es": [
+          "mes de publicación",
+          "mes"
+        ],
+        "en": [
+          "posting month",
+          "month",
+          "year month"
+        ]
+      }
+    },
+    {
+      "name": "posted_date",
+      "expr": "posted_date",
+      "display_name": "Posting date",
+      "comment": "Posting date used for analysis; filled from the scrape date when the original date is missing.",
+      "synonyms": {
+        "es": [
+          "fecha de publicación",
+          "fecha"
+        ],
+        "en": [
+          "posting date",
+          "posted date",
+          "date"
+        ]
+      },
+      "format": {
+        "type": "date"
+      }
+    },
+    {
+      "name": "calendar_year",
+      "expr": "calendar.Year",
+      "display_name": "Calendar year",
+      "comment": "Four-digit posting calendar year from the gold calendar dimension.",
+      "synonyms": {
+        "es": [
+          "año natural",
+          "año"
+        ],
+        "en": [
+          "calendar year",
+          "year"
+        ]
+      }
+    },
+    {
+      "name": "month_name",
+      "expr": "calendar.MonthName",
+      "display_name": "Month name",
+      "comment": "English full month name from the gold calendar dimension.",
+      "synonyms": {
+        "es": [
+          "nombre del mes",
+          "mes del año"
+        ],
+        "en": [
+          "month name",
+          "month label"
+        ]
+      }
+    },
+    {
+      "name": "year_quarter",
+      "expr": "calendar.YearQuarter",
+      "display_name": "Year quarter",
+      "comment": "Year and quarter label composed of the year, hyphen, T and quarter number 1-4 by the gold build.",
+      "synonyms": {
+        "es": [
+          "trimestre",
+          "año y trimestre"
+        ],
+        "en": [
+          "year quarter",
+          "quarter"
+        ]
+      }
+    },
+    {
+      "name": "work_mode",
+      "expr": "WorkModeBucket",
+      "display_name": "Work mode",
+      "comment": "Work mode bucket of the offer: Remote, Hybrid, On-site or (Not specified).",
+      "synonyms": {
+        "es": [
+          "modalidad",
+          "modalidad de trabajo",
+          "tipo de trabajo"
+        ],
+        "en": [
+          "work mode",
+          "remote policy",
+          "workplace type"
+        ]
+      }
+    },
+    {
+      "name": "country",
+      "expr": "location_country",
+      "display_name": "Country",
+      "comment": "Country of the job offer as normalized in gold (location_country; empty when unknown).",
+      "synonyms": {
+        "es": [
+          "país",
+          "pais",
+          "nación"
+        ],
+        "en": [
+          "country",
+          "nation"
+        ]
+      }
+    },
+    {
+      "name": "role_category",
+      "expr": "role_category",
+      "display_name": "Role category",
+      "comment": "Role category derived from the job title by the gold enrichment rules.",
+      "synonyms": {
+        "es": [
+          "rol",
+          "categoría de rol",
+          "categoría profesional"
+        ],
+        "en": [
+          "role category",
+          "role",
+          "job family"
+        ]
+      }
+    },
+    {
+      "name": "uses_ai",
+      "expr": "ai_uses_ai",
+      "display_name": "Uses AI",
+      "comment": "Whether the accepted AI extraction marks the offer as using AI; NULL means no extraction or abstention, not false.",
+      "synonyms": {
+        "es": [
+          "usa IA",
+          "uso de IA",
+          "menciona IA"
+        ],
+        "en": [
+          "uses AI",
+          "AI usage",
+          "AI"
+        ]
+      }
+    }
+  ],
+  "measures": [
+    {
+      "name": "offers_posted",
+      "expr": "COUNT(*)",
+      "display_name": "Offers posted",
+      "comment": "Number of job offers posted in the selected period under the dashboard salary-range defaults.",
+      "synonyms": {
+        "es": [
+          "ofertas publicadas",
+          "volumen de ofertas"
+        ],
+        "en": [
+          "offers posted",
+          "posting volume"
+        ]
+      },
+      "format": {
+        "type": "number",
+        "decimal_places": 0
+      }
+    },
+    {
+      "name": "remote_friendly_offers",
+      "expr": "COUNT(*) FILTER (WHERE WorkModeBucket IN ('Remote', 'Hybrid'))",
+      "display_name": "Remote-friendly offers",
+      "comment": "Offers posted in the period classified as remote or hybrid.",
+      "synonyms": {
+        "es": [
+          "ofertas favorables a remoto",
+          "ofertas remotas o híbridas"
+        ],
+        "en": [
+          "remote-friendly offers",
+          "remote or hybrid offers"
+        ]
+      },
+      "format": {
+        "type": "number",
+        "decimal_places": 0
+      }
+    }
+  ]
+}

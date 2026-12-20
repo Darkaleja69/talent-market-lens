@@ -1,0 +1,589 @@
+{
+  "schema_version": 1,
+  "questions": [
+    {
+      "id": "Q01",
+      "category": "offers_companies",
+      "question": {
+        "es": "¿Cuántas ofertas de Data Engineer hay en España en noviembre de 2026?",
+        "en": "How many Data Engineer offers are there in Spain in November 2026?"
+      },
+      "filters": [
+        {
+          "dimension": "role_category",
+          "operator": "=",
+          "value": "Data Engineer"
+        },
+        {
+          "dimension": "country",
+          "operator": "=",
+          "value": "Spain"
+        },
+        {
+          "dimension": "posted_month",
+          "operator": "=",
+          "value": "2026-11"
+        }
+      ],
+      "tables": [
+        "fact_offers"
+      ],
+      "joins": [],
+      "expected": {
+        "value": 123,
+        "unit": "offers",
+        "source": "fixture-synthetic"
+      },
+      "tolerance": 0,
+      "owner": "fixture-owner",
+      "status": "pending",
+      "mandatory_example": "role_country_month"
+    },
+    {
+      "id": "Q02",
+      "category": "salary",
+      "question": {
+        "es": "¿Cuál es la mediana salarial de Data Engineer en España con Python en noviembre de 2026?",
+        "en": "What is the median salary for Data Engineer in Spain with Python in November 2026?"
+      },
+      "filters": [
+        {
+          "dimension": "skill",
+          "operator": "=",
+          "value": "Python"
+        },
+        {
+          "dimension": "role_category",
+          "operator": "=",
+          "value": "Data Engineer"
+        },
+        {
+          "dimension": "country",
+          "operator": "=",
+          "value": "Spain"
+        },
+        {
+          "dimension": "posted_month",
+          "operator": "=",
+          "value": "2026-11"
+        }
+      ],
+      "tables": [
+        "fact_offers",
+        "fact_offer_skills",
+        "dim_skill_list"
+      ],
+      "joins": [
+        "fact_offer_skills",
+        "dim_skill_list"
+      ],
+      "expected": {
+        "value": 62500.5,
+        "unit": "EUR",
+        "source": "parity.json#median_mid_salary_eur"
+      },
+      "tolerance": 1.0,
+      "owner": "fixture-owner",
+      "status": "pending",
+      "mandatory_example": "skill_role_country"
+    },
+    {
+      "id": "Q03",
+      "category": "offers_companies",
+      "question": {
+        "es": "¿Qué empresa tiene más ofertas de Data Analyst en Países Bajos con SQL?",
+        "en": "Which company has the most Data Analyst offers in the Netherlands with SQL?"
+      },
+      "filters": [
+        {
+          "dimension": "skill",
+          "operator": "=",
+          "value": "SQL"
+        },
+        {
+          "dimension": "role_category",
+          "operator": "=",
+          "value": "Data Analyst & BI"
+        },
+        {
+          "dimension": "country",
+          "operator": "=",
+          "value": "Netherlands"
+        }
+      ],
+      "tables": [
+        "fact_offers",
+        "fact_offer_skills",
+        "dim_skill_list"
+      ],
+      "joins": [
+        "fact_offer_skills",
+        "dim_skill_list"
+      ],
+      "expected": {
+        "value": "Synthetic Company A",
+        "unit": "company",
+        "source": "fixture-synthetic"
+      },
+      "tolerance": 0,
+      "owner": "fixture-owner",
+      "status": "pending",
+      "group_by": [
+        "company_name"
+      ],
+      "mandatory_example": "company_skill"
+    },
+    {
+      "id": "Q04",
+      "category": "ai_trend",
+      "question": {
+        "es": "¿Cuántas ofertas de IA en remoto hay en España en noviembre de 2026?",
+        "en": "How many AI remote offers are there in Spain in November 2026?"
+      },
+      "filters": [
+        {
+          "dimension": "uses_ai",
+          "operator": "=",
+          "value": true
+        },
+        {
+          "dimension": "work_mode",
+          "operator": "=",
+          "value": "Remote"
+        },
+        {
+          "dimension": "country",
+          "operator": "=",
+          "value": "Spain"
+        },
+        {
+          "dimension": "posted_month",
+          "operator": "=",
+          "value": "2026-11"
+        }
+      ],
+      "tables": [
+        "fact_offers"
+      ],
+      "joins": [],
+      "expected": {
+        "value": 42,
+        "unit": "offers",
+        "source": "fixture-synthetic"
+      },
+      "tolerance": 0,
+      "owner": "fixture-owner",
+      "status": "pending",
+      "mandatory_example": "ai_remote_country"
+    },
+    {
+      "id": "Q05",
+      "category": "routing",
+      "question": {
+        "es": "¿Cuántas ofertas hay en total?",
+        "en": "How many job offers are there in total?"
+      },
+      "filters": [],
+      "tables": [
+        "fact_offers"
+      ],
+      "joins": [],
+      "expected": {
+        "value": 1000,
+        "unit": "offers",
+        "source": "parity.json#total_job_offers"
+      },
+      "tolerance": 0,
+      "owner": "fixture-owner",
+      "status": "pending"
+    },
+    {
+      "id": "Q06",
+      "category": "routing",
+      "question": {
+        "es": "¿Cuál es la tasa de transparencia salarial en España?",
+        "en": "What is the salary disclosure rate in Spain?"
+      },
+      "filters": [
+        {
+          "dimension": "country",
+          "operator": "=",
+          "value": "Spain"
+        }
+      ],
+      "tables": [
+        "fact_offers"
+      ],
+      "joins": [],
+      "expected": {
+        "value": 29.4,
+        "unit": "percentage_points",
+        "source": "parity.json#salary_disclosure_rate_pct"
+      },
+      "tolerance": 0.1,
+      "owner": "fixture-owner",
+      "status": "pending"
+    },
+    {
+      "id": "Q07",
+      "category": "routing",
+      "question": {
+        "es": "¿Cuántas ofertas mencionan Python?",
+        "en": "How many offers mention Python?"
+      },
+      "filters": [
+        {
+          "dimension": "skill",
+          "operator": "=",
+          "value": "Python"
+        }
+      ],
+      "tables": [
+        "fact_offers",
+        "fact_offer_skills",
+        "dim_skill_list"
+      ],
+      "joins": [
+        "fact_offer_skills",
+        "dim_skill_list"
+      ],
+      "expected": {
+        "value": 120,
+        "unit": "offers",
+        "source": "parity.json#top_skill_demand"
+      },
+      "tolerance": 0,
+      "owner": "fixture-owner",
+      "status": "pending"
+    },
+    {
+      "id": "Q08",
+      "category": "offers_companies",
+      "question": {
+        "es": "¿Cuántas empresas distintas contratan en España en noviembre de 2026?",
+        "en": "How many distinct companies are hiring in Spain in November 2026?"
+      },
+      "filters": [
+        {
+          "dimension": "country",
+          "operator": "=",
+          "value": "Spain"
+        },
+        {
+          "dimension": "posted_month",
+          "operator": "=",
+          "value": "2026-11"
+        }
+      ],
+      "tables": [
+        "fact_offers"
+      ],
+      "joins": [],
+      "expected": {
+        "value": 15,
+        "unit": "companies",
+        "source": "fixture-synthetic"
+      },
+      "tolerance": 0,
+      "owner": "fixture-owner",
+      "status": "pending",
+      "group_by": [
+        "company_name"
+      ]
+    },
+    {
+      "id": "Q09",
+      "category": "offers_companies",
+      "question": {
+        "es": "¿Cuántas ofertas de Data Scientist en modalidad híbrida hay en Países Bajos?",
+        "en": "How many Data Scientist offers are hybrid in the Netherlands?"
+      },
+      "filters": [
+        {
+          "dimension": "role_category",
+          "operator": "=",
+          "value": "Data Scientist"
+        },
+        {
+          "dimension": "work_mode",
+          "operator": "=",
+          "value": "Hybrid"
+        },
+        {
+          "dimension": "country",
+          "operator": "=",
+          "value": "Netherlands"
+        }
+      ],
+      "tables": [
+        "fact_offers"
+      ],
+      "joins": [],
+      "expected": {
+        "value": 88,
+        "unit": "offers",
+        "source": "fixture-synthetic"
+      },
+      "tolerance": 0,
+      "owner": "fixture-owner",
+      "status": "pending"
+    },
+    {
+      "id": "Q10",
+      "category": "offers_companies",
+      "question": {
+        "es": "¿Cuántas ofertas senior hay en Dublín, Irlanda?",
+        "en": "How many senior offers are there in Dublin, Ireland?"
+      },
+      "filters": [
+        {
+          "dimension": "country",
+          "operator": "=",
+          "value": "Ireland"
+        },
+        {
+          "dimension": "city",
+          "operator": "=",
+          "value": "Dublin"
+        },
+        {
+          "dimension": "experience_level",
+          "operator": "=",
+          "value": "Senior"
+        }
+      ],
+      "tables": [
+        "fact_offers"
+      ],
+      "joins": [],
+      "expected": {
+        "value": 31,
+        "unit": "offers",
+        "source": "fixture-synthetic"
+      },
+      "tolerance": 0,
+      "owner": "fixture-owner",
+      "status": "pending"
+    },
+    {
+      "id": "Q11",
+      "category": "salary",
+      "question": {
+        "es": "¿Cuál es el salario mediano de Data Engineer en España?",
+        "en": "What is the median salary for Data Engineer in Spain?"
+      },
+      "filters": [
+        {
+          "dimension": "role_category",
+          "operator": "=",
+          "value": "Data Engineer"
+        },
+        {
+          "dimension": "country",
+          "operator": "=",
+          "value": "Spain"
+        }
+      ],
+      "tables": [
+        "fact_offers"
+      ],
+      "joins": [],
+      "expected": {
+        "value": 60000.0,
+        "unit": "EUR",
+        "source": "parity.json#median_mid_salary_eur"
+      },
+      "tolerance": 1.0,
+      "owner": "fixture-owner",
+      "status": "pending"
+    },
+    {
+      "id": "Q12",
+      "category": "salary",
+      "question": {
+        "es": "¿Cuál es el salario medio de un perfil senior de LinkedIn en España?",
+        "en": "What is the average salary for a senior profile from LinkedIn in Spain?"
+      },
+      "filters": [
+        {
+          "dimension": "experience_level",
+          "operator": "=",
+          "value": "Senior"
+        },
+        {
+          "dimension": "source_scraper",
+          "operator": "=",
+          "value": "linkedin"
+        },
+        {
+          "dimension": "country",
+          "operator": "=",
+          "value": "Spain"
+        }
+      ],
+      "tables": [
+        "fact_offers"
+      ],
+      "joins": [],
+      "expected": {
+        "value": 72000.0,
+        "unit": "EUR",
+        "source": "parity.json#avg_mid_salary_eur"
+      },
+      "tolerance": 1.0,
+      "owner": "fixture-owner",
+      "status": "pending"
+    },
+    {
+      "id": "Q13",
+      "category": "salary",
+      "question": {
+        "es": "¿Qué porcentaje de ofertas remotas en España publica salario en noviembre de 2026?",
+        "en": "What percentage of remote offers in Spain disclose salary in November 2026?"
+      },
+      "filters": [
+        {
+          "dimension": "work_mode",
+          "operator": "=",
+          "value": "Remote"
+        },
+        {
+          "dimension": "country",
+          "operator": "=",
+          "value": "Spain"
+        },
+        {
+          "dimension": "posted_month",
+          "operator": "=",
+          "value": "2026-11"
+        }
+      ],
+      "tables": [
+        "fact_offers"
+      ],
+      "joins": [],
+      "expected": {
+        "value": 31.5,
+        "unit": "percentage_points",
+        "source": "fixture-synthetic"
+      },
+      "tolerance": 0.1,
+      "owner": "fixture-owner",
+      "status": "pending"
+    },
+    {
+      "id": "Q14",
+      "category": "skills",
+      "question": {
+        "es": "¿Qué habilidad es la más demandada en ofertas de IA en España?",
+        "en": "Which skill is most demanded in AI offers in Spain?"
+      },
+      "filters": [
+        {
+          "dimension": "uses_ai",
+          "operator": "=",
+          "value": true
+        },
+        {
+          "dimension": "country",
+          "operator": "=",
+          "value": "Spain"
+        }
+      ],
+      "tables": [
+        "fact_offers",
+        "fact_offer_skills",
+        "dim_skill_list"
+      ],
+      "joins": [
+        "fact_offer_skills",
+        "dim_skill_list"
+      ],
+      "expected": {
+        "value": "Python",
+        "unit": "skill_name",
+        "source": "fixture-synthetic"
+      },
+      "tolerance": 0,
+      "owner": "fixture-owner",
+      "status": "pending",
+      "group_by": [
+        "skill"
+      ]
+    },
+    {
+      "id": "Q15",
+      "category": "skills",
+      "question": {
+        "es": "¿Cuál es el salario mediano de SQL en ofertas remotas en Países Bajos?",
+        "en": "What is the median salary for SQL in remote offers in the Netherlands?"
+      },
+      "filters": [
+        {
+          "dimension": "skill",
+          "operator": "=",
+          "value": "SQL"
+        },
+        {
+          "dimension": "country",
+          "operator": "=",
+          "value": "Netherlands"
+        },
+        {
+          "dimension": "work_mode",
+          "operator": "=",
+          "value": "Remote"
+        }
+      ],
+      "tables": [
+        "fact_offers",
+        "fact_offer_skills",
+        "dim_skill_list"
+      ],
+      "joins": [
+        "fact_offer_skills",
+        "dim_skill_list"
+      ],
+      "expected": {
+        "value": 65000.0,
+        "unit": "EUR",
+        "source": "fixture-synthetic"
+      },
+      "tolerance": 1.0,
+      "owner": "fixture-owner",
+      "status": "pending"
+    },
+    {
+      "id": "Q16",
+      "category": "ai_trend",
+      "question": {
+        "es": "¿Cuántas ofertas con uso de IA se publicaron en noviembre de 2026?",
+        "en": "How many offers using AI were posted in November 2026?"
+      },
+      "filters": [
+        {
+          "dimension": "uses_ai",
+          "operator": "=",
+          "value": true
+        },
+        {
+          "dimension": "posted_month",
+          "operator": "=",
+          "value": "2026-11"
+        }
+      ],
+      "tables": [
+        "fact_offers"
+      ],
+      "joins": [],
+      "expected": {
+        "value": 36,
+        "unit": "offers",
+        "source": "fixture-synthetic"
+      },
+      "tolerance": 0,
+      "owner": "fixture-owner",
+      "status": "pending"
+    }
+  ]
+}

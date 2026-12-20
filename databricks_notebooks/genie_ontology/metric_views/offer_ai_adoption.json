@@ -1,0 +1,354 @@
+{
+  "schema_version": 1,
+  "name": "offer_ai_adoption",
+  "display_name": "Offer AI adoption",
+  "comment": "AI extraction coverage and AI usage adoption from the nullable AI extraction columns; NULL means no extraction or abstention, not false.",
+  "synonyms": {
+    "es": [
+      "adopción de IA",
+      "uso de IA en las ofertas",
+      "extracción IA"
+    ],
+    "en": [
+      "AI adoption",
+      "AI usage",
+      "AI extraction coverage"
+    ]
+  },
+  "source": {
+    "table": "fact_offers"
+  },
+  "filter": "COALESCE(SalaryMaxAnnual_EUR, 0) BETWEEN 0 AND 20000000",
+  "dimensions": [
+    {
+      "name": "uses_ai",
+      "expr": "ai_uses_ai",
+      "display_name": "Uses AI",
+      "comment": "Whether the accepted AI extraction marks the offer as using AI; NULL means no extraction or abstention, not false.",
+      "synonyms": {
+        "es": [
+          "usa IA",
+          "uso de IA",
+          "menciona IA"
+        ],
+        "en": [
+          "uses AI",
+          "AI usage",
+          "AI"
+        ]
+      }
+    },
+    {
+      "name": "ai_usage_type",
+      "expr": "ai_usage_type",
+      "display_name": "AI usage type",
+      "comment": "AI usage type extracted for the offer; NULL when not extracted or abstained.",
+      "synonyms": {
+        "es": [
+          "tipo de uso de IA",
+          "uso de IA"
+        ],
+        "en": [
+          "AI usage type",
+          "AI type"
+        ]
+      }
+    },
+    {
+      "name": "ai_confidence",
+      "expr": "ai_confidence",
+      "display_name": "AI confidence",
+      "comment": "Minimum confidence of accepted AI extraction values: high, medium or low; NULL without accepted extraction.",
+      "synonyms": {
+        "es": [
+          "confianza IA",
+          "confianza de extracción"
+        ],
+        "en": [
+          "AI confidence",
+          "extraction confidence"
+        ]
+      }
+    },
+    {
+      "name": "ai_prompt_version",
+      "expr": "ai_prompt_version",
+      "display_name": "AI prompt version",
+      "comment": "Prompt version of the accepted AI extraction (v6 for the active contract); NULL without extraction.",
+      "synonyms": {
+        "es": [
+          "versión de prompt IA",
+          "versión de extracción"
+        ],
+        "en": [
+          "AI prompt version",
+          "prompt version"
+        ]
+      }
+    },
+    {
+      "name": "work_mode",
+      "expr": "WorkModeBucket",
+      "display_name": "Work mode",
+      "comment": "Work mode bucket of the offer: Remote, Hybrid, On-site or (Not specified).",
+      "synonyms": {
+        "es": [
+          "modalidad",
+          "modalidad de trabajo",
+          "tipo de trabajo"
+        ],
+        "en": [
+          "work mode",
+          "remote policy",
+          "workplace type"
+        ]
+      }
+    },
+    {
+      "name": "country",
+      "expr": "location_country",
+      "display_name": "Country",
+      "comment": "Country of the job offer as normalized in gold (location_country; empty when unknown).",
+      "synonyms": {
+        "es": [
+          "país",
+          "pais",
+          "nación"
+        ],
+        "en": [
+          "country",
+          "nation"
+        ]
+      }
+    },
+    {
+      "name": "region",
+      "expr": "location_region",
+      "display_name": "Region",
+      "comment": "Region, state or autonomous community of the job offer as normalized in gold.",
+      "synonyms": {
+        "es": [
+          "región",
+          "comunidad autónoma",
+          "provincia"
+        ],
+        "en": [
+          "region",
+          "state",
+          "province"
+        ]
+      }
+    },
+    {
+      "name": "role_category",
+      "expr": "role_category",
+      "display_name": "Role category",
+      "comment": "Role category derived from the job title by the gold enrichment rules.",
+      "synonyms": {
+        "es": [
+          "rol",
+          "categoría de rol",
+          "categoría profesional"
+        ],
+        "en": [
+          "role category",
+          "role",
+          "job family"
+        ]
+      }
+    },
+    {
+      "name": "posted_date",
+      "expr": "posted_date",
+      "display_name": "Posting date",
+      "comment": "Posting date used for analysis; filled from the scrape date when the original date is missing.",
+      "synonyms": {
+        "es": [
+          "fecha de publicación",
+          "fecha"
+        ],
+        "en": [
+          "posting date",
+          "posted date",
+          "date"
+        ]
+      },
+      "format": {
+        "type": "date"
+      }
+    },
+    {
+      "name": "posted_month",
+      "expr": "PostedYearMonth",
+      "display_name": "Posting month",
+      "comment": "Posting year and month in yyyy-MM format derived from posted_date.",
+      "synonyms": {
+        "es": [
+          "mes de publicación",
+          "mes"
+        ],
+        "en": [
+          "posting month",
+          "month",
+          "year month"
+        ]
+      }
+    },
+    {
+      "name": "experience_level",
+      "expr": "experience_level",
+      "display_name": "Experience level",
+      "comment": "Seniority category inferred for the offer by the gold enrichment rules.",
+      "synonyms": {
+        "es": [
+          "experiencia",
+          "nivel de experiencia",
+          "seniority"
+        ],
+        "en": [
+          "experience level",
+          "seniority",
+          "experience"
+        ]
+      }
+    },
+    {
+      "name": "source_scraper",
+      "expr": "source_scraper",
+      "display_name": "Source",
+      "comment": "Source scraper or portal that produced the offer.",
+      "synonyms": {
+        "es": [
+          "fuente",
+          "origen",
+          "portal"
+        ],
+        "en": [
+          "source",
+          "scraper",
+          "portal"
+        ]
+      }
+    },
+    {
+      "name": "company_name",
+      "expr": "company_name",
+      "display_name": "Company",
+      "comment": "Company name of the job offer as normalized in gold.",
+      "synonyms": {
+        "es": [
+          "empresa",
+          "compañía",
+          "compania"
+        ],
+        "en": [
+          "company",
+          "employer",
+          "company name"
+        ]
+      }
+    }
+  ],
+  "measures": [
+    {
+      "name": "ai_extracted_offers",
+      "expr": "COUNT(*) FILTER (WHERE ai_prompt_version = 'v6')",
+      "display_name": "AI extracted offers",
+      "comment": "Offers with an accepted AI extraction under the active prompt version contract.",
+      "synonyms": {
+        "es": [
+          "ofertas con extracción IA",
+          "ofertas extraídas por IA"
+        ],
+        "en": [
+          "AI extracted offers",
+          "extracted offers"
+        ]
+      },
+      "format": {
+        "type": "number",
+        "decimal_places": 0
+      }
+    },
+    {
+      "name": "ai_uses_ai_offers",
+      "expr": "COUNT(*) FILTER (WHERE ai_uses_ai = true)",
+      "display_name": "Offers using AI",
+      "comment": "Offers whose accepted AI extraction marks AI usage as true; NULL is not false and unextracted offers are not counted.",
+      "synonyms": {
+        "es": [
+          "ofertas que usan IA",
+          "ofertas con uso de IA"
+        ],
+        "en": [
+          "offers using AI",
+          "AI offers"
+        ]
+      },
+      "format": {
+        "type": "number",
+        "decimal_places": 0
+      }
+    },
+    {
+      "name": "ai_does_not_use_ai_offers",
+      "expr": "COUNT(*) FILTER (WHERE ai_uses_ai = false)",
+      "display_name": "Offers not using AI",
+      "comment": "Offers whose accepted AI extraction explicitly marks AI usage as false; NULL means no extraction or abstention, not false.",
+      "synonyms": {
+        "es": [
+          "ofertas que no usan IA",
+          "ofertas sin uso de IA"
+        ],
+        "en": [
+          "offers not using AI",
+          "non-AI offers"
+        ]
+      },
+      "format": {
+        "type": "number",
+        "decimal_places": 0
+      }
+    },
+    {
+      "name": "ai_uses_ai_share_pct",
+      "expr": "100.0 * COUNT(*) FILTER (WHERE ai_uses_ai = true) / NULLIF(COUNT(*) FILTER (WHERE ai_prompt_version = 'v6'), 0)",
+      "display_name": "AI usage share among extracted offers",
+      "comment": "Share of offers with an accepted AI extraction whose extraction marks AI usage as true (percentage points 0-100).",
+      "synonyms": {
+        "es": [
+          "cuota de uso de IA",
+          "porcentaje de ofertas con IA"
+        ],
+        "en": [
+          "AI usage share",
+          "AI adoption share"
+        ]
+      },
+      "format": {
+        "type": "percentage",
+        "decimal_places": 1
+      }
+    },
+    {
+      "name": "ai_extraction_coverage_pct",
+      "expr": "100.0 * COUNT(*) FILTER (WHERE ai_prompt_version = 'v6') / NULLIF(COUNT(*), 0)",
+      "display_name": "AI extraction coverage",
+      "comment": "Share of offers in the current filter context that have an accepted AI extraction (percentage points 0-100).",
+      "synonyms": {
+        "es": [
+          "cobertura de extracción IA",
+          "cobertura IA"
+        ],
+        "en": [
+          "AI extraction coverage",
+          "AI coverage"
+        ]
+      },
+      "format": {
+        "type": "percentage",
+        "decimal_places": 2
+      }
+    }
+  ]
+}
