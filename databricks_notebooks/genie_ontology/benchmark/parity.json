@@ -1314,6 +1314,160 @@
           ]
         }
       ]
+    },
+    "video_question_skill_pair": {
+      "definition": "Most frequent catalogued skill pair co-occurring in the same offer (distinct job_id) among role_category = 'Data Engineer' and location_country = 'United States' offers: unordered pairs from a self-join of fact_offer_skills on JobID with a.Skill < b.Skill, joined to fact_offers and dim_skill_list; ties broken alphabetically by skill_a then skill_b.",
+      "question": {
+        "en": "What are the most paired skills in Data Engineer offers in the United States?"
+      },
+      "filters": [
+        {
+          "dimension": "role_category",
+          "operator": "=",
+          "value": "Data Engineer"
+        },
+        {
+          "dimension": "country",
+          "operator": "=",
+          "value": "United States"
+        }
+      ],
+      "tables": [
+        "fact_offers",
+        "fact_offer_skills",
+        "dim_skill_list"
+      ],
+      "joins": [
+        "fact_offer_skills.JobID = fact_offers.job_id",
+        "fact_offer_skills.Skill = dim_skill_list.SkillName",
+        "fact_offer_skills a JOIN fact_offer_skills b ON b.JobID = a.JobID AND a.Skill < b.Skill"
+      ],
+      "top_pair": [
+        "Python",
+        "SQL"
+      ],
+      "offers": 113,
+      "unit": "offers",
+      "tolerance": 0,
+      "tie_break": "offers DESC, skill_a ASC, skill_b ASC",
+      "data_date": "2026-12-16",
+      "measured_from": "gold/pbi_export",
+      "sql": "SELECT s1.SkillName AS skill_a, s2.SkillName AS skill_b, COUNT(DISTINCT f.job_id) AS offers FROM job_offers.gold.fact_offers f JOIN job_offers.gold.fact_offer_skills a ON a.JobID = f.job_id JOIN job_offers.gold.fact_offer_skills b ON b.JobID = a.JobID AND a.Skill < b.Skill JOIN job_offers.gold.dim_skill_list s1 ON s1.SkillName = a.Skill JOIN job_offers.gold.dim_skill_list s2 ON s2.SkillName = b.Skill WHERE f.role_category = 'Data Engineer' AND f.location_country = 'United States' GROUP BY s1.SkillName, s2.SkillName ORDER BY offers DESC, skill_a ASC, skill_b ASC LIMIT 1",
+      "context_offers": {
+        "data_engineer_united_states": 433,
+        "with_at_least_one_skill": 189,
+        "with_at_least_two_skills_in_fact_offers_skills_array": 189,
+        "with_at_least_two_catalogued_skills": 170,
+        "with_at_least_two_skills_in_bridge": 178
+      },
+      "catalogued_ranking": [
+        {
+          "rank": 1,
+          "pair": [
+            "Python",
+            "SQL"
+          ],
+          "offers": 113
+        },
+        {
+          "rank": 2,
+          "pair": [
+            "ETL",
+            "SQL"
+          ],
+          "offers": 95
+        },
+        {
+          "rank": 3,
+          "pair": [
+            "ETL",
+            "Python"
+          ],
+          "offers": 87
+        }
+      ],
+      "uncatalogued_note": "Without the dim_skill_list restriction the top pair is unchanged (Python + SQL, 113 offers); the next uncatalogued pair is Cloud + SQL (106 offers; Cloud is not in dim_skill_list).",
+      "notes": "T-10 video prompt 1 approved by the person on 2026-12-19; not a dashboard KPI (skill co-occurrence is not in the report, the six metric views or the T-01 candidates). Measured locally with DuckDB over the read-only gold/pbi_export snapshot (data_date 2026-12-16); no SQL warehouse, no charge. The default salary-range filter leaves 433 offers and the same top pair. Metric views expose no co-occurrence measure (offer_skills only measures skill demand and pair-grain salary)."
+    },
+    "video_question_cloud_platform_spain": {
+      "definition": "Most requested cloud platform (AWS, Azure or GCP) among role_category = 'Data Engineer' and location_country = 'Spain' offers: catalogued cloud skill counts (dim_skill_list SkillName in AWS, Azure, GCP) by distinct JobID over fact_offer_skills joined to fact_offers; ties broken alphabetically by cloud platform skill name.",
+      "question": {
+        "en": "For Data Engineer offers in Spain, which cloud platform is most requested?"
+      },
+      "filters": [
+        {
+          "dimension": "role_category",
+          "operator": "=",
+          "value": "Data Engineer"
+        },
+        {
+          "dimension": "country",
+          "operator": "=",
+          "value": "Spain"
+        },
+        {
+          "dimension": "skill",
+          "operator": "in",
+          "value": [
+            "AWS",
+            "Azure",
+            "GCP"
+          ]
+        }
+      ],
+      "tables": [
+        "fact_offers",
+        "fact_offer_skills",
+        "dim_skill_list"
+      ],
+      "joins": [
+        "fact_offer_skills.JobID = fact_offers.job_id",
+        "fact_offer_skills.Skill = dim_skill_list.SkillName"
+      ],
+      "top_platform": "AWS",
+      "offers": 149,
+      "unit": "offers",
+      "comparison": "exact_match",
+      "tolerance": 0,
+      "tie_break": "offers DESC, cloud_platform ASC",
+      "data_date": "2026-12-16",
+      "measured_from": "gold/pbi_export",
+      "sql": "SELECT fs.Skill AS cloud_platform, COUNT(DISTINCT fs.JobID) AS offers FROM job_offers.gold.fact_offers f JOIN job_offers.gold.fact_offer_skills fs ON fs.JobID = f.job_id JOIN job_offers.gold.dim_skill_list sl ON sl.SkillName = fs.Skill WHERE f.role_category = 'Data Engineer' AND f.location_country = 'Spain' AND fs.Skill IN ('AWS', 'Azure', 'GCP') GROUP BY fs.Skill ORDER BY COUNT(DISTINCT fs.JobID) DESC, fs.Skill ASC",
+      "platform_counts": [
+        {
+          "rank": 1,
+          "platform": "AWS",
+          "offers": 149
+        },
+        {
+          "rank": 2,
+          "platform": "Azure",
+          "offers": 139
+        },
+        {
+          "rank": 3,
+          "platform": "GCP",
+          "offers": 82
+        }
+      ],
+      "other_cloud_skills": [
+        {
+          "platform": "Databricks",
+          "offers": 114
+        },
+        {
+          "platform": "Snowflake",
+          "offers": 64
+        },
+        {
+          "platform": "Microsoft Fabric",
+          "offers": 28
+        }
+      ],
+      "context_offers": {
+        "data_engineer_spain": 1354
+      },
+      "notes": "T-10 video prompt 2 approved by the person on 2026-12-19, with no Python/SQL skill filter: Data Engineer offers in Spain ranked by catalogued cloud platform demand (AWS, Azure or GCP). Not a dashboard KPI (the report and the six metric views do not expose a cloud platform ranking KPI; offer_skills.skill_demand counts offer-skill pairs per skill, not a named cloud platform report metric). Measured locally with DuckDB over the read-only gold/pbi_export snapshot (data_date 2026-12-16); no SQL warehouse, no charge. Catalogued skills only through dim_skill_list; broadened to other cloud platforms the counts are Databricks 114, Snowflake 64 and Microsoft Fabric 28, so AWS remains the top platform. The margin over Azure is 10 offers (exact count of the snapshot). The default salary-range filter leaves 1354 offers and the same ranking."
     }
   },
   "notes": [
