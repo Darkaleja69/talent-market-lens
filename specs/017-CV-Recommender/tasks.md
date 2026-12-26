@@ -1,0 +1,496 @@
+# Tareas: recomendador de CVs con RAG y MLOps
+
+> Abierta el **2026-12-26**. Rama `spec/017-cv-recommender` (desde `main`,
+> `ad70ca9`, con la 016 fusionada), worktree `talent-market-lens-017`.
+>
+> **Presupuesto operativo:** techo **≤ 2 €** (DBU de runs de dev/prod; **0
+> ventanas de SQL warehouse**; 0 € de Vector Search, Model Serving o servicios
+> de pago); **0 € de tokens** por defecto (LLM opcional solo si T-12 se aprueba,
+> con cap). Cualquier gasto adicional exige aprobación previa y actualizar
+> `spec.md`, `plan.md` y `tasks.md`.
+>
+> **Consumido al arrancar:** 0 €, 0 runs, 0 ventanas SQL; warehouse `STOPPED`.
+>
+> **Decisiones de arranque (propuestas, confirmar en T-01):** página pública en
+> v1; LLM opcional desactivado por defecto; embeddings con SVD/co-ocurrencia en
+> Python puro; PDF en navegador con `pdf.js` vendoreado; PDF en CLI fuera de v1
+> salvo aprobación; umbrales definitivos se fijan en T-05 tras medir la línea
+> base.
+
+## Convención de commits y evidencia
+
+- Un commit atómico por tarea al pasar su comprobación (p. ej.
+  `docs(cv): T-01 gobierno y línea base`, `feat(cv): T-03 extracción de skills`,
+  `test(cv): T-05 banco sintético y evaluación`).
+- Tests nuevos en `databricks_notebooks/tests/test_cv_recommender_*.py`;
+  comando de suite del componente:
+  `python -m pytest databricks_notebooks/tests -q` (sin red ni SQL warehouse).
+  No se crea otro paquete `tests` que colisione con los scrapers.
+- Evidencia: una fila por comprobación en `evidence.md` (fecha, tarea, comando,
+  resultado, identificador y coste), sin tokens, SAS, API keys, correos, IDs de
+  cuenta, PII de CV ni `description_clean`; ficheros saneados en `evidence/`.
+  `evidence.md` y `evidence/` se crean en T-01 (no existen al abrir).
+- **Verificación por tarea:** `verifier` independiente en contexto fresco
+  revisa el diff contra `spec.md`/`plan.md`/`tasks.md`, ejecuta tests locales
+  sin red y materializa `verifier-T-XX.md`. El orquestador actualiza
+  `convergence.md` tras el informe y solo commitea sin `BLOQUEANTE` abierto.
+- **Puntos de parada:** tras **T-04**, **T-08**, **T-12** y **T-15**, para que
+  la persona revise `git log -p` del grupo. No continuar sin petición explícita.
+- **Push** de la rama según `AGENTS.md` (sin consentimiento previo salvo duda
+  que resolver con la persona); **merge a `main`, tag y borrado de rama** solo
+  con petición explícita de la persona.
+- **Prod:** deploy/run de prod y cambios de permisos solo con **aprobación
+  explícita** (T-14). En dev: `bundle validate/deploy/run -t dev --profile
+  vs_code`; antes/después `databricks warehouses list --profile vs_code -o json`
+  debe mostrar `STOPPED`.
+- **Coste:** anotar cada run/gasto en `docs/costs.md` con motivo, identificador
+  y coste estimado; factura real `[NO VERIFICADO]` hasta que se compruebe.
+
+## Mapa tarea → test/métrica
+
+| Tarea | RF | Qué demuestra (test o métrica) | Comando principal previsto |
+|---|---|---|---|
+| T-01 | RF-1,2,8,10,16 | Decisiones, línea base, spikes documentados y `[NO VERIFICADO]` resueltos o acotados | `evidence/t01-gobierno.md` |
+| T-02 | RF-1,2,15 | Contrato/esquemas, validador de artefacto sin PII/`description_clean`, CLI `validate`/`convergence` | `pytest .../test_cv_recommender_contract.py` |
+| T-03 | RF-3 | Taxonomía + extracción ES/EN con evidencia, cobertura y determinismo | `pytest .../test_cv_recommender_extraction.py` |
+| T-04 | RF-4 | Perfiles de oferta sin texto interno, BM25/IDF y embeddings reproducibles | `pytest .../test_cv_recommender_features.py` |
+| T-05 | RF-7 | Banco sintético, holdout, métricas y umbrales versionados | `pytest .../test_cv_recommender_eval.py` + CLI `eval` |
+| T-06 | RF-8 | Adaptador MLflow/registry con dobles offline, run/versión/linaje | `pytest .../test_cv_recommender_mlflow.py` |
+| T-07 | RF-2,8,9,10,16 | Gate, publicación versionada + `meta.json`, tarea bundle, fail-soft; run dev #1 | `pytest .../test_cv_recommender_publish.py` + `bundle run -t dev` |
+| T-08 | RF-9,10,11,16 | `ops.recommender_runs`, drift/frescura, rollback; run dev #2 | `pytest .../test_cv_recommender_monitor.py` + `bundle run -t dev` |
+| T-09 | RF-5,6,12 | Retrieval híbrido, filtros, ranking, salario con cobertura/abstención | `pytest .../test_cv_recommender_retrieval.py` |
+| T-10 | RF-1,7,12,15 | CLI `cv-match`, informe, privacidad, determinismo, sin red, eval | `pytest .../test_cv_recommender_cli.py` |
+| T-11 | RF-2,13 | Página cliente texto/PDF, paridad con core, workflow descarga/valida artefacto | `pytest .../test_cv_recommender_site.py` + test JS |
+| T-12 | RF-14,16 | LLM opcional gobernado: redacción, citas, groundedness, cap, opt-in | `pytest .../test_cv_recommender_llm.py` |
+| T-13 | RF-15,16 | CI/docs/runbook/costs/AGENTS propuesto; tests de docs y CI | `pytest .../test_cv_recommender_docs.py` + workflows |
+| T-14 | RF-9,10,11,13,16 | Promoción/validación prod con aprobación y comprobación real | `bundle deploy/run -t prod` + evidencia |
+| T-15 | RF-15,16 | Convergencia `--require-green`, cierre y revisión final | CLI `convergence --check --require-green` |
+
+## Bloque A — Fundaciones: decidir, modelar y preparar datos (T-01 a T-04)
+
+- [ ] **T-01 — Gobierno del dato, contrato inicial, línea base y spikes (coste 0 €)**
+  - **Objetivo:** cerrar las decisiones abiertas con la persona, crear
+    `evidence.md` y `evidence/`, documentar el modelo de amenaza/privacidad y
+    la línea base de datos/entorno antes de escribir lógica de modelo.
+  - **Qué se hace y qué aprendes:**
+    - **Privacidad antes de código:** escribir el flujo del CV (entrada local
+      → memoria → extracción → informe), qué se redacta, qué se prohíbe
+      persistir/loguear y qué claves puede contener el artefacto público
+      (allowlist/denylist: nunca `description_clean`, texto libre de oferta, PII,
+      tokens). *Aprendes por qué un contrato de datos/artefacto evita fugas que
+      luego no se ven en los tests.*
+    - **Línea base sin coste:** leer los contratos/exports existentes
+      (`gold/pbi_export`/`gold/web_export` y `specs/016/evidence`/paridad, solo
+      referencia y sin copiar datos sensibles) para anotar volumen orientativo
+      de ofertas, skills y cobertura salarial; confirmar variables `dev`/`prod`
+      del bundle. No despertar SQL warehouse.
+    - **Spikes documentales/CLI:** confirmar versión de DBR y si `mlflow`/
+      `numpy` vienen en el runtime (marcar `[NO VERIFICADO]` hasta el primer run
+      real de T-07/T-08 si no se puede probar offline), API/alias del registry
+      UC, forma de añadir una tarea al job `elt` sin pasar de 1.800 s, contrato
+      de `dashboard.yml`/`EXPORT_FILES`, licencia/tamaño de `pdf.js`, permisos
+      de escritura de una tabla `ops.*` desde el clúster del job.
+    - **Decisiones:** confirmar o ajustar con la persona los 6 puntos de
+      `plan.md` §7 (página, LLM opcional, embeddings, PDF CLI, umbrales en T-05,
+      vídeo/demo) y el presupuesto ≤ 2 € / 0 ventanas SQL.
+    - **Línea base de evaluación:** porcentaje de ofertas con skills/salario,
+      idiomas de CV soportados (ES/EN), tamaño estimado del vocabulario de
+      skills y presupuesto de tamaño del artefacto (1–2 MB orientativo).
+  - **Comprobación:** revisión de la persona sobre decisiones; `evidence.md` y
+    `evidence/t01-gobierno.md` con línea base y `[NO VERIFICADO]` actualizado;
+    sin runs ni SQL.
+  - **Evidencia:** `evidence/t01-gobierno.md` (sin PII/secretos).
+  - **Coste: 0 €.** **Estimación:** 2–3 h. **Diff:** documental.
+
+- [ ] **T-02 — Contrato puro, validadores de artefacto y CLI base (+ tests)**
+  - **Objetivo:** crear el paquete `databricks_notebooks/cv_recommender/` con
+    esquemas y validadores puros y la CLI mínima (`validate`, `convergence
+    --check`), con tests offline.
+  - **Qué se hace y qué aprendes:**
+    - Esquemas en Python stdlib (JSON/dataclasses) para `OfferProfile`,
+      `CvQuery`, `Recommendation`, `EvalReport`, `ModelArtifactMeta` y
+      `meta.json`; campos obligatorios, tipos, tolerancias de nulidad y
+      `schema_version`.
+    - Validador del artefacto público: exige claves obligatorias, versión,
+      `data_date`, hash; rechaza claves prohibidas y cadenas con apariencia de
+      secreto/PII/`description_clean`; comprueba presupuesto de tamaño.
+    - `cli.py` base con `validate --config-dir` y
+      `convergence --check [--require-green]`; checker de la matriz
+      `convergence.md` (puede reutilizar el patrón de la 016; sin dependencias
+      nuevas).
+    - Fixtures mínimos válidos/inválidos en
+      `databricks_notebooks/cv_recommender/fixtures/` y tests
+      `test_cv_recommender_contract.py`.
+    - *Aprendes cómo se validan contratos de datos y por qué el validador de
+      artefacto es la primera línea de defensa de privacidad y de MLflow.*
+  - **Comprobación:**
+    `python -m pytest databricks_notebooks/tests/test_cv_recommender_contract.py -q`
+    y
+    `python databricks_notebooks/cv_recommender/cli.py validate --config-dir databricks_notebooks/cv_recommender`
+    (rc=0); prueba de `--require-green` con fixture no verde.
+  - **Evidencia:** `evidence/t02-contract.md`. **Coste: 0 €.** **Estimación:**
+    3–4 h; diff ~250–350 líneas.
+
+- [ ] **T-03 — Taxonomía de skills y extracción determinista ES/EN con evidencia**
+  - **Objetivo:** normalizar el catálogo de skills y extraer skills de un CV
+    con evidencia textual, en ES/EN, sin LLM.
+  - **Qué se hace y qué aprendes:**
+    - Construir la taxonomía canónica a partir de `dim_skill_list`/gold y un
+      fichero de aliases versionado (variantes ES/EN, siglas, plurales, acentos,
+      espacios/case); documentar cobertura y conflictos.
+    - Implementar extracción por patrones/límites de palabra y frases
+      multipalabra, con spans/evidencia; devolver skills canónicas, evidencia y
+      `unknown_rate` de tokens candidatos; determinista y sin red.
+    - Fixtures de CV sintéticos ES/EN (sin PII) y tests
+      `test_cv_recommender_extraction.py`: alias, acentos, idioma, falsos
+      positivos, evidencia, cobertura, determinismo.
+    - *Aprendes por qué la calidad de la taxonomía y de la extracción condiciona
+      todo el retrieval posterior y cómo evaluar la cobertura sin datos reales.*
+  - **Comprobación:**
+    `python -m pytest databricks_notebooks/tests/test_cv_recommender_extraction.py -q -k "extraction or taxonomy or evidence or determinism"`.
+  - **Evidencia:** `evidence/t03-extraction.md`. **Coste: 0 €.** **Estimación:**
+    3–4 h.
+
+- [ ] **T-04 — Perfiles de oferta, features BM25/IDF y embeddings reproducibles**
+  - **Objetivo:** transformar un fixture/registro de ofertas de gold en
+    perfiles y representaciones entrenables, sin `description_clean`.
+  - **Qué se hace y qué aprendes:**
+    - `features.py`/`embedding.py`: construir `OfferProfile` desde campos de
+      gold (skills canónicas, rol, seniority, país, modalidad, salario EUR,
+      fecha), tokenizar para BM25/IDF, calcular estadísticas IDF y matriz de
+      co-ocurrencia skill/rol; reducir con SVD determinista (semilla y
+      componentes fijados; implementación pura con `math/random`; si T-01
+      aprobó `numpy`, usarlo con la misma reproducibilidad).
+    - Config versionada de features/dimensión de embeddings; validaciones de
+      cobertura y que ningún artefacto/feature contenga texto interno.
+    - Tests `test_cv_recommender_features.py`: forma del perfil, sin
+      `description_clean`, BM25 reproducible, embeddings idénticos en dos
+      ejecuciones, tamaño acotado.
+    - *Aprendes a convertir un corpus estructurado en documentos indexables y
+      la diferencia práctica entre señal léxica (BM25) y vectorial (SVD).*
+  - **Comprobación:**
+    `python -m pytest databricks_notebooks/tests/test_cv_recommender_features.py -q -k "profile or bm25 or embedding or reproducible"`.
+  - **Evidencia:** `evidence/t04-features.md`. **Coste: 0 €.** **Estimación:**
+    3–4 h. **Punto de parada: revisar `git log -p` del grupo T-01..T-04.**
+
+## Bloque B — MLOps: banco, entrenamiento, gate, publicación y monitorización (T-05 a T-08)
+
+- [ ] **T-05 — Banco sintético, evaluación offline y umbrales**
+  - **Objetivo:** tener una métrica reproducible de calidad de retrieval y
+    fijar umbrales con la línea base.
+  - **Qué se hace y qué aprendes:**
+    - Generar/versionar **CVs sintéticos etiquetados** (ES/EN, roles/skills/país
+      esperados, casos sin señal/OOD) y un generador de **holdout de skills**
+      sobre ofertas fixture; sin PII.
+    - Implementar `evaluate.py`: `recall@k`, `precision@k`, `MRR`/`nDCG@k`,
+      cobertura de skills, abstención correcta y reporte JSON; comando CLI
+      `eval` con salida distinta de cero si no se cumplen umbrales.
+    - `config/thresholds_v1.json` con propuesta de umbrales basada en la línea
+      base (documentar que no se usan para tunear el test); tests
+      `test_cv_recommender_eval.py`.
+    - *Aprendes a evaluar retrieval sin etiquetas humanas: qué mide cada
+      métrica, por qué `precision@k` y `recall@k` responden preguntas distintas
+      y por qué el análisis de errores y la abstención son parte del sistema.*
+  - **Comprobación:**
+    `python -m pytest databricks_notebooks/tests/test_cv_recommender_eval.py -q -k "metrics or threshold or synthetic or holdout"`
+    y `python databricks_notebooks/cv_recommender/cli.py eval --bank databricks_notebooks/cv_recommender/fixtures/synthetic_cvs --artifact <fixture> --require-thresholds`
+    (comando final fijado en T-02/T-05).
+  - **Evidencia:** `evidence/t05-eval.md`. **Coste: 0 €.** **Estimación:** 3–4 h.
+
+- [ ] **T-06 — Entrenamiento reproducible + MLflow tracking/registry (tests offline)**
+  - **Objetivo:** implementar el pipeline de entrenamiento y el adaptador de
+    MLflow con trazabilidad completa, probado sin red con dobles.
+  - **Qué se hace y qué aprendes:**
+    - Orquestar en código puro: perfiles → features/embeddings → evaluación →
+      artefacto candidato; registrar `params` (versión taxonomía, ranking,
+      semilla, `data_date`, commit), `metrics` (métricas de T-05), `artifacts`
+      (artefacto candidato, `eval_report.json`).
+    - Adaptador MLflow/registry con interfaz inyectable (cliente real en
+      Databricks; doble local en tests) para: crear run, loguear, versionar y
+      aliasar `challenger`; documentar cómo se registra la versión y qué pasa si
+      el registry de UC no estuviera disponible (alternativa versionada y
+      desviación aprobada).
+    - Tests `test_cv_recommender_mlflow.py`: run/parámetros/métricas/artefacto
+      llamadas correctas, versionado/alias, linaje, ausencia de secretos.
+    - *Aprendes la diferencia entre "guardar un pickle" y un modelo trazable:
+      run de MLflow, versión de datos/config/código y registro reproducible.*
+  - **Comprobación:**
+    `python -m pytest databricks_notebooks/tests/test_cv_recommender_mlflow.py -q -k "log or register or version or lineage"`.
+  - **Evidencia:** `evidence/t06-mlflow-offline.md`. **Coste: 0 €.**
+    **Estimación:** 3–4 h.
+
+- [ ] **T-07 — Tarea del bundle, gate de promoción, publicación versionada y dev run #1**
+  - **Objetivo:** integrar el entrenamiento en el job semanal y publicar solo
+    si el candidato supera el gate; probar con un run real de dev.
+  - **Qué se hace y qué aprendes:**
+    - `publish.py`: comparar métricas candidato vs champion (si existe),
+      aplicar umbrales y tolerancia; escribir artefacto versionado
+      (`gold/recommender_model/<version>/` o ruta aprobada en T-01) +
+      `meta.json` con versión/`data_date`/commit/métricas/hash; publicar copia
+      compacta en `${var.export_prefix}/recommender.json`; si falla el gate o el
+      entrenamiento, conservar champion y registrar motivo (fail-soft).
+    - Notebook wrapper `cv_recommender_build.ipynb` (lee gold/export con Spark,
+      llama al paquete puro, llama a publicación/monitorización) y recurso
+      `resources/elt.job.yml` con la tarea `Build_CV_Recommender` dependiente de
+      `Build_for_Web-Dashboard`/`Gold_Complete_Catalog`, en el mismo job
+      cluster, timeout acotado, sin SQL warehouse; medir impacto en la duración.
+    - `bundle validate -t dev` y **run real de dev #1**: entrenar, registrar en
+      MLflow, publicar artefacto (si pasa gate), anotar coste en
+      `docs/costs.md`; `warehouses list` `STOPPED` antes/después. Si el run
+      revela que `numpy`/`mlflow` no están disponibles, aplicar la alternativa
+      aprobada en T-01 y registrar desviación.
+    - Tests `test_cv_recommender_publish.py`: gate a favor/en contra, fail-soft,
+      idempotencia (misma entrada no crea versión nueva), `meta.json` con
+      hash/frescura, tarea en bundle, sin dependencias de red.
+    - *Aprendes el patrón de promoción y publicación: un modelo no llega a
+      producción por "entrenar", sino por pasar un gate reproducible y dejar
+      una versión/artefacto auditable.*
+  - **Comprobación:**
+    `python -m pytest databricks_notebooks/tests/test_cv_recommender_publish.py -q -k "gate or version or meta or rollback or fail_soft or bundle_task or idempotent"`,
+    `databricks bundle validate -t dev --profile vs_code`,
+    `databricks bundle run <job> -t dev --profile vs_code` (o run controlado
+    equivalente) y evidencia en `evidence/t07-publish.md`.
+  - **Evidencia:** `evidence/t07-publish.md`. **Coste:** 1 run de dev (techo
+    parcial **0,35 €**; estimado ~0,25–0,30 €; medir y anotar).
+  - **Estimación:** 4–5 h.
+
+- [ ] **T-08 — Monitorización, deriva, rollback y dev run #2**
+  - **Objetivo:** hacer observable el sistema y poder volver atrás; cerrar el
+    bucle MLOps con evidencia real.
+  - **Qué se hace y qué aprendes:**
+    - `monitor.py`: escribir fila en `ops.recommender_runs` (nombre/ruta
+      definitivos en T-02) con versión, `data_date`, estado del gate, métricas,
+      conteos, tasa de skills desconocidas, tamaño/hash, coste estimado y señal
+      de deriva simple (variación de volumen/distribución de skills frente al
+      run anterior); diseño idempotente por `run_id`/versión.
+    - Rollback: función/CLI que republica una versión anterior desde la copia
+      versionada (y opcionalmente aliasa champion) con test offline que simula
+      una versión `v2` peor y vuelve a `v1`.
+    - Documentar alertas/avisos (frescura, caída de métricas, fallo de gate) y
+      qué mirar en caso de incidencia.
+    - **run real de dev #2** (o reutilizar/realizar el run integrado tras
+      añadir monitorización) para dejar fila en `ops.recommender_runs` y
+      evidencia; `warehouses list` `STOPPED` antes/después; coste anotado.
+    - Tests `test_cv_recommender_monitor.py` y ampliación de
+      `test_cv_recommender_publish.py` para rollback.
+    - *Aprendes qué es drift en un recomendador (cambios de datos/cobertura
+      más allá de la métrica offline), cómo se registra sin instrumentación
+      pesada y por qué el rollback se prueba antes de necesitarlo.*
+  - **Comprobación:**
+    `python -m pytest databricks_notebooks/tests/test_cv_recommender_monitor.py -q -k "ops or drift or freshness or alert"`
+    y `python -m pytest databricks_notebooks/tests/test_cv_recommender_publish.py -q -k rollback`,
+    evidencia del run en `evidence/t08-monitor.md`.
+  - **Evidencia:** `evidence/t08-monitor.md`. **Coste:** 1 run de dev adicional
+    (techo parcial **0,35 €**; acumulado bloque B ≤ 0,70 €). **Estimación:**
+    3–4 h. **Punto de parada: revisar `git log -p` del grupo T-05..T-08.**
+
+## Bloque C — Producto: CLI, página local-first y LLM opcional (T-09 a T-12)
+
+- [ ] **T-09 — Core de retrieval híbrido, ranking, salarios y reporte (puro)**
+  - **Objetivo:** implementar la lógica de recomendación que consumen CLI y
+    página, sin red ni Spark.
+  - **Qué se hace y qué aprendes:**
+    - `retrieval.py`/`ranking.py`/`salary.py`/`report.py`: vector de consulta
+      desde skills del CV, similitud coseno con embeddings de skills/roles,
+      BM25 sobre perfiles, fusión híbrida configurable (p. ej. RRF/suma
+      normalizada), filtros de metadatos (país/modalidad/seniority/preferencias),
+      reranking con pesos versionados; devolver top-k con desglose de
+      puntuación, skills coincidentes/ausentes y evidencia.
+    - Rango salarial en EUR solo si `n ≥ mínimo`; en otro caso abstención
+      explícita; `report.py` construye el informe sin datos personales del CV.
+    - Tests `test_cv_recommender_retrieval.py` con fixtures: ranking esperado,
+      filtros, evidencia, abstención, determinismo; cubrir pesos config
+      cambiados.
+    - *Aprendes cómo se combinan dos señales de recuperación, por qué los pesos
+      deben ser configuración versionada y cómo se evita inventar salarios con
+      `n` insuficiente.*
+  - **Comprobación:**
+    `python -m pytest databricks_notebooks/tests/test_cv_recommender_retrieval.py -q -k "hybrid or filter or ranking or salary or abstain or coverage"`.
+  - **Evidencia:** `evidence/t09-retrieval.md`. **Coste: 0 €.** **Estimación:**
+    4–5 h.
+
+- [ ] **T-10 — CLI local `cv-match`, privacidad, determinismo y eval**
+  - **Objetivo:** exponer el core en una CLI local usable y auditable.
+  - **Qué se hace y qué aprendes:**
+    - `cli.py` con subcomandos `match`, `eval`, `model info` (nombres finales
+      T-02), entrada de CV texto/ya extraído (PDF CLI fuera de v1 salvo
+      aprobación), `--artifact`/`--catalog`/`--json`; redacción de PII antes de
+      cualquier salida; informe top-5 con versión del modelo/fecha, skills con
+      evidencia, coincidentes/ausentes, salario o abstención y enlace.
+    - Garantías: no escribe el CV en repo/logs, no hace red en modo
+      determinista, misma entrada → mismos bytes; tests
+      `test_cv_recommender_cli.py`: privacidad, no red (monkeypatch/socket),
+      determinismo, formato, códigos de salida, ausencia de PII en salida.
+    - Ejecución local real con un CV sintético y artefacto de fixture/dev;
+      guardar evidencia saneada (sin CV real).
+    - *Aprendes a diseñar una CLI que trata el dato sensible por defecto y a
+      probar que no "llama a casa": los tests de red y de escritura son parte
+      del contrato.*
+  - **Comprobación:**
+    `python -m pytest databricks_notebooks/tests/test_cv_recommender_cli.py -q -k "privacy or no_network or determinism or report or cli"`.
+  - **Evidencia:** `evidence/t10-cli.md`. **Coste: 0 €.** **Estimación:** 3–4 h.
+
+- [ ] **T-11 — Página pública local-first, PDF en navegador y contrato del workflow**
+  - **Objetivo:** que cualquier persona pueda usar el recomendador desde el
+    sitio público sin que el CV salga de su navegador.
+  - **Qué se hace y qué aprendes:**
+    - Vista `docs/recommender/` (HTML + JS nativo ES modules, sin build) que
+      carga el artefacto publicado y el export del dashboard, procesa texto o
+      PDF con `pdf.js` vendoreado (versión y licencia en README), ejecuta
+      extracción/retrieval/ranking en cliente y muestra top-5 con evidencia,
+      abstención salarial, versión del modelo y `data_date`; sin peticiones de
+      red con el CV ni analítica de terceros.
+    - Reutilizar los datos públicos ya publicados (`fact_offers`,
+      `fact_offer_skills`, `dim_skill_list`, `meta.json`); si el artefacto
+      necesita un campo extra, se documenta en el contrato del export.
+    - Actualizar `.github/workflows/dashboard.yml` (`EXPORT_FILES` y validación
+      del artefacto, fallo sin desplegar si falta/caduca) y
+      `docs/dashboard/README.md` con el contrato; enlace desde `docs/index.html`
+      o navegación si aplica.
+    - Paridad con el core Python: generar fixtures dorados con el core y
+      probar el motor JS (`node:test` si está disponible en el entorno/CI;
+      documentar si no y cubrir con test estático de contrato); test Python
+      `test_cv_recommender_site.py` que valide contrato del workflow, ausencia
+      de CDN/analítica con el CV y claves del artefacto.
+    - *Aprendes el patrón "train en batch, serve en el borde": ventajas
+      (coste 0, privacidad, latencia) y límites (tamaño, sin secretos en
+      cliente, sin feedback en tiempo real).*
+  - **Comprobación:**
+    `python -m pytest databricks_notebooks/tests/test_cv_recommender_site.py -q -k "golden or parity or workflow or privacy"`
+    (+ test JS si aplica), prueba local con servidor estático y artefacto de
+    dev; evidencia `evidence/t11-site.md`.
+  - **Evidencia:** `evidence/t11-site.md` (captura/descripción saneada).
+    **Coste: 0 €.** **Estimación:** 5–6 h.
+
+- [ ] **T-12 — Explicación LLM opcional y gobernada (condicional a aprobación)**
+  - **Objetivo:** demostrar LLMOps básico sin comprometer privacidad ni coste.
+    Si la persona no aprueba la capa, dejar constancia como desviación aprobada
+    y cerrar los demás RF sin ella.
+  - **Qué se hace y qué aprendes:**
+    - `llm_explain.py`: flag explícito (off por defecto), redacción previa de
+      PII, prompt/schema versionados propios (patrón de la 013: contrato,
+      evidencia/citas, abstención), transporte inyectable para tests offline;
+      salida solo con citas a ofertas recuperadas y campos concretos; rechazo
+      si el texto citado no está en las ofertas; coste estimado y cap por
+      llamada (propuesto ≤0,05 €) + registro; sin secretos en repo; solo CLI.
+    - Evaluación offline de groundedness/citas/abstención con dobles y
+      fixtures; si se aprueba una prueba real, una sola llamada capada con coste
+      anotado en `docs/costs.md` (factura real `[NO VERIFICADO]`).
+    - Tests `test_cv_recommender_llm.py`: opt-in, redacción, citas válidas,
+      abstención, cap, sin red.
+    - *Aprendes la diferencia entre "preguntarle a un LLM" y un flujo LLM
+      gobernado: contrato/prompt versionado, evidencia, cap, dobles offline y
+      abstención.*
+  - **Comprobación:**
+    `python -m pytest databricks_notebooks/tests/test_cv_recommender_llm.py -q -k "llm or redaction or citation or groundedness or cap or opt_in"`.
+  - **Evidencia:** `evidence/t12-llm.md`. **Coste:** 0 € por defecto; si se
+    aprueba prueba real, ≤0,05 € (techo parcial). **Estimación:** 3–4 h.
+    **Punto de parada: revisar `git log -p` del grupo T-09..T-12.**
+
+## Bloque D — Cierre: CI/docs, producción y convergencia (T-13 a T-15)
+
+- [ ] **T-13 — CI, documentación, runbook, costes y propuesta de `AGENTS.md`**
+  - **Objetivo:** dejar la spec reproducible, operable y documentada; añadir la
+    comprobación continua offline.
+  - **Qué se hace y qué aprende:**
+    - Documentación: README del módulo/CLI y de `docs/recommender/`
+      (arquitectura, contrato del artefacto, decisiones/trade-offs, privacidad,
+      cómo se entrena/evalúa/publica/rollback, límites conocidos);
+      `docs/RUNBOOK.md` (operación, rollback, qué hacer si falla el gate o la
+      frescura), `docs/dashboard/README.md` (artefacto nuevo), `docs/costs.md`
+      (gasto real/estimado y `[NO VERIFICADO]`).
+    - Añadir/actualizar tests de documentación y coste
+      (`test_cv_recommender_docs.py`) y, si se aprueba, workflow de CI con
+      tests offline (`databricks_notebooks/tests` y test JS) además de
+      `bundle validate`; no usar red.
+    - Propuesta de actualización de `AGENTS.md` (comandos nuevos: suite/tests,
+      CLI, tarea del bundle; fuente de verdad del artefacto) para aprobación
+      explícita de la persona antes de aplicarla.
+    - *Aprendes que la documentación operativa (runbook/coste/rollback) es parte
+      del sistema, no un extra; y a dejar un repo mantenible por otra persona.*
+  - **Comprobación:**
+    `python -m pytest databricks_notebooks/tests/test_cv_recommender_docs.py -q -k "docs or costs or agen"`,
+    `python -m pytest databricks_notebooks/tests -q`,
+    `databricks bundle validate -t dev --profile vs_code` y CI en verde si se
+    añade workflow.
+  - **Evidencia:** `evidence/t13-docs-ci.md`. **Coste: 0 €.** **Estimación:**
+    3–4 h.
+
+- [ ] **T-14 — Promoción/validación en prod y comprobación real (aprobación explícita)**
+  - **Objetivo:** verificar el flujo completo en producción solo cuando la
+    persona lo apruebe: artifact publicado, página sirviendo recomendaciones y
+    monitorización/rollback demostrables.
+  - **Qué se hace y qué aprende:**
+    - Con aprobación explícita: `databricks bundle validate -t prod --profile
+      vs_code`, deploy y run manual de prod (o run controlado) para ejecutar
+      `Build_CV_Recommender`, registrar en MLflow/gate, publicar artefacto y
+      fila ops; `warehouses list` `STOPPED` antes/después; coste anotado.
+    - Si el workflow público está disponible: comprobar que descarga/valida el
+      artefacto y que la página muestra versión/fecha; si requiere dispatch o
+      deploy, hacerlo con petición explícita de la persona (no push/merge sin
+      permiso).
+    - Comprobación real con CV sintético: top-5 con evidencia, ausencia de PII
+      en red/salida/evidencia, salario o abstención; anotar versión y fecha.
+    - *Aprendes qué significa "en producción": no solo tests, sino un run real,
+      artefacto servido, métrica registrada y coste conocido.*
+  - **Comprobación:** run prod con aprobación, `bundle validate -t prod`,
+    `warehouses list`, evidencia `evidence/t14-prod.md` y revisión de la
+    persona; si no hay aprobación, tarea bloqueada y anotada (sin forzar).
+  - **Evidencia:** `evidence/t14-prod.md`. **Coste:** ≤ 0,40 € (run prod;
+    estimado ~0,25–0,35 €). **Estimación:** 1–2 h.
+
+- [ ] **T-15 — Convergencia, cierre y revisión final**
+  - **Objetivo:** cerrar la spec solo cuando todos los RF estén en verde o con
+    desviación aprobada y la comprobación real registrada.
+  - **Qué se hace y qué aprende:**
+    - Actualizar `convergence.md` (matriz `RF → comando → evidencia → estado`)
+      con `test_cv_recommender_docs.py -k convergence`, ejecutar
+      `python databricks_notebooks/cv_recommender/cli.py convergence --check specs/017-CV-Recommender/convergence.md --require-green`,
+      revisar `evidence.md`, coste real/estimado y documentos; dejar el resumen
+      de cierre en `evidence/t15-close.md`.
+    - Revisión final de la persona; merge/tag/borrado de rama solo con petición
+      explícita.
+    - *Aprendes a cerrar con evidencia y a distinguir "los tests pasan" de "el
+      objetivo funciona y se puede auditar".*
+  - **Comprobación:** convergencia `--require-green` rc=0, suite completa,
+    evidencia revisada, `git status` limpio en el worktree.
+  - **Evidencia:** `evidence/t15-close.md`. **Coste: 0 €.** **Estimación:**
+    1–2 h. **Punto de parada: revisión final del grupo.**
+
+## Dependencias y orden
+
+```text
+T-01 → T-02 → T-03 → T-04 → T-05 → T-06 → T-07 → T-08 → T-09 → T-10 → T-11 → T-12 → T-13 → T-14 → T-15
+```
+
+- T-02 fija nombres definitivos de módulos, CLI y tests y actualiza
+  `convergence.md`; T-03/T-04 dependen de T-02; T-05 depende de T-03/T-04;
+  T-06 depende de T-04/T-05; T-07 depende de T-06; T-08 depende de T-07; T-09
+  depende de T-04/T-05 (puede solaparse con T-07/T-08 en diseño, pero no se
+  implementa antes del punto de parada sin petición); T-10 depende de T-09;
+  T-11 depende de T-09/T-10; T-12 depende de T-10; T-13 depende de todo lo
+  funcional; T-14 requiere aprobación explícita de la persona; T-15 de todo.
+- Puntos de parada obligatorios: tras T-04, T-08, T-12 y T-15, revisar
+  `git log -p` del grupo contra `spec.md` antes de continuar.
+- Cambios en `AGENTS.md` y despliegues/ejecuciones de prod: aprobación previa
+  de la persona. Merge a `main`, tag y borrado de rama: solo con petición
+  explícita.
+
+## Presupuesto acumulado
+
+| Fase | Coste esperado | Techo |
+|---|---|---|
+| T-01–T-06 (desarrollo local, tests offline) | 0 € | 0 € |
+| T-07–T-08 (2 runs de dev acotados) | ~0,50–0,60 € | 0,70 € |
+| T-09–T-13 (CLI, web, LLM opcional, docs/CI) | 0 € (LLM opcional ≤ 0,05 €) | 0,05 € |
+| T-14 (run prod con aprobación) | ~0,25–0,35 € | 0,40 € |
+| T-15 (cierre) | 0 € | 0 € |
+| **Total** | **~0,5–0,9 €** | **≤ 2 €** (suma de techos parciales 1,15 €) |
+
+El techo operativo de esta spec es **2 €** para el conjunto; **0 ventanas de SQL
+warehouse** (warehouse `STOPPED`); 0 € de Vector Search, Model Serving o
+servicios de pago. Cualquier gasto se anota en `docs/costs.md` con motivo,
+identificador y coste estimado; si se amenaza el techo, se para y se pide
+aprobación a la persona. La base de cálculo es el clúster de job `D4ds_v4`
+(~0,75 €/h) y los datos de `docs/costs.md`; las facturas reales quedan
+`[NO VERIFICADO]` hasta comprobación.
