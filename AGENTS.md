@@ -114,6 +114,10 @@ Talent Market Lens es un proyecto que busca generar una plataforma analítica de
 - Los defectos de implementación o de tests detectados al verificar una spec se corrigen en esa misma spec; no se abre una spec nueva para parchear el objetivo incumplido de otra.
 - Cada reparación de scraper vive en su rama `repair/<fuente>-<YYYYMMDD>` (p. ej. `repair/infojobs-20261005`), creada desde `main` (mientras el proceso de la 004 no esté fusionado, desde la rama de esa spec, porque el proceso vive en ella). Su registro versionado queda en `repairs/<YYYYMMDD>-<fuente>/` (índice en `repairs/README.md`, historial en `repairs/history.json`). El push de la rama requiere la validación explícita de la persona (RF-12).
 
+## Sesiones por tarea
+- Cada tarea (`T-XX`) se ejecuta en una **sesión independiente** en el worktree de su spec, con el agente `orchestrator` y un encargo acotado (spec, `plan.md`, tarea de `tasks.md`, decisiones cerradas y enlaces a evidencia).
+- Dentro de esa sesión, `implementer` y `verifier` arrancan en contexto fresco por tarea; no se reutilizan sesiones de subagentes de tareas anteriores. Las correcciones de una misma tarea sí pueden continuar en su sesión.
+- La sesión de una tarea se da por terminada al hacer su commit atómico y actualizar `convergence.md`; la siguiente tarea abre una sesión nueva.
 
 ## Al terminar cualquier tarea
 - Verifica mediante los tests establecidos que no hay errores.
