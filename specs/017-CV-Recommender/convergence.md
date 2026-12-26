@@ -10,12 +10,13 @@
 > merge. Los RF con comprobación real pendiente quedan `En curso` con nota
 > `[NO VERIFICADO]` hasta su tarea de cierre.
 >
-> **Comando de convergencia (previsto; T-02 fija la ruta definitiva y mantiene
-> la prueba equivalente):**
+> **Comando de convergencia (ruta definitiva fijada en T-02):**
 > `python databricks_notebooks/cv_recommender/cli.py convergence --check specs/017-CV-Recommender/convergence.md`
 > debe salir 0 antes del cierre; en el cierre, con `--require-green`, todas las
-> filas deben estar en `Verde` o `Desviación aprobada`. T-02 actualiza los
-> comandos definitivos de la matriz si cambian los nombres de módulos/CLI/tests.
+> filas deben estar en `Verde` o `Desviación aprobada`. Los nombres definitivos
+> de módulos, CLI, tests y `config/contract_v1.json` quedaron fijados en T-02
+> (`evidence/t02-contract.md` §2); si cambian, se actualiza esta matriz
+> manteniendo la prueba equivalente.
 >
 > **Actualizado el 2026-12-26 al abrir la spec:** todas las filas parten en
 > `Pendiente`. Presupuesto operativo ≤ 2 €; **0 ventanas de SQL warehouse**;
@@ -38,7 +39,7 @@
 | RF | Comando verificable previsto | Evidencia | Estado |
 |---|---|---|---|
 | RF-1 Privacidad del CV | `python -m pytest databricks_notebooks/tests/test_cv_recommender_cli.py -q -k "privacy or no_network or determinism"` | `evidence/t10-cli.md` | Pendiente |
-| RF-2 Contrato/artefacto | `python -m pytest databricks_notebooks/tests/test_cv_recommender_contract.py -q` + `python databricks_notebooks/cv_recommender/cli.py validate --config-dir databricks_notebooks/cv_recommender` | `evidence/t02-contract.md`, `evidence/t07-publish.md` | Pendiente |
+| RF-2 Contrato/artefacto | `python -m pytest databricks_notebooks/tests/test_cv_recommender_contract.py -q` + `python databricks_notebooks/cv_recommender/cli.py validate --config-dir databricks_notebooks/cv_recommender` | `evidence/t02-contract.md`, `evidence/t07-publish.md` | En curso (`evidence/t02-contract.md`: contrato, validador y CLI en verde, 40 tests; artefacto real/`meta.json` versionado pendiente de T-07 `[NO VERIFICADO]`) |
 | RF-3 Taxonomía/extracción | `python -m pytest databricks_notebooks/tests/test_cv_recommender_extraction.py -q -k "extraction or taxonomy or evidence or determinism"` | `evidence/t03-extraction.md` | Pendiente |
 | RF-4 Perfiles/features | `python -m pytest databricks_notebooks/tests/test_cv_recommender_features.py -q -k "profile or bm25 or embedding or reproducible"` | `evidence/t04-features.md` | Pendiente |
 | RF-5 Retrieval híbrido | `python -m pytest databricks_notebooks/tests/test_cv_recommender_retrieval.py -q -k "hybrid or filter or ranking or evidence"` | `evidence/t09-retrieval.md` | Pendiente |
@@ -76,3 +77,32 @@
   cambios de estado: ningún RF en `Verde`; los RF con comprobación real
   pendiente siguen `Pendiente`/`En curso` con `[NO VERIFICADO]` hasta su tarea
   de cierre.
+
+- **2026-12-26 — cierre de T-02:** primera verificación independiente
+  (`verifier-T-02.md`, contexto fresco): **NO PASA** con 1 `BLOQUEANTE`
+  (falso positivo del patrón de teléfono sobre hashes SHA-256), 3 `MAYOR`
+  (clave legítima `SAS` rechazada en mapas de vocabulario; escáner sin cubrir
+  claves/valores/tipos; CRLF del checkout rompía `artifact_sha256`) y 3 `MENOR`.
+  Correcciones en `contract.py`/`contract_v1.json`/tests/evidencia y
+  re-verificación en contexto fresco: **PASA**, 0 `BLOQUEANTE`/`MAYOR`/`MENOR`
+  abiertos (2 `MENOR` N-1/N-2 corregidos y confirmados por el verificador en la
+  sección «Confirmación del delta N-1/N-2»; 5 `INFO` editoriales).
+  Entregado: `databricks_notebooks/cv_recommender/` (`schema.py`, `contract.py`,
+  `convergence.py`, `cli.py`, `config/contract_v1.json`, fixtures
+  válidos/inválidos), tests `test_cv_recommender_contract.py` (40 passed),
+  `evidence/t02-contract.md`. Nombres definitivos fijados: módulos, CLI
+  (`validate`, `convergence`; futuros `match`, `eval`, `model info`,
+  `rollback`), `schema_version=1`, `model_version`
+  `^v\d{8}-[0-9a-f]{8}$`, tabla `ops.recommender_runs`, rutas
+  `gold/recommender_model/<version>/recommender.json` + `meta.json` y
+  `${var.export_prefix}/recommender.json`. Matriz: RF-2 pasa a `En curso`
+  (contrato/validador/CLI en verde; artefacto real y `meta.json` versionado
+  pendientes de T-07); resto de filas sin cambio. Suite completa
+  `databricks_notebooks/tests` antes de las correcciones: 926 passed, 5 skipped,
+  10 failed (8 timeouts de worker Spark y 2 CRLF/LF en YAML de 016, ajenos a
+  T-02; no reejecutada). Coste 0 €; sin red, sin SQL, 0 ventanas SQL warehouse;
+  sin push, merge ni tag.
+- **Pendientes de T-02 traspasados:** vía técnica del PDF por CLI (sin
+  dependencia nueva en T-02; T-10), columnas y declaración de
+  `ops.recommender_runs` (T-08/T-13), umbrales (T-05) y `[NO VERIFICADO]` de
+  entorno/registry/permisos (T-06/T-07).

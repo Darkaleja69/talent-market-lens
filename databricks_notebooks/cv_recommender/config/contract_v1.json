@@ -1,0 +1,249 @@
+{
+  "schema_version": 1,
+  "ops_table": "ops.recommender_runs",
+  "versioned_artifact_path": "gold/recommender_model/<version>/recommender.json",
+  "versioned_meta_path": "gold/recommender_model/<version>/meta.json",
+  "public_artifact_path": "${var.export_prefix}/recommender.json",
+  "limits": {
+    "artifact_max_bytes": 2097152,
+    "meta_max_bytes": 65536,
+    "max_text_length": 120,
+    "max_vocab_label_length": 80
+  },
+  "model_version_pattern": "^v\\d{8}-[0-9a-f]{8}$",
+  "gate_statuses": ["promoted", "challenger", "rejected"],
+  "artifact_allowlist": [
+    "schema_version",
+    "model_version",
+    "data_date",
+    "trained_at",
+    "git_commit",
+    "taxonomy_version",
+    "ranking_version",
+    "thresholds_version",
+    "embedding_dim",
+    "seed",
+    "gate_status",
+    "gate_metrics",
+    "content_sha256",
+    "model"
+  ],
+  "artifact_required": [
+    "schema_version",
+    "model_version",
+    "data_date",
+    "trained_at",
+    "git_commit",
+    "taxonomy_version",
+    "ranking_version",
+    "thresholds_version",
+    "embedding_dim",
+    "seed",
+    "gate_status",
+    "gate_metrics",
+    "content_sha256",
+    "model"
+  ],
+  "model_allowlist": [
+    "skill_vocab",
+    "skill_aliases",
+    "role_vocab",
+    "country_vocab",
+    "work_mode_vocab",
+    "seniority_vocab",
+    "embeddings",
+    "bm25",
+    "ranking_weights",
+    "offer_index"
+  ],
+  "model_required": [
+    "skill_vocab",
+    "skill_aliases",
+    "role_vocab",
+    "country_vocab",
+    "work_mode_vocab",
+    "seniority_vocab",
+    "embeddings",
+    "bm25",
+    "ranking_weights"
+  ],
+  "meta_allowlist": [
+    "schema_version",
+    "model_version",
+    "data_date",
+    "trained_at",
+    "git_commit",
+    "taxonomy_version",
+    "ranking_version",
+    "thresholds_version",
+    "embedding_dim",
+    "seed",
+    "artifact_sha256",
+    "content_sha256",
+    "size_bytes",
+    "gate_status",
+    "metrics",
+    "previous_version"
+  ],
+  "meta_required": [
+    "schema_version",
+    "model_version",
+    "data_date",
+    "trained_at",
+    "git_commit",
+    "taxonomy_version",
+    "ranking_version",
+    "thresholds_version",
+    "embedding_dim",
+    "seed",
+    "artifact_sha256",
+    "content_sha256",
+    "size_bytes",
+    "gate_status",
+    "metrics"
+  ],
+  "forbidden_keys": [
+    "description_clean",
+    "raw_description",
+    "raw_text",
+    "text",
+    "evidence",
+    "must_have_evidence",
+    "ai_evidence",
+    "ai_raw",
+    "prompt",
+    "prompt_text",
+    "response",
+    "raw_payload",
+    "title",
+    "company_name",
+    "job_url",
+    "apply_url",
+    "url",
+    "uri",
+    "link",
+    "email",
+    "e_mail",
+    "mail",
+    "phone",
+    "telephone",
+    "mobile",
+    "address",
+    "postal_code",
+    "dni",
+    "nie",
+    "passport",
+    "ssn",
+    "candidate",
+    "cv",
+    "cv_text",
+    "resume",
+    "token",
+    "api_key",
+    "access_key",
+    "secret",
+    "password",
+    "credential",
+    "signature",
+    "sas",
+    "local_path",
+    "file_path",
+    "abs_path",
+    "owner",
+    "created_by",
+    "updated_by"
+  ],
+  "forbidden_key_prefixes": ["description", "raw_description"],
+  "vocabulary_key_exemptions": ["sas"],
+  "value_patterns": [
+    {
+      "name": "email",
+      "regex": "[A-Za-z0-9._%+\\-]+@[A-Za-z0-9.\\-]+\\.[A-Za-z]{2,}"
+    },
+    {
+      "name": "phone_intl",
+      "regex": "\\+\\d{1,3}(?:[\\s.\\-]?\\(?\\d{1,4}\\)?){2,5}",
+      "numeric_only": true
+    },
+    {
+      "name": "phone_grouped",
+      "regex": "(?<![\\d.])\\d{3}[\\s.\\-]\\d{3}[\\s.\\-]\\d{3}(?![\\d.])",
+      "numeric_only": true
+    },
+    {
+      "name": "phone_digits",
+      "regex": "(?<![\\d.])\\d{9}(?![\\d.])",
+      "numeric_only": true
+    },
+    {
+      "name": "url_scheme",
+      "regex": "(?i)(?:https?|file|abfss)://"
+    },
+    {
+      "name": "windows_path",
+      "regex": "[A-Za-z]:\\\\"
+    },
+    {
+      "name": "user_path",
+      "regex": "/Users/"
+    },
+    {
+      "name": "sas_signature_parameter",
+      "regex": "(?i)\\bsig="
+    },
+    {
+      "name": "sas_sv_parameter",
+      "regex": "(?i)\\bsv="
+    },
+    {
+      "name": "sas_sp_parameter",
+      "regex": "(?i)\\bsp=r"
+    },
+    {
+      "name": "sas_token",
+      "regex": "(?i)SharedAccessSignature"
+    },
+    {
+      "name": "account_key",
+      "regex": "(?i)AccountKey\\s*="
+    },
+    {
+      "name": "blob_endpoint",
+      "regex": "(?i)BlobEndpoint\\s*="
+    },
+    {
+      "name": "bearer_token",
+      "regex": "(?i)Bearer\\s+"
+    },
+    {
+      "name": "databricks_token_prefix",
+      "regex": "(?i)\\b(?:dapi|dose)[0-9a-z_-]+"
+    },
+    {
+      "name": "private_key",
+      "regex": "-----BEGIN"
+    },
+    {
+      "name": "internal_marker",
+      "regex": "(?i)(?:description_clean|must_have_evidence|ai_evidence)"
+    }
+  ],
+  "required_rfs": [
+    "RF-1",
+    "RF-2",
+    "RF-3",
+    "RF-4",
+    "RF-5",
+    "RF-6",
+    "RF-7",
+    "RF-8",
+    "RF-9",
+    "RF-10",
+    "RF-11",
+    "RF-12",
+    "RF-13",
+    "RF-14",
+    "RF-15",
+    "RF-16"
+  ]
+}

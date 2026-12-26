@@ -1,0 +1,24 @@
+{
+  "artifact_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+  "content_sha256": "ac939d867fc909525d2823e866ee267a5b9ce5881e36aa62f7f900d1b349ad49",
+  "data_date": "2026-12-16",
+  "embedding_dim": 4,
+  "gate_status": "challenger",
+  "git_commit": "1a2b3c4",
+  "metrics": {
+    "mrr": 0.7,
+    "ndcg_at_10": 0.72,
+    "precision_at_5": 0.6,
+    "recall_at_10": 0.75,
+    "skill_coverage": 0.9
+  },
+  "model_version": "v20261216-1a2b3c4d",
+  "previous_version": null,
+  "ranking_version": "ranking_v1",
+  "schema_version": 1,
+  "seed": 42,
+  "size_bytes": 3244,
+  "taxonomy_version": "taxonomy_v1",
+  "thresholds_version": "thresholds_v1",
+  "trained_at": "2026-12-16T02:30:00Z"
+}

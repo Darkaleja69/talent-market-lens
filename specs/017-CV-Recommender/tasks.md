@@ -113,7 +113,7 @@
   - **Evidencia:** `evidence/t01-gobierno.md` (sin PII/secretos).
   - **Coste: 0 €.** **Estimación:** 2–3 h. **Diff:** documental.
 
-- [ ] **T-02 — Contrato puro, validadores de artefacto y CLI base (+ tests)**
+- [x] **T-02 — Contrato puro, validadores de artefacto y CLI base (+ tests)**
   - **Objetivo:** crear el paquete `databricks_notebooks/cv_recommender/` con
     esquemas y validadores puros y la CLI mínima (`validate`, `convergence
     --check`), con tests offline.
