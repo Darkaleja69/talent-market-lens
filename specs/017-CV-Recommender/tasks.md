@@ -5,17 +5,23 @@
 >
 > **Presupuesto operativo:** techo **≤ 2 €** (DBU de runs de dev/prod; **0
 > ventanas de SQL warehouse**; 0 € de Vector Search, Model Serving o servicios
-> de pago); **0 € de tokens** por defecto (LLM opcional solo si T-12 se aprueba,
-> con cap). Cualquier gasto adicional exige aprobación previa y actualizar
-> `spec.md`, `plan.md` y `tasks.md`.
+> de pago); **0 € de tokens** por defecto (LLM opcional incluido en T-12,
+> desactivado por defecto y solo CLI, con cap ≤ 0,05 €/llamada y ≤ 1 €/mes
+> compartido con la 013). Cualquier gasto adicional exige aprobación previa y
+> actualizar `spec.md`, `plan.md` y `tasks.md`.
 >
 > **Consumido al arrancar:** 0 €, 0 runs, 0 ventanas SQL; warehouse `STOPPED`.
 >
-> **Decisiones de arranque (propuestas, confirmar en T-01):** página pública en
-> v1; LLM opcional desactivado por defecto; embeddings con SVD/co-ocurrencia en
-> Python puro; PDF en navegador con `pdf.js` vendoreado; PDF en CLI fuera de v1
-> salvo aprobación; umbrales definitivos se fijan en T-05 tras medir la línea
-> base.
+> **Decisiones confirmadas en T-01 (2026-12-26; detalle en
+> `evidence/t01-gobierno.md`):** v1 página pública + CLI local; capa LLM
+> opcional incluida en T-12, desactivada por defecto, solo CLI, con redacción
+> previa de PII, citas obligatorias, abstención y cap ≤ 0,05 €/llamada y
+> ≤ 1 €/mes compartido con la 013; embeddings con SVD/co-ocurrencia en Python
+> puro y `numpy` aprobado (camino puro de respaldo); PDF: prueba por CLI en v1
+> para preparar el entorno y objetivo final en navegador con `pdf.js`
+> vendorizado; umbrales definitivos en T-05 tras medir la línea base;
+> vídeo/demo en T-13/T-15. Presupuesto confirmado: ≤ 2 € y 0 ventanas SQL
+> warehouse.
 
 ## Convención de commits y evidencia
 
@@ -68,7 +74,7 @@
 
 ## Bloque A — Fundaciones: decidir, modelar y preparar datos (T-01 a T-04)
 
-- [ ] **T-01 — Gobierno del dato, contrato inicial, línea base y spikes (coste 0 €)**
+- [x] **T-01 — Gobierno del dato, contrato inicial, línea base y spikes (coste 0 €)**
   - **Objetivo:** cerrar las decisiones abiertas con la persona, crear
     `evidence.md` y `evidence/`, documentar el modelo de amenaza/privacidad y
     la línea base de datos/entorno antes de escribir lógica de modelo.
@@ -90,12 +96,17 @@
       UC, forma de añadir una tarea al job `elt` sin pasar de 1.800 s, contrato
       de `dashboard.yml`/`EXPORT_FILES`, licencia/tamaño de `pdf.js`, permisos
       de escritura de una tabla `ops.*` desde el clúster del job.
-    - **Decisiones:** confirmar o ajustar con la persona los 6 puntos de
-      `plan.md` §7 (página, LLM opcional, embeddings, PDF CLI, umbrales en T-05,
-      vídeo/demo) y el presupuesto ≤ 2 € / 0 ventanas SQL.
+    - **Decisiones:** las 6 decisiones de `plan.md` §7 (página + CLI, LLM
+      opcional incluida, embeddings con `numpy` aprobado + Python puro, PDF CLI
+      en v1 y navegador con `pdf.js`, umbrales en T-05, vídeo/demo en
+      T-13/T-15) y el presupuesto ≤ 2 € / 0 ventanas SQL quedan confirmadas con
+      la persona y alineadas en `spec.md`/`plan.md`/`tasks.md`.
     - **Línea base de evaluación:** porcentaje de ofertas con skills/salario,
       idiomas de CV soportados (ES/EN), tamaño estimado del vocabulario de
-      skills y presupuesto de tamaño del artefacto (1–2 MB orientativo).
+      skills y presupuesto de tamaño del artefacto (1–2 MB orientativo). Si el
+      porcentaje exacto de ofertas con ≥1 skill catalogada no puede deducirse
+      de los agregados documentados sin export local, queda `[NO VERIFICADO]`
+      con procedimiento y se mide offline en T-04/T-05.
   - **Comprobación:** revisión de la persona sobre decisiones; `evidence.md` y
     `evidence/t01-gobierno.md` con línea base y `[NO VERIFICADO]` actualizado;
     sin runs ni SQL.
@@ -159,10 +170,16 @@
       gold (skills canónicas, rol, seniority, país, modalidad, salario EUR,
       fecha), tokenizar para BM25/IDF, calcular estadísticas IDF y matriz de
       co-ocurrencia skill/rol; reducir con SVD determinista (semilla y
-      componentes fijados; implementación pura con `math/random`; si T-01
-      aprobó `numpy`, usarlo con la misma reproducibilidad).
+      componentes fijados; camino puro con `math/random` de respaldo y `numpy`
+      aprobado en T-01, con la misma reproducibilidad). El corpus público v1
+      usa solo `fact_offer_skills` determinista + `dim_skill_list` y el
+      vocabulario BM25 público excluye `title`/`company_name`/texto libre
+      (skills canónicas + categóricos).
     - Config versionada de features/dimensión de embeddings; validaciones de
-      cobertura y que ningún artefacto/feature contenga texto interno.
+      cobertura y que ningún artefacto/feature contenga texto interno; medir
+      offline (export descargado o Spark en job, nunca SQL warehouse) el
+      porcentaje de ofertas con ≥1 skill catalogada y cobertura salarial por
+      segmento si no se pudo cerrar en T-01.
     - Tests `test_cv_recommender_features.py`: forma del perfil, sin
       `description_clean`, BM25 reproducible, embeddings idénticos en dos
       ejecuciones, tamaño acotado.
@@ -237,8 +254,9 @@
     - `bundle validate -t dev` y **run real de dev #1**: entrenar, registrar en
       MLflow, publicar artefacto (si pasa gate), anotar coste en
       `docs/costs.md`; `warehouses list` `STOPPED` antes/después. Si el run
-      revela que `numpy`/`mlflow` no están disponibles, aplicar la alternativa
-      aprobada en T-01 y registrar desviación.
+      revela que `numpy` no está disponible, aplicar el camino puro en stdlib
+      documentado en T-01; si `mlflow`/registry no está, aplicar la alternativa
+      versionada aprobada en T-01 y registrar desviación.
     - Tests `test_cv_recommender_publish.py`: gate a favor/en contra, fail-soft,
       idempotencia (misma entrada no crea versión nueva), `meta.json` con
       hash/frescura, tarea en bundle, sin dependencias de red.
@@ -313,14 +331,18 @@
   - **Objetivo:** exponer el core en una CLI local usable y auditable.
   - **Qué se hace y qué aprendes:**
     - `cli.py` con subcomandos `match`, `eval`, `model info` (nombres finales
-      T-02), entrada de CV texto/ya extraído (PDF CLI fuera de v1 salvo
-      aprobación), `--artifact`/`--catalog`/`--json`; redacción de PII antes de
-      cualquier salida; informe top-5 con versión del modelo/fecha, skills con
-      evidencia, coincidentes/ausentes, salario o abstención y enlace.
+      T-02), entrada de CV texto/ya extraído y **prueba de PDF en v1** para
+      preparar el entorno (aprobado en T-01; vía técnica/dependencia Python a
+      fijar en T-02/T-10, justificada y aprobada si añade dependencia),
+      `--artifact`/`--catalog`/`--json`; redacción de PII antes de cualquier
+      salida; informe top-5 con versión del modelo/fecha, skills con evidencia,
+      coincidentes/ausentes, salario o abstención y enlace.
     - Garantías: no escribe el CV en repo/logs, no hace red en modo
       determinista, misma entrada → mismos bytes; tests
       `test_cv_recommender_cli.py`: privacidad, no red (monkeypatch/socket),
-      determinismo, formato, códigos de salida, ausencia de PII en salida.
+      determinismo, formato, códigos de salida, ausencia de PII en salida y
+      prueba de PDF con fixture sintético sin PII (obligatoria en v1; la vía
+      técnica/dependencia Python se fija en T-02/T-10).
     - Ejecución local real con un CV sintético y artefacto de fixture/dev;
       guardar evidencia saneada (sin CV real).
     - *Aprendes a diseñar una CLI que trata el dato sensible por defecto y a
@@ -336,15 +358,17 @@
   - **Qué se hace y qué aprendes:**
     - Vista `docs/recommender/` (HTML + JS nativo ES modules, sin build) que
       carga el artefacto publicado y el export del dashboard, procesa texto o
-      PDF con `pdf.js` vendoreado (versión y licencia en README), ejecuta
-      extracción/retrieval/ranking en cliente y muestra top-5 con evidencia,
-      abstención salarial, versión del modelo y `data_date`; sin peticiones de
-      red con el CV ni analítica de terceros.
+      PDF con `pdf.js` vendorizado (versión exacta y licencia en README;
+      Apache-2.0 a confirmar en el LICENSE; objetivo final: PDF correcto en el
+      navegador), ejecuta extracción/retrieval/ranking en cliente y muestra
+      top-5 con evidencia, abstención salarial, versión del modelo y
+      `data_date`; sin peticiones de red con el CV ni analítica de terceros.
     - Reutilizar los datos públicos ya publicados (`fact_offers`,
       `fact_offer_skills`, `dim_skill_list`, `meta.json`); si el artefacto
       necesita un campo extra, se documenta en el contrato del export.
     - Actualizar `.github/workflows/dashboard.yml` (`EXPORT_FILES` y validación
-      del artefacto, fallo sin desplegar si falta/caduca) y
+      del artefacto: JSON, versión, frescura, allowlist/denylist, hash y tamaño
+      ≤ 2 MiB; fallo sin desplegar si falta/caduca) y
       `docs/dashboard/README.md` con el contrato; enlace desde `docs/index.html`
       o navegación si aplica.
     - Paridad con el core Python: generar fixtures dorados con el core y
@@ -362,17 +386,19 @@
   - **Evidencia:** `evidence/t11-site.md` (captura/descripción saneada).
     **Coste: 0 €.** **Estimación:** 5–6 h.
 
-- [ ] **T-12 — Explicación LLM opcional y gobernada (condicional a aprobación)**
+- [ ] **T-12 — Explicación LLM opcional y gobernada (aprobada en T-01)**
   - **Objetivo:** demostrar LLMOps básico sin comprometer privacidad ni coste.
-    Si la persona no aprueba la capa, dejar constancia como desviación aprobada
-    y cerrar los demás RF sin ella.
+    Capa aprobada con `spec.md` RF-14 (2026-12-26): incluida, desactivada por
+    defecto y solo CLI.
   - **Qué se hace y qué aprendes:**
     - `llm_explain.py`: flag explícito (off por defecto), redacción previa de
       PII, prompt/schema versionados propios (patrón de la 013: contrato,
       evidencia/citas, abstención), transporte inyectable para tests offline;
       salida solo con citas a ofertas recuperadas y campos concretos; rechazo
       si el texto citado no está en las ofertas; coste estimado y cap por
-      llamada (propuesto ≤0,05 €) + registro; sin secretos en repo; solo CLI.
+      llamada **≤ 0,05 €** + cap mensual **≤ 1 €/mes compartido con la 013**
+      (`month_to_date_eur` compartido); registro; sin secretos en repo; solo
+      CLI.
     - Evaluación offline de groundedness/citas/abstención con dobles y
       fixtures; si se aprueba una prueba real, una sola llamada capada con coste
       anotado en `docs/costs.md` (factura real `[NO VERIFICADO]`).

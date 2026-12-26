@@ -22,11 +22,16 @@
 > warehouse `STOPPED`; 0 € de tokens por defecto; 0 € de serving/Vector
 > Search/Model Serving de pago.
 >
-> **Decisiones de arranque (propuestas, a confirmar en T-01):** página pública
-> en v1; LLM opcional desactivado por defecto; embeddings con SVD/co-ocurrencia
-> en Python puro (`numpy` solo si T-01 lo justifica y la persona lo aprueba);
-> PDF en navegador con `pdf.js` vendoreado; PDF en CLI fuera de v1 salvo
-> aprobación; umbrales definitivos se fijan en T-05 tras la línea base.
+> **Decisiones confirmadas en T-01 (2026-12-26; detalle en
+> `evidence/t01-gobierno.md`):** página pública + CLI local en v1; capa LLM
+> opcional incluida en T-12, desactivada por defecto, solo CLI, con redacción
+> previa de PII, citas obligatorias, abstención y cap ≤ 0,05 €/llamada y
+> ≤ 1 €/mes compartido con la 013; embeddings con SVD/co-ocurrencia en Python
+> puro y `numpy` aprobado (con camino puro de respaldo); PDF probado por CLI en
+> v1 y objetivo final en navegador con `pdf.js` vendorizado; umbrales
+> definitivos en T-05 tras la línea base; vídeo/demo en T-13/T-15. Presupuesto
+> confirmado: ≤ 2 € de techo operativo, 0 ventanas de SQL warehouse, warehouse
+> `STOPPED`, 0 € de serving y 0 € de tokens por defecto.
 
 ## Matriz RF → comando → evidencia → estado
 
@@ -57,3 +62,17 @@
   matriz creados; 15 tareas en 4 bloques con puntos de parada tras T-04, T-08,
   T-12 y T-15; presupuesto ≤ 2 €, 0 ventanas SQL. Todas las filas en
   `Pendiente`.
+- **2026-12-26 — cierre de T-01:** segunda verificación independiente de T-01
+  por `verifier` en contexto fresco (`verifier-T-01.md`): **PASA**, sin
+  `BLOQUEANTE` ni `MAYOR` abierto (2 `MENOR` documentales no bloqueantes
+  traspasados: esta nota de decisiones y la aclaración de la prueba PDF de
+  T-10; 4 `INFO` editoriales). Evidencia de gobierno en
+  `evidence/t01-gobierno.md` y `evidence.md` (modelo de amenaza/privacidad,
+  contrato inicial, línea base y spikes, pendientes `[NO VERIFICADO]`);
+  decisiones y presupuesto aprobados por la persona. Coste 0 € (sin red, sin
+  SQL, sin CLI de Databricks, sin runs; 0 ventanas SQL). `tasks.md` marca T-01
+  como completada y aclara la prueba PDF de T-10; nota obsoleta de decisiones
+  de arranque de esta matriz actualizada a decisiones confirmadas. Matriz sin
+  cambios de estado: ningún RF en `Verde`; los RF con comprobación real
+  pendiente siguen `Pendiente`/`En curso` con `[NO VERIFICADO]` hasta su tarea
+  de cierre.

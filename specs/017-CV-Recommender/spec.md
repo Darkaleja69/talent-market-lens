@@ -4,10 +4,9 @@
 > `main` (`ad70ca9`, con la spec 016 fusionada) en el worktree
 > `talent-market-lens-017`.
 >
-> **Decisiones de arranque propuestas por el orquestador (pendientes de
-> confirmación explícita de la persona antes de T-01; si la persona no indica lo
-> contrario, rigen estas y cualquier cambio se registra en `spec.md`, `plan.md`
-> y `tasks.md`):**
+> **Decisiones confirmadas por la persona el 2026-12-26** (registradas sin PII
+> en `evidence/t01-gobierno.md`; cualquier cambio de alcance o criterio se
+> registra en `spec.md`, `plan.md` y `tasks.md`):
 > - **Resultado único:** un **recomendador de ofertas para un CV** que corre en
 >   local/navegador (el CV nunca sale de la máquina), alimentado por un
 >   **modelo de retrieval entrenado, evaluado, versionado y registrado** en el
@@ -23,22 +22,33 @@
 >   (`export_prefix`), inferencia en el cliente (página pública y CLI local).
 >   **No** se paga Databricks Vector Search, **no** se levanta Model Serving
 >   24/7 ni endpoint y **no** se despierta el SQL warehouse.
+> - **Alcance de interfaz v1:** página pública y CLI local; ambas comparten
+>   la misma lógica pura y el mismo artefacto.
 > - **Embeddings:** representación aprendida en el job (co-ocurrencia de
->   skills/roles + reducción SVD) implementada con biblioteca estándar en
->   Python; `numpy` solo si T-01 documenta que es imprescindible y la persona
->   lo aprueba. BM25/IDF determinista como señal léxica.
+>   skills/roles + reducción SVD determinista con semilla fija y convención de
+>   signo) implementada con técnicas de Python puro (stdlib) y `numpy`
+>   **aprobado explícitamente** para entrenamiento/features (justificación y
+>   spike en `evidence/t01-gobierno.md`); el core mantiene camino puro de
+>   respaldo y su disponibilidad en DBR 17.3 queda `[NO VERIFICADO]` hasta
+>   T-07. BM25/IDF determinista como señal léxica.
 > - **Privacidad local-first:** el CV no se persiste en Delta, repo, logs,
 >   evidencia, locales del navegador ni telemetría; el artefacto público no
 >   contiene `description_clean`, texto libre de ofertas, PII ni secretos. Los
 >   tests usan CV sintéticos.
-> - **LLM opcional gobernado:** explicación con citas a las ofertas
->   recuperadas, flag explícito, redacción previa de PII, prompt y schema
->   versionados, evaluación de groundedness con dobles locales y cap de coste;
->   desactivado por defecto. Si T-12 no se aprueba, queda desviación aprobada.
-> - **PDF:** en la página pública se procesa en el navegador con `pdf.js`
->   vendoreado (dependencia JS justificada y fijada por versión); la CLI acepta
->   texto plano/ya extraído en v1 y PDF solo si la persona aprueba una
->   dependencia Python adicional.
+> - **LLM opcional gobernado (incluido en T-12):** solo CLI, desactivado por
+>   defecto con flag explícito, redacción previa de PII, citas obligatorias a
+>   ofertas recuperadas, abstención si no hay evidencia, prompt y schema
+>   versionados, evaluación de groundedness con dobles locales y cap de coste
+>   **≤ 0,05 €/llamada** y **≤ 1 €/mes compartido con la spec 013**.
+> - **PDF:** en v1 se prueba también el PDF mediante CLI para preparar el
+>   entorno (vía técnica y eventual dependencia Python a fijar en T-02/T-10,
+>   justificada y aprobada según la constitución); el objetivo final es que
+>   funcione correctamente en el navegador con `pdf.js` vendorizado
+>   (dependencia JS justificada, fijada por versión y con licencia; sin CDN
+>   para el CV).
+> - **Umbrales y demo:** los umbrales de evaluación (`recall@10`,
+>   `precision@5`, cobertura y abstención) se fijan en T-05 tras medir la línea
+>   base; vídeo/demo se decide en T-13/T-15.
 > - **Presupuesto operativo:** techo **≤ 2 €** para toda la spec (DBU de runs
 >   de dev/prod; 0 € de tokens por defecto; 0 € de serving). **Máximo 0
 >   ventanas de SQL warehouse**; warehouse `STOPPED` antes y después de
@@ -247,25 +257,28 @@ actualiza `convergence.md` manteniendo la prueba equivalente.
   versión, `data_date`, métricas de evaluación, número de ofertas/skills,
   tasa de skills desconocidas, tamaño/hash del artefacto, estado del gate y
   señales simples de deriva (cambio de distribución de skills/volumen y
-  frescura); el `meta.json` público deberá exponer versión y fecha de datos, y
-  el sistema deberá marcar/avisar cuando empeore la calidad o la frescura.
+  frescura); el artefacto público (`recommender.json`, con `meta.json` en la
+  copia versionada) deberá exponer versión y fecha de datos, y el sistema
+  deberá marcar/avisar cuando empeore la calidad o la frescura.
   *Verificable con:*
   `python -m pytest databricks_notebooks/tests/test_cv_recommender_monitor.py -q -k "ops or drift or freshness or alert"`
   y evidencia `evidence/t08-monitor.md`.
 
 - **RF-12 — CLI local determinista y sin red.** La CLI `cv-match` deberá leer el
-  CV de una ruta local (texto/ya extraído en v1), aplicar redacción, recuperar y
-  puntuar ofertas con un artefacto dado, y emitir un informe legible y estable
-  (JSON/texto byte a byte) con top-5, puntuación, skills coincidentes/ausentes,
-  evidencia, rango salarial o abstención y enlace de aplicación; en modo
-  determinista no hará peticiones de red y sus tests serán offline.
+  CV de una ruta local (texto/ya extraído y PDF probado en v1 para preparar el
+  entorno; si requiere una dependencia Python adicional, se justifica y aprueba
+  según la constitución), aplicar redacción, recuperar y puntuar ofertas con un
+  artefacto dado, y emitir un informe legible y estable (JSON/texto byte a
+  byte) con top-5, puntuación, skills coincidentes/ausentes, evidencia, rango
+  salarial o abstención y enlace de aplicación; en modo determinista no hará
+  peticiones de red y sus tests serán offline.
   *Verificable con:*
   `python -m pytest databricks_notebooks/tests/test_cv_recommender_cli.py -q -k "cli or report or determinism or no_network or privacy"`
   y ejecución local real con CV sintético registrada en `evidence/t10-cli.md`.
 
 - **RF-13 — Página pública local-first y paridad con el core.** El dashboard
   público deberá ofrecer una vista de recomendación que procese el CV (texto o
-  PDF vía `pdf.js` vendoreado) solo en el navegador, use el artefacto publicado
+  PDF vía `pdf.js` vendorizado) solo en el navegador, use el artefacto publicado
   y los datos del export existentes, muestre la versión/fecha del modelo y las
   recomendaciones con evidencia, no haga peticiones de red con el contenido del
   CV ni use analítica de terceros, y mantenga paridad con el core Python sobre
@@ -274,13 +287,13 @@ actualiza `convergence.md` manteniendo la prueba equivalente.
   `python -m pytest databricks_notebooks/tests/test_cv_recommender_site.py -q -k "golden or parity or workflow or privacy"`,
   test JS con Node si el entorno CI lo permite, y evidencia `evidence/t11-site.md`.
 
-- **RF-14 — Explicación LLM opcional y gobernada.** Si la persona aprueba la
-  capa opcional, cuando se active explícitamente el modo LLM en CLI con un CV
+- **RF-14 — Explicación LLM opcional y gobernada.** La capa opcional está
+  aprobada (T-12); cuando se active explícitamente el modo LLM en CLI con un CV
   ya redactado, el sistema deberá usar un prompt/schema versionados, citar
   únicamente ofertas recuperadas y campos concretos, abstenerse si no hay
-  evidencia, registrar coste estimado y respetar un cap configurable (por
-  llamada y mensual); por defecto estará desactivado y los tests no usarán red
-  (dobles locales). *Verificable con:*
+  evidencia, registrar coste estimado y respetar un cap configurable de
+  **≤ 0,05 €/llamada** y **≤ 1 €/mes compartido con la spec 013**; por defecto
+  estará desactivado, será solo CLI y los tests no usarán red (dobles locales). *Verificable con:*
   `python -m pytest databricks_notebooks/tests/test_cv_recommender_llm.py -q -k "llm or redaction or citation or groundedness or cap or opt_in"`
   y evidencia `evidence/t12-llm.md`.
 
@@ -311,21 +324,25 @@ actualiza `convergence.md` manteniendo la prueba equivalente.
 ## Criterios de aceptación
 
 1. El core puro (contrato, taxonomía, extracción, features, retrieval, salarios,
-   evaluación) está implementado sin dependencias no aprobadas y con tests
-   offline en verde; existe banco sintético y umbrales versionados.
+   evaluación) está implementado sin dependencias no aprobadas (`numpy` aprobado
+   para entrenamiento/features, con camino puro en stdlib de respaldo) y con
+   tests offline en verde; existe banco sintético y umbrales versionados.
 2. El job/bundle incluye la tarea del recomendador en clúster de job, sin SQL
    warehouse, idempotente y fail-soft; el run real registra MLflow + versión
    `challenger`, publica artefacto versionado + `meta.json` solo si pasa el
    gate, escribe `ops.recommender_runs` y permite rollback probado.
 3. La CLI local `cv-match` devuelve top-5 con evidencia, salarios con cobertura
    o abstención, es determinista y no persiste ni filtra el CV ni llama a la red
-   en modo determinista.
-4. La página pública recomendador procesa texto/PDF en el navegador, no envía
-   el CV a la red, muestra versión/fecha y tiene paridad con el core; el
-   workflow de Pages descarga/valida el artefacto.
-5. La capa LLM opcional (si se aprueba) está desactivada por defecto, gobernada
-   con contrato/prompt versionado, redacción, citas, abstención, cap y tests
-   offline; si no se aprueba, queda como desviación aprobada documentada.
+   en modo determinista; acepta texto/ya extraído y prueba PDF en v1 (con la
+   vía/dependencia aprobada).
+4. La página pública recomendador procesa texto/PDF en el navegador con
+   `pdf.js` vendorizado, no envía el CV a la red, muestra versión/fecha y tiene
+   paridad con el core; el workflow de Pages descarga/valida el artefacto.
+5. La capa LLM opcional (aprobada e incluida en T-12) está desactivada por
+   defecto, solo CLI, gobernada con contrato/prompt versionado, redacción, citas
+   obligatorias a ofertas recuperadas, abstención, cap ≤ 0,05 €/llamada y
+   ≤ 1 €/mes compartido con la 013, y tests offline; factura real
+   `[NO VERIFICADO]`.
 6. Coste total ≤ 2 €, warehouse `STOPPED` fuera de comprobaciones, 0 servicios
    de pago, coste real/estimado documentado en `docs/costs.md`, convergencia
    `--require-green` en verde y evidencia sin PII/secretos.
@@ -334,10 +351,12 @@ actualiza `convergence.md` manteniendo la prueba equivalente.
 
 - Disponibilidad y versión de `mlflow`/registry y `numpy` en el clúster de job
   DBR `17.3.x-scala2.13` y en el workspace (docs del runtime y spike real en
-  T-06/T-07; si `numpy` no está o no se aprueba, el core debe ser puro Python).
+  T-06/T-07; `numpy` está aprobado para entrenamiento/features y, si no está
+  disponible en el runtime, se usa el camino puro en stdlib).
 - Volumen, distribución y cobertura reales de skills y salarios en `gold` para
   fijar presupuesto de tamaño del artefacto y de tiempo de entrenamiento
-  (medir en T-01 sin SQL warehouse con export/paridad existentes y en T-07).
+  (línea base documental en T-01 con export/paridad existentes; mediciones
+  exactas offline en T-04/T-05 sin SQL warehouse y en T-07).
 - Métricas alcanzables en el banco sintético y umbrales definitivos (la línea
   base se mide en T-05; no se inventan cifras).
 - Comportamiento/permisos de escritura de `ops.recommender_runs` desde el
@@ -348,8 +367,9 @@ actualiza `convergence.md` manteniendo la prueba equivalente.
   validación de `meta.json`) y de `Prepare_Web_Export` si hace falta publicar
   el artefacto en `export_prefix` (T-11).
 - Si `export_prefix`/`gold` de dev y prod tienen los mismos campos de skills y
-  salarios que los exports de referencia; si existe presupuesto de tokens para
-  la capa LLM opcional (T-12; cap y factura real `[NO VERIFICADO]`).
+  salarios que los exports de referencia; presupuesto de tokens de la capa LLM
+  opcional aprobado con cap ≤ 0,05 €/llamada y ≤ 1 €/mes compartido con la 013
+  (factura real `[NO VERIFICADO]`, T-12).
 - Coste real del run de la tarea añadida al job semanal y de los runs de
   comprobación (estimaciones basadas en `docs/costs.md`; factura real
   `[NO VERIFICADO]`).

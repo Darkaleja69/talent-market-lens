@@ -54,7 +54,7 @@ recuperación/ranking es propia y comprobable, en línea con la constitución
                     ┌──────────────────────────────┴──────────────────────────────┐
                     │                                                             │
        Página pública (docs/recommender/, GitHub Pages)                CLI local `cv-match` (Python stdlib)
-       CV texto/PDF en el navegador (pdf.js vendoreado)                 CV texto local
+       CV texto/PDF en el navegador (pdf.js vendoreado; objetivo)      CV texto y prueba de PDF en v1 (objetivo: navegador)
        skills → vector consulta → retrieval híbrido                     mismas funciones puras/artefacto
        top-5 con evidencia, salario/abstención, versión/fecha           informe JSON/texto determinista
        nunca envía el CV a la red                                       nunca persiste ni envía el CV
@@ -81,11 +81,15 @@ las specs 013/016; sin crear otro paquete `tests` que colisione).
 ### 2.2 Contrato de datos y artefacto
 
 **Perfil de oferta** (`OfferProfile`, interno, sin `description_clean`):
-`job_id`, `title`, `role_category`, `seniority`, `country`, `work_mode`,
-`salary_min_eur`, `salary_max_eur`, `posted_date`, `skills` (canónicas, con
-`source`/peso si aplica), `company_id`/`company_name` si ya es público en el
-export. El artefacto público **no** incluye texto libre ni la descripción
-interna.
+`job_id`, `role_category`, `seniority`, `country`, `work_mode`,
+`salary_min_eur`, `salary_max_eur`, `posted_date`, `skills` (canónicas del
+puente determinista `fact_offer_skills`, que no tiene columna `source`; el
+peso, si aplica, es opcional del modelo), `employment_type`,
+`source_scraper`; `title`/`company_name` pueden conservarse solo como
+presentación pública desde el export y nunca se serializan en el artefacto.
+El artefacto público **no** incluye texto libre ni la descripción interna.
+El contrato inicial detallado (campos, allowlist/denylist, hashes y tamaño)
+está en `evidence/t01-gobierno.md` §3.
 
 **Perfil de consulta** (`CvQuery`): skills detectadas con evidencia y
 posición, años/experiencia si se extrae de forma determinista, preferencias
@@ -93,33 +97,46 @@ opcionales (país, modalidad, salario mínimo), idioma, versión de taxonomía.
 Sin datos personales por defecto (se redactan correo/teléfono/URL/identificador
 antes de cualquier salida o llamada opcional).
 
-**Modelo público** (`recommender.json`, presupuesto orientativo ≤ 1–2 MB,
-límite exacto fijado en T-01 según tamaño real y rendimiento del navegador):
-`schema_version`, `model_version`, `data_date`, `trained_at`, `git_commit`,
-`taxonomy_version`, `skill_vocab`/alias mínimos, embeddings por skill/rol
-(cuantizados si hace falta), estadísticas BM25/IDF, pesos de ranking
-versionados, métricas del gate y `sha256` del propio contenido (calculado en
-`meta.json`). Prohibido: `description_clean`, texto libre de ofertas, PII,
-tokens, rutas locales, secretos. La validación está en `contract.py` y en
+**Modelo público** (`recommender.json`, objetivo operativo 1–2 MB y techo duro
+**≤ 2 MiB (2 097 152 bytes)** validado en T-02): `schema_version`,
+`model_version`, `data_date`, `trained_at`, `git_commit`, `taxonomy_version`,
+`ranking_version`, `thresholds_version`, `embedding_dim`, `seed`,
+`gate_status`, `gate_metrics`, `skill_vocab`/alias mínimos, vocabularios
+categóricos, embeddings por skill/rol (cuantizados si hace falta), estadísticas
+BM25/IDF, pesos de ranking versionados y `content_sha256` (más
+`artifact_sha256` en `meta.json` de la copia versionada). Prohibido:
+`description_clean`, texto libre de ofertas (`title`, `company_name`,
+`job_url`, etc.), evidencia textual de IA, PII, tokens, rutas locales,
+secretos. La allowlist/denylist y el detalle de campos están en
+`evidence/t01-gobierno.md` §3; la validación está en `contract.py` y en
 `test_cv_recommender_contract.py`.
 
 **Separación de artefactos:** copia versionada en
-`gold/recommender_model/<version>/` (o ruta equivalente aprobada en T-01) y
-copia compacta pública en `${var.export_prefix}/recommender.json` (solo la
-parte necesaria para inferencia). `latest` es un puntero lógico (no se usa
-como única copia); el rollback republica una versión anterior.
+`gold/recommender_model/<version>/recommender.json` + `meta.json` (metadatos,
+hash y métricas; no se publica junto al export para no colisionar con su
+`meta.json`); copia compacta pública en `${var.export_prefix}/recommender.json`
+byte a byte igual a la versión publicada. `latest` es un puntero lógico (no se
+usa como única copia); el rollback republica una versión anterior.
 
 ### 2.3 Retrieval y ranking (el corazón RAG)
 
 1. **Preparación del corpus:** cada oferta se convierte en un perfil
    estructurado; las skills se normalizan a la taxonomía y se pondera la señal
-   de las skills (`fact_offer_skills`/`fact_offer_skills_ai`, con `source`).
-2. **Señal léxica:** BM25/IDF calculado sobre perfiles (tokens de skills,
-   rol/título normalizado) sin dependencias.
+   de las skills. **En v1 el camino público usa solo `fact_offer_skills`
+   (determinista) + `dim_skill_list`**, que ya existen en `web_export`;
+   `fact_offer_skills_ai`/`v_fact_offer_skills_all` quedan fuera del camino
+   público v1 (la cobertura IA era baja en el snapshot y añadirla exigiría
+   cambio de contrato del export y aprobación).
+2. **Señal léxica:** BM25/IDF calculado sobre perfiles sin dependencias, con
+   vocabulario cerrado de **skills canónicas y campos categóricos públicos**
+   (`role_category`, `seniority`, `country`, `work_mode`), **sin `title`,
+   `company_name` ni texto libre**.
 3. **Señal semántica:** matriz de co-ocurrencia skill-oferta/rol → embeddings
-   por SVD determinista (semilla fija; implementación pura prevista; `numpy`
-   solo si T-01 lo justifica y la persona lo aprueba). El vector de un CV es
-   la media ponderada de los vectores de sus skills; la similitud es coseno.
+   por SVD determinista con semilla fija y convención de signo (camino puro en
+   stdlib y `numpy` aprobado en T-01 para entrenamiento/features; su
+   disponibilidad en DBR 17.3 queda `[NO VERIFICADO]` hasta T-07, con fallback
+   puro). El vector de un CV es la media ponderada de los vectores de sus
+   skills; la similitud es coseno.
 4. **Consulta y filtros:** skills del CV → vector; filtros duros opcionales de
    país/modalidad/seniority/preferencias; candidatos top-N.
 5. **Fusión y reranking:** combinación configurable de BM25 y similitud
@@ -179,21 +196,26 @@ como única copia); el rollback republica una versión anterior.
 
 - **CLI:** `python databricks_notebooks/cv_recommender/cli.py` con `validate`,
   `match`, `eval`, `model info`, `rollback` (nombres finales T-02). Entrada de
-  CV texto/ya extraído; salida legible/JSON; sin red en modo determinista;
-  tests de privacidad/determinismo.
+  CV texto/ya extraído y **prueba de PDF en v1** para preparar el entorno
+  (aprobado en T-01; vía técnica y eventual dependencia Python a fijar en
+  T-02/T-10, justificada y aprobada según la constitución); salida
+  legible/JSON; sin red en modo determinista; tests de privacidad/determinismo.
 - **Página:** `docs/recommender/index.html` + módulos ES sin build; reutiliza
-  el contrato de export (`docs/dashboard/README.md`) y el artefacto
-  `recommender.json`; `pdf.js` vendoreado (versión/licencia en README) para
-  PDF en local; el cálculo se hace con el mismo algoritmo que el core y se
+  el contrato de export (`docs/dashboard/README.md`: `fact_offers`,
+  `fact_offer_skills`, `dim_skill_list`, `meta.json`) y el artefacto
+  `recommender.json`; `pdf.js` vendorizado (versión/licencia en README;
+  Apache-2.0 a confirmar en el LICENSE) para PDF en el navegador, que es el
+  objetivo final; el cálculo se hace con el mismo algoritmo que el core y se
   contrasta con fixtures dorados generados por Python; no hay llamadas de red
   con el CV ni analítica de terceros. El workflow `dashboard.yml` descarga
   `recommender.json` y lo valida antes de desplegar.
-- **LLM opcional:** módulo separado, flag `--explain-llm` (desactivado por
-  defecto), prompt/schema versionados propios (no reutiliza literalmente el
-  prompt de extracción de la 013; reutiliza su patrón de contrato, cap y
-  registro), redacción previa, citas a ofertas recuperadas, abstención;
-  transporte inyectable para tests offline; cap por llamada y mensual; solo
-  CLI en v1.
+- **LLM opcional (incluido en T-12):** módulo separado, flag `--explain-llm`
+  (desactivado por defecto), solo CLI en v1, prompt/schema versionados propios
+  (no reutiliza literalmente el prompt de extracción de la 013; reutiliza su
+  patrón de contrato, cap y registro), redacción previa de PII, citas
+  obligatorias a ofertas recuperadas, abstención; transporte inyectable para
+  tests offline; cap **≤ 0,05 €/llamada** y **≤ 1 €/mes compartido con la 013**
+  (contabilidad `month_to_date_eur` compartida).
 
 ## 3. Fases didácticas (qué aprende la persona en cada bloque)
 
@@ -238,9 +260,9 @@ qué") y su evidencia; el orden de bloques tiene puntos de parada para revisar
 | Fuga de `description_clean` o texto interno en artefacto público | Media / Alto | `OfferProfile` sin ese campo; validación de claves denylist; test que escanea artefacto/JSON; export público existente como contrato |
 | Catálogo de skills parcial / cobertura baja | Alta / Medio | Mostrar cobertura y tasa de desconocidas; abstención; documentar límites; normalización de alias; no inventar skills |
 | Evaluación sintética sobreajustada o poco representativa | Media / Medio | Banco ES/EN con casos negativos y OOD; holdout de skills; reportar métricas y limitaciones; no usar test para tunear |
-| `numpy`/`mlflow` no disponibles en DBR o tests locales | Media / Medio | T-01 spike; core puro en stdlib; adaptador MLflow inyectable; alternativa versionada documentada si registry no está |
-| Tamaño del artefacto degrada la página pública | Media / Medio | Presupuesto de tamaño (1–2 MB) en T-01/T-04; cuantización/recorte de vocabulario si hace falta; medir en T-11; validación en workflow |
-| PDF en navegador (rendimiento/licencia) | Baja / Medio | `pdf.js` vendoreado con versión/licencia; fallback pegar texto; medir en T-11; PDF CLI fuera de v1 sin aprobación |
+| `numpy`/`mlflow` no disponibles en DBR o tests locales | Media / Medio | T-01 aprobó `numpy` y documentó justificación; camino puro en stdlib de respaldo; spike real en T-06/T-07; adaptador MLflow inyectable; alternativa versionada documentada si registry no está |
+| Tamaño del artefacto degrada la página pública | Media / Medio | Presupuesto de tamaño (1–2 MB, techo 2 MiB) en T-01/T-04; cuantización/recorte de vocabulario si hace falta; medir en T-11; validación en workflow |
+| PDF en navegador (rendimiento/licencia) y PDF en CLI v1 | Baja / Medio | `pdf.js` vendorizado con versión/licencia; fallback pegar texto; medir en T-11; la CLI prueba PDF en v1 para preparar el entorno (dependencia Python justificada/aprobada si hace falta); objetivo final: navegador |
 | Coste de runs o LLM se dispara | Baja / Alto | Techo 2 €; 0 ventanas SQL; sin serving pagado; LLM opcional con cap y off por defecto; anotar todo en `docs/costs.md`; parar si se roza el techo |
 | Job semanal roza timeout o rompe otras tareas | Media / Medio | Tarea acotada tras gold/export; timeout; fail-soft; medir tiempo en dev; no tocar tareas existentes |
 | Deriva/obsolescencia del modelo | Media / Medio | Monitorización semanal, frescura en `meta.json`, gate, rollback probado; revisar en run real |
@@ -258,7 +280,7 @@ mensual de suscripción 15 €/mes. La 017 no necesita SQL warehouse.
 | Runs de dev del job/bundle (entrenamiento + publicación + monitorización) | 1–2 runs acotados: ~0,24–0,55 € (medir; techo parcial 0,80 €) |
 | Run de prod con aprobación explícita (si se aprueba) | ~0,25–0,35 € (medir; techo parcial 0,40 €) |
 | Serving (página pública estática + CLI local) | **0 €** (sin Vector Search, sin Model Serving, sin endpoint) |
-| LLM opcional (si se aprueba T-12) | 0 € por defecto; ≤ cap por llamada (propuesto ≤0,05 €) y cap mensual compartido ≤1 €/mes de la 013; factura real `[NO VERIFICADO]` |
+| LLM opcional (incluido en T-12, off por defecto) | 0 € por defecto; ≤ cap por llamada (**confirmado ≤ 0,05 €**) y cap mensual compartido **≤ 1 €/mes** con la 013; factura real `[NO VERIFICADO]` |
 | **Total** | **~0,5–0,9 € esperados; techo ≤ 2 €** |
 
 Reglas: 0 ventanas de SQL warehouse; warehouse `STOPPED` antes y después de
@@ -266,19 +288,27 @@ cualquier comprobación; todo gasto se anota en `docs/costs.md` con motivo,
 identificador y coste; cualquier amenaza de superar el techo se para y se pide
 aprobación a la persona; deploy/run de prod requiere aprobación explícita.
 
-## 7. Decisiones abiertas para T-01 (confirmar con la persona)
+## 7. Decisiones confirmadas en T-01 (2026-12-26)
 
-1. **Alcance de la interfaz:** página pública en v1 (recomendado) o solo CLI y
-   dejar la página para después. La spec asume página en T-11 salvo indicación
-   contraria.
-2. **Capa LLM opcional:** incluirla al final (T-12), off por defecto
-   (recomendado) o dejarla fuera y cerrar 017 sin ella.
-3. **Embeddings:** SVD/co-ocurrencia en Python puro (recomendado); si T-01
-   demuestra que `numpy` es imprescindible o la calidad insuficiente, proponer
-   dependencia justificada / API gestionada con coste verificado antes de
-   adoptarla.
-4. **PDF en CLI:** PDF solo en navegador en v1 (recomendado); añadir dependencia
-   Python para PDF en CLI solo si la persona lo pide.
+Registradas en `evidence/t01-gobierno.md` §1. Presupuesto confirmado: techo
+**≤ 2 €**, **0 ventanas de SQL warehouse**, warehouse `STOPPED` antes/después,
+0 € de serving y 0 € de tokens por defecto.
+
+1. **Alcance de la interfaz:** **página pública y CLI local en v1**; ambas
+   comparten el core puro y el artefacto.
+2. **Capa LLM opcional:** **incluida al final (T-12)**, desactivada por defecto,
+   **solo CLI**, con redacción previa de PII, citas obligatorias a ofertas
+   recuperadas, abstención y cap **≤ 0,05 €/llamada** + **≤ 1 €/mes compartido
+   con la spec 013**.
+3. **Embeddings:** SVD/co-ocurrencia con técnicas de Python puro (stdlib) y
+   **`numpy` aprobado explícitamente** para entrenamiento/features; la
+   justificación técnica, el spike de disponibilidad en runtime (`[NO
+   VERIFICADO]` hasta T-07) y el fallback puro están en
+   `evidence/t01-gobierno.md` §5.1.
+4. **PDF:** **se prueba el PDF por CLI en v1** para preparar el entorno y el
+   **objetivo final es que funcione correctamente en el navegador** con
+   `pdf.js` vendorizado; si la vía CLI requiere una dependencia Python, se
+   justifica y aprueba (T-02/T-10).
 5. **Umbral de cierre:** valores concretos de `recall@10`, `precision@5`,
    cobertura y abstención se fijan en T-05 tras medir la línea base (no se
    inventan al abrir); la persona revisa la propuesta en el punto de parada del
@@ -289,9 +319,10 @@ aprobación a la persona; deploy/run de prod requiere aprobación explícita.
 ## 8. `[NO VERIFICADO]` técnico al abrir
 
 - Entorno: disponibilidad/versión de `mlflow` y `numpy` en DBR 17.3 y en el
-  workspace; permisos de UC Model Registry/aliases; permisos de escritura y
-  DDL de `ops.recommender_runs` desde el clúster del job; longitud de
-  `REFERENCE` / `RUN_ID` en el job y timeout total con la nueva tarea.
+  workspace (`numpy` aprobado, disponibilidad `[NO VERIFICADO]` hasta T-07);
+  permisos de UC Model Registry/aliases; permisos de escritura y DDL de
+  `ops.recommender_runs` desde el clúster del job; longitud de `REFERENCE` /
+  `RUN_ID` en el job y timeout total con la nueva tarea.
 - Datos: distribución real de skills/salarios y volumen de ofertas activas;
   tamaño real del artefacto con el vocabulario de `dim_skill_list`/gold;
   cobertura de skills de CVs sintéticos frente a datos reales.
