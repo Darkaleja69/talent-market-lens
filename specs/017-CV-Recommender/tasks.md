@@ -142,7 +142,7 @@
   - **Evidencia:** `evidence/t02-contract.md`. **Coste: 0 €.** **Estimación:**
     3–4 h; diff ~250–350 líneas.
 
-- [ ] **T-03 — Taxonomía de skills y extracción determinista ES/EN con evidencia**
+- [x] **T-03 — Taxonomía de skills y extracción determinista ES/EN con evidencia**
   - **Objetivo:** normalizar el catálogo de skills y extraer skills de un CV
     con evidencia textual, en ES/EN, sin LLM.
   - **Qué se hace y qué aprendes:**

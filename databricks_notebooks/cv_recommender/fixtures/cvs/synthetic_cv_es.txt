@@ -1,0 +1,27 @@
+Perfil profesional
+
+Ingeniería de datos con experiencia en Python, SQL y Power BI. He trabajado con Machine Learning y Deep Learning para el análisis de datos, y con ETL y ELT en Databricks y Apache Spark.
+
+Experiencia
+
+- desarrollo de procesos ETL y ELT con Python, SQL, Apache Airflow y Apache Spark
+- análisis de datos y estadística con Power BI, Tableau y Excel
+- aprendizaje automático y aprendizaje profundo con PyTorch y TensorFlow
+- gestión de proyectos con Agile y Scrum, liderazgo y comunicación
+- trabajo en equipo y resolución de problemas en entornos Linux y Docker
+- integración continua y entrega continua con GitLab y CI/CD
+
+Educación
+
+Grado en Estadística y ciencia de datos.
+
+Idiomas
+
+Inglés avanzado, español nativo y francés intermedio.
+
+Contacto
+
+Correo: candidata@example.invalid
+Teléfono: 000 000 000
+Perfil: https://example.invalid/perfil
+Documento: 00000000A

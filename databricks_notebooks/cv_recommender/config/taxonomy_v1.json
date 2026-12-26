@@ -1,0 +1,403 @@
+{
+  "taxonomy_version": "v1",
+  "source": {
+    "origin": "databricks_notebooks/Prepare_Gold.py:SKILL_CATALOG",
+    "snapshot_data_date": "2026-12-16",
+    "skill_count": 95,
+    "category_count": 9,
+    "note": "Offline copy of the dim_skill_list snapshot used by the pipeline; 95 unique (SkillName, SkillCategory) pairs in 9 real categories."
+  },
+  "categories": [
+    "Programming Languages",
+    "Frameworks & Web",
+    "Cloud & DevOps",
+    "Data & AI",
+    "BI & Analytics",
+    "ERP & Platforms",
+    "Methods & Practices",
+    "Soft Skills",
+    "Languages"
+  ],
+  "skills": [
+    {
+      "name": "Python",
+      "category": "Programming Languages"
+    },
+    {
+      "name": "SQL",
+      "category": "Programming Languages"
+    },
+    {
+      "name": "Java",
+      "category": "Programming Languages"
+    },
+    {
+      "name": "JavaScript",
+      "category": "Programming Languages"
+    },
+    {
+      "name": "TypeScript",
+      "category": "Programming Languages"
+    },
+    {
+      "name": "C#",
+      "category": "Programming Languages"
+    },
+    {
+      "name": "C++",
+      "category": "Programming Languages"
+    },
+    {
+      "name": "Go",
+      "category": "Programming Languages"
+    },
+    {
+      "name": "Kotlin",
+      "category": "Programming Languages"
+    },
+    {
+      "name": "Swift",
+      "category": "Programming Languages"
+    },
+    {
+      "name": "Ruby",
+      "category": "Programming Languages"
+    },
+    {
+      "name": "PHP",
+      "category": "Programming Languages"
+    },
+    {
+      "name": "Rust",
+      "category": "Programming Languages"
+    },
+    {
+      "name": "Scala",
+      "category": "Programming Languages"
+    },
+    {
+      "name": "R",
+      "category": "Programming Languages"
+    },
+    {
+      "name": "React",
+      "category": "Frameworks & Web"
+    },
+    {
+      "name": "Angular",
+      "category": "Frameworks & Web"
+    },
+    {
+      "name": "Vue.js",
+      "category": "Frameworks & Web"
+    },
+    {
+      "name": "Node.js",
+      "category": "Frameworks & Web"
+    },
+    {
+      "name": "Next.js",
+      "category": "Frameworks & Web"
+    },
+    {
+      "name": ".NET",
+      "category": "Frameworks & Web"
+    },
+    {
+      "name": "ASP.NET",
+      "category": "Frameworks & Web"
+    },
+    {
+      "name": "Spring",
+      "category": "Frameworks & Web"
+    },
+    {
+      "name": "Django",
+      "category": "Frameworks & Web"
+    },
+    {
+      "name": "Flask",
+      "category": "Frameworks & Web"
+    },
+    {
+      "name": "React Native",
+      "category": "Frameworks & Web"
+    },
+    {
+      "name": "Flutter",
+      "category": "Frameworks & Web"
+    },
+    {
+      "name": "Microservices",
+      "category": "Frameworks & Web"
+    },
+    {
+      "name": "REST APIs",
+      "category": "Frameworks & Web"
+    },
+    {
+      "name": "GraphQL",
+      "category": "Frameworks & Web"
+    },
+    {
+      "name": "AWS",
+      "category": "Cloud & DevOps"
+    },
+    {
+      "name": "Azure",
+      "category": "Cloud & DevOps"
+    },
+    {
+      "name": "Google Cloud",
+      "category": "Cloud & DevOps"
+    },
+    {
+      "name": "Microsoft Fabric",
+      "category": "Cloud & DevOps"
+    },
+    {
+      "name": "GCP",
+      "category": "Cloud & DevOps"
+    },
+    {
+      "name": "Docker",
+      "category": "Cloud & DevOps"
+    },
+    {
+      "name": "Kubernetes",
+      "category": "Cloud & DevOps"
+    },
+    {
+      "name": "Terraform",
+      "category": "Cloud & DevOps"
+    },
+    {
+      "name": "Jenkins",
+      "category": "Cloud & DevOps"
+    },
+    {
+      "name": "GitLab",
+      "category": "Cloud & DevOps"
+    },
+    {
+      "name": "GitHub Actions",
+      "category": "Cloud & DevOps"
+    },
+    {
+      "name": "Ansible",
+      "category": "Cloud & DevOps"
+    },
+    {
+      "name": "CI/CD",
+      "category": "Cloud & DevOps"
+    },
+    {
+      "name": "Linux",
+      "category": "Cloud & DevOps"
+    },
+    {
+      "name": "Observability",
+      "category": "Cloud & DevOps"
+    },
+    {
+      "name": "Machine Learning",
+      "category": "Data & AI"
+    },
+    {
+      "name": "Deep Learning",
+      "category": "Data & AI"
+    },
+    {
+      "name": "NLP",
+      "category": "Data & AI"
+    },
+    {
+      "name": "LLM",
+      "category": "Data & AI"
+    },
+    {
+      "name": "Data Science",
+      "category": "Data & AI"
+    },
+    {
+      "name": "Data Engineering",
+      "category": "Data & AI"
+    },
+    {
+      "name": "Data Analysis",
+      "category": "Data & AI"
+    },
+    {
+      "name": "Spark",
+      "category": "Data & AI"
+    },
+    {
+      "name": "Databricks",
+      "category": "Data & AI"
+    },
+    {
+      "name": "Hadoop",
+      "category": "Data & AI"
+    },
+    {
+      "name": "Airflow",
+      "category": "Data & AI"
+    },
+    {
+      "name": "Snowflake",
+      "category": "Data & AI"
+    },
+    {
+      "name": "BigQuery",
+      "category": "Data & AI"
+    },
+    {
+      "name": "ETL",
+      "category": "Data & AI"
+    },
+    {
+      "name": "ELT",
+      "category": "Data & AI"
+    },
+    {
+      "name": "Statistics",
+      "category": "Data & AI"
+    },
+    {
+      "name": "TensorFlow",
+      "category": "Data & AI"
+    },
+    {
+      "name": "PyTorch",
+      "category": "Data & AI"
+    },
+    {
+      "name": "Pandas",
+      "category": "Data & AI"
+    },
+    {
+      "name": "Power BI",
+      "category": "BI & Analytics"
+    },
+    {
+      "name": "Tableau",
+      "category": "BI & Analytics"
+    },
+    {
+      "name": "Looker",
+      "category": "BI & Analytics"
+    },
+    {
+      "name": "Excel",
+      "category": "BI & Analytics"
+    },
+    {
+      "name": "DAX",
+      "category": "BI & Analytics"
+    },
+    {
+      "name": "SAP",
+      "category": "ERP & Platforms"
+    },
+    {
+      "name": "Salesforce",
+      "category": "ERP & Platforms"
+    },
+    {
+      "name": "ServiceNow",
+      "category": "ERP & Platforms"
+    },
+    {
+      "name": "Workday",
+      "category": "ERP & Platforms"
+    },
+    {
+      "name": "Oracle",
+      "category": "ERP & Platforms"
+    },
+    {
+      "name": "Agile",
+      "category": "Methods & Practices"
+    },
+    {
+      "name": "Scrum",
+      "category": "Methods & Practices"
+    },
+    {
+      "name": "Kanban",
+      "category": "Methods & Practices"
+    },
+    {
+      "name": "Project Management",
+      "category": "Methods & Practices"
+    },
+    {
+      "name": "Product Management",
+      "category": "Methods & Practices"
+    },
+    {
+      "name": "UX Research",
+      "category": "Methods & Practices"
+    },
+    {
+      "name": "Design Thinking",
+      "category": "Methods & Practices"
+    },
+    {
+      "name": "Communication",
+      "category": "Soft Skills"
+    },
+    {
+      "name": "Leadership",
+      "category": "Soft Skills"
+    },
+    {
+      "name": "Teamwork",
+      "category": "Soft Skills"
+    },
+    {
+      "name": "Problem Solving",
+      "category": "Soft Skills"
+    },
+    {
+      "name": "Stakeholder Management",
+      "category": "Soft Skills"
+    },
+    {
+      "name": "Negotiation",
+      "category": "Soft Skills"
+    },
+    {
+      "name": "Mentoring",
+      "category": "Soft Skills"
+    },
+    {
+      "name": "English",
+      "category": "Languages"
+    },
+    {
+      "name": "Spanish",
+      "category": "Languages"
+    },
+    {
+      "name": "German",
+      "category": "Languages"
+    },
+    {
+      "name": "French",
+      "category": "Languages"
+    },
+    {
+      "name": "Dutch",
+      "category": "Languages"
+    },
+    {
+      "name": "Italian",
+      "category": "Languages"
+    },
+    {
+      "name": "Portuguese",
+      "category": "Languages"
+    }
+  ]
+}

@@ -40,7 +40,7 @@
 |---|---|---|---|
 | RF-1 Privacidad del CV | `python -m pytest databricks_notebooks/tests/test_cv_recommender_cli.py -q -k "privacy or no_network or determinism"` | `evidence/t10-cli.md` | Pendiente |
 | RF-2 Contrato/artefacto | `python -m pytest databricks_notebooks/tests/test_cv_recommender_contract.py -q` + `python databricks_notebooks/cv_recommender/cli.py validate --config-dir databricks_notebooks/cv_recommender` | `evidence/t02-contract.md`, `evidence/t07-publish.md` | En curso (`evidence/t02-contract.md`: contrato, validador y CLI en verde, 40 tests; artefacto real/`meta.json` versionado pendiente de T-07 `[NO VERIFICADO]`) |
-| RF-3 Taxonomía/extracción | `python -m pytest databricks_notebooks/tests/test_cv_recommender_extraction.py -q -k "extraction or taxonomy or evidence or determinism"` | `evidence/t03-extraction.md` | Pendiente |
+| RF-3 Taxonomía/extracción | `python -m pytest databricks_notebooks/tests/test_cv_recommender_extraction.py -q -k "extraction or taxonomy or evidence or determinism"` | `evidence/t03-extraction.md`, `verifier-T-03.md` | Verde (27 tests en verde; taxonomía 95 skills/9 categorías con 258 alias ES/EN y 0 conflictos; extracción determinista ES/EN con evidencia, redacción PII y `unknown_rate`; `verifier-T-03.md` PASA sin hallazgos abiertos) |
 | RF-4 Perfiles/features | `python -m pytest databricks_notebooks/tests/test_cv_recommender_features.py -q -k "profile or bm25 or embedding or reproducible"` | `evidence/t04-features.md` | Pendiente |
 | RF-5 Retrieval híbrido | `python -m pytest databricks_notebooks/tests/test_cv_recommender_retrieval.py -q -k "hybrid or filter or ranking or evidence"` | `evidence/t09-retrieval.md` | Pendiente |
 | RF-6 Salario/abstención | `python -m pytest databricks_notebooks/tests/test_cv_recommender_retrieval.py -q -k "salary or abstain or coverage"` | `evidence/t09-retrieval.md` | Pendiente |
@@ -106,3 +106,27 @@
   dependencia nueva en T-02; T-10), columnas y declaración de
   `ops.recommender_runs` (T-08/T-13), umbrales (T-05) y `[NO VERIFICADO]` de
   entorno/registry/permisos (T-06/T-07).
+
+- **2026-12-26 — cierre de T-03:** primera verificación independiente
+  (`verifier-T-03.md`, contexto fresco): **PASA** con 0 `BLOQUEANTE` y 0 `MAYOR`,
+  2 `MENOR` subsanables (mensajes `TypeError` en inglés en `taxonomy.py`/
+  `extract.py` y límites de prosa natural sin declarar en
+  `evidence/t03-extraction.md`). Correcciones en los mismos módulos y evidencia y
+  re-verificación independiente en contexto fresco: **PASA**, 0
+  `BLOQUEANTE`/`MAYOR`/`MENOR` abiertos (6 `INFO`, traspasos a T-04/T-05/T-10/
+  T-11). Entregado: `databricks_notebooks/cv_recommender/` (`taxonomy.py`,
+  `extract.py`, `config/taxonomy_v1.json` con las 95 skills/9 categorías exactas
+  de `Prepare_Gold.SKILL_CATALOG`, `config/skill_aliases_v1.json` con 258 alias
+  ES/EN, `taxonomy_version="v1"`, 94/95 skills con alias explícito y 95/95
+  resolubles por canónico, 0 conflictos, `Go`/`R` sensibles a mayúsculas,
+  `fixtures/cvs/` sintéticos ES/EN/OOD/sin señal), tests
+  `test_cv_recommender_extraction.py` (27 passed; todos seleccionados por el
+  filtro `-k`; `test_cv_recommender_contract.py` sigue 40 passed),
+  `evidence/t03-extraction.md`. Matriz: RF-3 pasa a `Verde` (comando RF-3 en
+  verde, evidencia y revisión del diff por `verifier`); resto de filas sin
+  cambio. Coste 0 €; sin red, sin SQL, 0 ventanas SQL warehouse; sin push,
+  merge ni tag. Traspasos: `case_sensitive` de `Go`/`R` fuera del allowlist del
+  artefacto de T-02 (T-04/T-11), alinear `taxonomy_version="v1"` en
+  artefacto/meta (T-04/T-07/T-11), límites de prosa natural y `unknown_rate`
+  en el banco sintético (T-05/T-10/T-11), `years_experience`/`preferences` a
+  `null` (T-10).

@@ -1,0 +1,460 @@
+{
+  "taxonomy_version": "v1",
+  "aliases": {
+    "Python": [
+      "lenguaje python",
+      "python3",
+      "python 3",
+      "programacion en python"
+    ],
+    "SQL": [
+      "lenguaje sql",
+      "consultas sql",
+      "sql query",
+      "sql queries"
+    ],
+    "Java": [
+      "lenguaje java",
+      "programacion en java"
+    ],
+    "JavaScript": [
+      "js",
+      "ecmascript",
+      "javascript es6",
+      "programacion en javascript"
+    ],
+    "TypeScript": [
+      "ts",
+      "programacion en typescript"
+    ],
+    "C#": [
+      "c sharp",
+      "csharp",
+      "lenguaje c#"
+    ],
+    "C++": [
+      "cpp",
+      "c plus plus",
+      "lenguaje c++"
+    ],
+    "Go": [
+      "golang",
+      "go language",
+      "lenguaje go"
+    ],
+    "Kotlin": [
+      "lenguaje kotlin",
+      "programacion en kotlin"
+    ],
+    "Swift": [
+      "lenguaje swift",
+      "programacion en swift"
+    ],
+    "Ruby": [
+      "lenguaje ruby",
+      "ruby on rails"
+    ],
+    "PHP": [
+      "lenguaje php",
+      "programacion en php"
+    ],
+    "Rust": [
+      "lenguaje rust",
+      "programacion en rust"
+    ],
+    "Scala": [
+      "lenguaje scala",
+      "programacion en scala"
+    ],
+    "R": [
+      "r language",
+      "lenguaje r",
+      "r programming",
+      "programacion en r"
+    ],
+    "React": [
+      "reactjs",
+      "react.js",
+      "libreria react"
+    ],
+    "Angular": [
+      "angularjs",
+      "framework angular"
+    ],
+    "Vue.js": [
+      "vue",
+      "vuejs",
+      "vue js"
+    ],
+    "Node.js": [
+      "nodejs",
+      "node js",
+      "entorno node"
+    ],
+    "Next.js": [
+      "nextjs",
+      "next js"
+    ],
+    ".NET": [
+      "dotnet",
+      "dot net",
+      ".net core",
+      "net core"
+    ],
+    "ASP.NET": [
+      "aspnet",
+      "asp.net core",
+      "asp net"
+    ],
+    "Spring": [
+      "spring boot",
+      "spring framework",
+      "framework spring"
+    ],
+    "Django": [
+      "django framework",
+      "framework django"
+    ],
+    "Flask": [
+      "flask framework",
+      "microframework flask"
+    ],
+    "React Native": [
+      "react-native",
+      "react native framework"
+    ],
+    "Flutter": [
+      "flutter sdk",
+      "framework flutter"
+    ],
+    "Microservices": [
+      "microservicios",
+      "microservicio",
+      "arquitectura de microservicios"
+    ],
+    "REST APIs": [
+      "rest api",
+      "api rest",
+      "apis rest",
+      "interfaces rest"
+    ],
+    "GraphQL": [
+      "graph ql",
+      "graphql api"
+    ],
+    "AWS": [
+      "amazon web services",
+      "amazon aws",
+      "servicios web de amazon"
+    ],
+    "Azure": [
+      "microsoft azure",
+      "azure cloud"
+    ],
+    "Google Cloud": [
+      "google cloud platform",
+      "nube de google"
+    ],
+    "Microsoft Fabric": [
+      "ms fabric",
+      "fabric de microsoft"
+    ],
+    "GCP": [],
+    "Docker": [
+      "docker containers",
+      "contenedores docker",
+      "docker engine"
+    ],
+    "Kubernetes": [
+      "k8s",
+      "cluster de kubernetes",
+      "kubernetes cluster"
+    ],
+    "Terraform": [
+      "hashicorp terraform",
+      "terraform iac"
+    ],
+    "Jenkins": [
+      "jenkins ci",
+      "servidor jenkins"
+    ],
+    "GitLab": [
+      "gitlab ci",
+      "gitlab repository"
+    ],
+    "GitHub Actions": [
+      "github action",
+      "gh actions",
+      "acciones de github"
+    ],
+    "Ansible": [
+      "ansible playbook",
+      "ansible playbooks",
+      "automatizacion ansible"
+    ],
+    "CI/CD": [
+      "ci / cd",
+      "ci-cd",
+      "integracion continua",
+      "entrega continua",
+      "despliegue continuo",
+      "continuous integration",
+      "continuous delivery",
+      "continuous deployment"
+    ],
+    "Linux": [
+      "gnu/linux",
+      "sistema linux",
+      "administracion linux"
+    ],
+    "Observability": [
+      "observabilidad",
+      "monitorizacion y observabilidad",
+      "monitoring and observability"
+    ],
+    "Machine Learning": [
+      "aprendizaje automatico",
+      "machine-learning"
+    ],
+    "Deep Learning": [
+      "aprendizaje profundo",
+      "deep-learning"
+    ],
+    "NLP": [
+      "procesamiento de lenguaje natural",
+      "procesamiento del lenguaje natural",
+      "natural language processing"
+    ],
+    "LLM": [
+      "large language model",
+      "large language models",
+      "modelo de lenguaje",
+      "modelos de lenguaje",
+      "llms"
+    ],
+    "Data Science": [
+      "ciencia de datos",
+      "ciencias de datos"
+    ],
+    "Data Engineering": [
+      "ingenieria de datos"
+    ],
+    "Data Analysis": [
+      "analisis de datos",
+      "analitica de datos"
+    ],
+    "Spark": [
+      "apache spark",
+      "pyspark"
+    ],
+    "Databricks": [
+      "databricks lakehouse",
+      "plataforma databricks"
+    ],
+    "Hadoop": [
+      "apache hadoop",
+      "ecosistema hadoop"
+    ],
+    "Airflow": [
+      "apache airflow",
+      "airflow dag"
+    ],
+    "Snowflake": [
+      "snowflake data cloud",
+      "snowflake cloud"
+    ],
+    "BigQuery": [
+      "google bigquery",
+      "big query"
+    ],
+    "ETL": [
+      "extract transform load",
+      "extraccion transformacion carga"
+    ],
+    "ELT": [
+      "extract load transform",
+      "extraccion carga transformacion"
+    ],
+    "Statistics": [
+      "estadistica",
+      "estadisticas",
+      "analisis estadistico"
+    ],
+    "TensorFlow": [
+      "tensor flow"
+    ],
+    "PyTorch": [
+      "py torch"
+    ],
+    "Pandas": [
+      "python pandas",
+      "libreria pandas"
+    ],
+    "Power BI": [
+      "powerbi",
+      "power-bi",
+      "power bi desktop"
+    ],
+    "Tableau": [
+      "tableau desktop",
+      "tableau public"
+    ],
+    "Looker": [
+      "google looker",
+      "looker bi"
+    ],
+    "Excel": [
+      "microsoft excel",
+      "ms excel",
+      "hojas de calculo excel"
+    ],
+    "DAX": [
+      "data analysis expressions",
+      "lenguaje dax"
+    ],
+    "SAP": [
+      "sap erp",
+      "sap systems",
+      "sistema sap"
+    ],
+    "Salesforce": [
+      "salesforce crm",
+      "plataforma salesforce"
+    ],
+    "ServiceNow": [
+      "service now",
+      "servicenow platform"
+    ],
+    "Workday": [
+      "workday hcm",
+      "workday erp"
+    ],
+    "Oracle": [
+      "oracle database",
+      "oracle db",
+      "base de datos oracle"
+    ],
+    "Agile": [
+      "agil",
+      "agiles",
+      "metodologia agil",
+      "metodologias agiles",
+      "agile methodologies"
+    ],
+    "Scrum": [
+      "metodologia scrum",
+      "scrum framework",
+      "marco scrum"
+    ],
+    "Kanban": [
+      "metodologia kanban",
+      "kanban board",
+      "tablero kanban"
+    ],
+    "Project Management": [
+      "gestion de proyectos",
+      "gestion de proyecto",
+      "administracion de proyectos",
+      "direccion de proyectos"
+    ],
+    "Product Management": [
+      "gestion de producto",
+      "gestion de productos"
+    ],
+    "UX Research": [
+      "investigacion ux",
+      "investigacion de usuarios",
+      "investigacion de experiencia de usuario",
+      "user research"
+    ],
+    "Design Thinking": [
+      "pensamiento de diseno"
+    ],
+    "Communication": [
+      "comunicacion",
+      "comunicacion efectiva",
+      "habilidades de comunicacion",
+      "capacidad de comunicacion",
+      "communication skills"
+    ],
+    "Leadership": [
+      "liderazgo",
+      "liderazgo de equipos",
+      "capacidad de liderazgo",
+      "habilidades de liderazgo",
+      "leadership skills"
+    ],
+    "Teamwork": [
+      "trabajo en equipo",
+      "team work",
+      "colaboracion en equipo",
+      "capacidad de trabajo en equipo"
+    ],
+    "Problem Solving": [
+      "resolucion de problemas",
+      "resolucion de problemas complejos",
+      "capacidad de resolucion de problemas",
+      "problem solving skills"
+    ],
+    "Stakeholder Management": [
+      "gestion de stakeholders",
+      "gestion de partes interesadas",
+      "relacion con stakeholders"
+    ],
+    "Negotiation": [
+      "negociacion",
+      "habilidades de negociacion",
+      "capacidad de negociacion"
+    ],
+    "Mentoring": [
+      "mentoria",
+      "mentorizacion",
+      "mentoring skills",
+      "mentoria de equipos"
+    ],
+    "English": [
+      "ingles",
+      "nivel de ingles",
+      "english language"
+    ],
+    "Spanish": [
+      "espanol",
+      "castellano",
+      "lengua espanola",
+      "spanish language"
+    ],
+    "German": [
+      "aleman",
+      "idioma aleman",
+      "german language"
+    ],
+    "French": [
+      "frances",
+      "idioma frances",
+      "french language"
+    ],
+    "Dutch": [
+      "neerlandes",
+      "holandes",
+      "dutch language"
+    ],
+    "Italian": [
+      "italiano",
+      "idioma italiano",
+      "italian language"
+    ],
+    "Portuguese": [
+      "portugues",
+      "idioma portugues",
+      "portuguese language"
+    ]
+  },
+  "case_sensitive": {
+    "Go": [
+      "Go"
+    ],
+    "R": [
+      "R"
+    ]
+  }
+}

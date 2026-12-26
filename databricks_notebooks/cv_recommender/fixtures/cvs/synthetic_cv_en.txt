@@ -1,0 +1,27 @@
+Professional summary
+
+Data engineer with experience in Python, SQL and Power BI. I have worked with Machine Learning and Deep Learning for data analysis, and with ETL and ELT in Databricks and Apache Spark.
+
+Experience
+
+- built data pipelines with Python, SQL, Apache Airflow and Apache Spark
+- designed dashboards with Power BI, Tableau and Excel
+- applied Machine Learning and Deep Learning with PyTorch and TensorFlow
+- managed projects with Agile and Scrum, showing leadership and communication
+- collaboration in teamwork and problem solving on Linux and Docker
+- continuous integration and continuous delivery with GitLab and CI/CD
+
+Education
+
+Degree in Statistics and Data Science.
+
+Languages
+
+English advanced, Spanish native and French intermediate.
+
+Contact
+
+Email: candidate@example.invalid
+Phone: 000 000 000
+Profile: https://example.invalid/profile
+ID: 00000000A
