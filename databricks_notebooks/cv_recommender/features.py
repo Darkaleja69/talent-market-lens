@@ -2,9 +2,10 @@
 
 Pure standard library and offline. Offer profiles are built only from the
 structured public fields of the export (canonical skills, role, seniority,
-country, work mode, salary, posted date and provenance); internal offer text
-(``description_clean``) and presentation fields (``title``, ``company_name``,
-``job_url``) are ignored even when present in the input record. BM25/IDF
+country, work mode, salary and posted date); internal offer text
+(``description_clean``), presentation fields (``title``, ``company_name``,
+``job_url``) and offer provenance (``source_scraper``) are ignored even when
+present in the input record. BM25/IDF
 statistics, skill-role co-occurrence, the contract-shaped offer index, offline
 coverage metrics and the forbidden-content scanner are deterministic and
 side-effect free. The scanner reuses the versioned contract denylist read-only.
@@ -43,7 +44,6 @@ _OFFER_INDEX_TEXT_FIELDS = (
     "country",
     "work_mode",
     "employment_type",
-    "source_scraper",
 )
 _OFFER_INDEX_SALARY_FIELDS = ("salary_min_eur", "salary_max_eur")
 _HEX_VALUE_FIELDS = frozenset({"content_sha256", "artifact_sha256", "git_commit"})
@@ -215,8 +215,9 @@ def build_offer_profile(record: Mapping[str, Any], taxonomy: Taxonomy | None = N
     """Build a validated ``OfferProfile`` from a gold/fixture-like record.
 
     Only the structured public fields are read. Decoy fields such as
-    ``description_clean``, ``title``, ``company_name`` or ``job_url`` are
-    ignored. Non-catalog skills are dropped by exact membership in the
+    ``description_clean``, ``title``, ``company_name``, ``job_url`` or
+    ``source_scraper`` are ignored. Non-catalog skills are dropped by exact
+    membership in the
     canonical taxonomy (preserving case-sensitive names such as ``Go``/``R``),
     and the remaining skills are deduplicated in taxonomy order.
     """
@@ -251,7 +252,6 @@ def build_offer_profile(record: Mapping[str, Any], taxonomy: Taxonomy | None = N
         "salary_max_eur": record.get("salary_max_eur"),
         "posted_date": record.get("posted_date"),
         "employment_type": _optional_label(record.get("employment_type")),
-        "source_scraper": _optional_label(record.get("source_scraper")),
     }
     errors = schema.validate_offer_profile(raw_profile)
     if errors:
@@ -267,7 +267,6 @@ def build_offer_profile(record: Mapping[str, Any], taxonomy: Taxonomy | None = N
         salary_max_eur=raw_profile["salary_max_eur"],
         posted_date=raw_profile["posted_date"],
         employment_type=raw_profile["employment_type"],
-        source_scraper=raw_profile["source_scraper"],
     )
 
 

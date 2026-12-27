@@ -213,6 +213,7 @@ def test_offer_profile_fixture_builds_valid_schema_profiles(offers, profiles, ta
         assert set(record) == set(schema.OFFER_PROFILE_REQUIRED) | set(
             schema.OFFER_PROFILE_OPTIONAL
         )
+        assert "source_scraper" not in record
         assert profile.job_id == raw["job_id"]
         assert profile.skills == tuple(record["skills"])
         assert len(set(profile.skills)) == len(profile.skills)
@@ -287,7 +288,9 @@ def test_offer_profile_filters_non_canonical_skills_and_preserves_case(tax):
     assert "python" not in profile.skills and "go" not in profile.skills
 
 
-def test_offer_profile_normalizes_nulls_and_rejects_invalid_records(tax):
+def test_offer_profile_normalizes_nulls_and_rejects_invalid_records(
+    tax, features_config
+):
     base = {"job_id": "synth-norm-01", "role_category": "Other", "skills": []}
     profile = features.build_offer_profile(
         {
@@ -296,7 +299,7 @@ def test_offer_profile_normalizes_nulls_and_rejects_invalid_records(tax):
             "country": "(Not specified)",
             "work_mode": "  ",
             "employment_type": "Unknown",
-            "source_scraper": "",
+            "source_scraper": "source-decoy-marker",
         },
         tax,
     )
@@ -304,10 +307,28 @@ def test_offer_profile_normalizes_nulls_and_rejects_invalid_records(tax):
     assert profile.country is None
     assert profile.work_mode is None
     assert profile.employment_type is None
-    assert profile.source_scraper is None
+    assert not hasattr(profile, "source_scraper")
+    assert "source_scraper" not in profile.to_dict()
+    assert "source_scraper" not in schema.OFFER_PROFILE_OPTIONAL
     assert profile.salary_min_eur is None
     assert profile.salary_max_eur is None
     assert profile.posted_date is None
+    decoy_record = {**base, "source_scraper": "source-decoy-marker"}
+    decoy_profile = features.build_offer_profile(decoy_record, tax)
+    decoy_payloads = (
+        decoy_profile.to_dict(),
+        features.offer_tokens(decoy_profile),
+        features.build_offer_index([decoy_record], tax),
+        embedding.build_model_sections(
+            [decoy_record], taxonomy=tax, config=features_config, backend="pure"
+        ),
+    )
+    for payload in decoy_payloads:
+        serialized = json.dumps(payload, sort_keys=True, ensure_ascii=False)
+        assert "source_scraper" not in serialized
+        assert "source-decoy-marker" not in serialized
+        assert "source_scraper" not in _collect_keys(payload)
+    assert features.offer_tokens(decoy_profile) == ["role:Other"]
     ok = features.build_offer_profile(
         {
             **base,
@@ -580,7 +601,6 @@ def test_profile_offer_index_is_sorted_contract_shaped_and_reproducible(
             "country",
             "work_mode",
             "employment_type",
-            "source_scraper",
             "salary_min_eur",
             "salary_max_eur",
             "posted_date",
@@ -589,6 +609,7 @@ def test_profile_offer_index_is_sorted_contract_shaped_and_reproducible(
                 assert field not in entry
             else:
                 assert entry[field] == getattr(profile, field)
+        assert "source_scraper" not in entry
     last = first[-1]
     assert last["job_id"] == "synth-offer-16"
     assert last["skill_ids"] == []

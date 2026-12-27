@@ -1,6 +1,6 @@
 {
-  "artifact_sha256": "4fe60e9905b5282c5050d77d0a461e620dbf3b449b94b7482e585285b6aa42c7",
-  "content_sha256": "ac939d867fc909525d2823e866ee267a5b9ce5881e36aa62f7f900d1b349ad49",
+  "artifact_sha256": "427d76f1f16e5b16de5b33188244815a6a01a8696b781252da0847b151548939",
+  "content_sha256": "d1fecfbba1448016aff70d49f500463e04f228f3617a37b7973c2890fc9d1696",
   "data_date": "2026-12-16",
   "embedding_dim": 4,
   "gate_status": "challenger",
@@ -17,7 +17,7 @@
   "ranking_version": "ranking_v1",
   "schema_version": 1,
   "seed": 42,
-  "size_bytes": 3244,
+  "size_bytes": 3170,
   "taxonomy_version": "taxonomy_v1",
   "thresholds_version": "thresholds_v1",
   "trained_at": "2026-12-16T02:30:00Z"

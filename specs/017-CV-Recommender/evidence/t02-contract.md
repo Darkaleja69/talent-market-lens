@@ -28,7 +28,7 @@
 | `databricks_notebooks/cv_recommender/config/contract_v1.json` | Config versionada del contrato (límites, patrón de `model_version`, allowlists de artefacto/model/meta, denylist de claves/prefijos, exenciones de claves de vocabulario, patrones de valores con `numeric_only`, nombres y rutas fijados en T-02, RF requeridos). |
 | `databricks_notebooks/cv_recommender/fixtures/valid/recommender.json` + `meta.json` | Fixture válido sintético pequeño (`data_date=2026-12-16`, `model_version=v20261216-1a2b3c4d`, `embedding_dim=4`): hashes y tamaño coherentes; `meta.json` en LF y `metrics` numérico. |
 | `databricks_notebooks/cv_recommender/fixtures/invalid/{artifact_forbidden_key,artifact_unknown_key,meta_incoherent}.json` | Fixtures inválidos pequeños persistidos: clave prohibida, clave desconocida y `meta.json` con `artifact_sha256` incoherente. |
-| `databricks_notebooks/tests/test_cv_recommender_contract.py` | 40 tests offline del contrato, esquemas, convergencia y CLI. |
+| `databricks_notebooks/tests/test_cv_recommender_contract.py` | 41 tests offline del contrato, esquemas, convergencia y CLI (41 desde la corrección de alcance del 2026-12-27: test de rechazo de `source_scraper` en `model.offer_index`). |
 | `databricks_notebooks/tests/fixtures/cv_recommender/convergence_pending.md` + `convergence_green.md` | Matrices de convergencia para probar `--require-green` (no verde y verde/desviación aprobada). |
 | `specs/017-CV-Recommender/evidence/t02-contract.md` | Esta evidencia. |
 
@@ -175,7 +175,7 @@
 
 | Comando | Resultado |
 |---|---|
-| `python -m pytest databricks_notebooks/tests/test_cv_recommender_contract.py -q` | **40 passed** (tras correcciones) |
+| `python -m pytest databricks_notebooks/tests/test_cv_recommender_contract.py -q` | **41 passed** (40 tras correcciones de `verifier-T-02` + 1 de la retirada de `source_scraper`, 2026-12-27) |
 | `python databricks_notebooks/cv_recommender/cli.py validate --config-dir databricks_notebooks/cv_recommender` | **rc=0** (config válida + 1 fixture válido) |
 | `python databricks_notebooks/cv_recommender/cli.py convergence --check specs/017-CV-Recommender/convergence.md` | **rc=0** (`16 RF`, `Pendiente=16`) |
 | `python databricks_notebooks/cv_recommender/cli.py convergence --check specs/017-CV-Recommender/convergence.md --require-green` | **rc=1 esperado** (16 hallazgos: estado `Pendiente` no es verde) |
@@ -191,3 +191,10 @@
   `.gitattributes`, `spec.md`, `plan.md`, `tasks.md`, `convergence.md` ni
   `evidence.md`; no se hicieron `git add` ni commit; sin red, sin CLI de
   Databricks, sin SQL y sin jobs/runs.
+- **Corrección de alcance (2026-12-27):** por decisión de la persona,
+  `source_scraper` sale del recomendador: fuera de `OFFER_PROFILE_OPTIONAL`/
+  `OfferProfile`, de `OFFER_INDEX_ALLOWED` (el contrato lo rechaza como
+  subclave no permitida en `model.offer_index`) y del fixture válido; sus
+  hashes y tamaño (`content_sha256`, `artifact_sha256`, `size_bytes=3 170`) se
+  recalcularon. `test_cv_recommender_contract.py` pasa a 41 tests. No cambia
+  `contract_v1.json` ni el resto del contrato.

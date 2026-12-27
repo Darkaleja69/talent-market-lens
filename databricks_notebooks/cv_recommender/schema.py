@@ -147,7 +147,6 @@ OFFER_PROFILE_OPTIONAL = (
     "salary_max_eur",
     "posted_date",
     "employment_type",
-    "source_scraper",
 )
 
 
@@ -159,7 +158,7 @@ def validate_offer_profile(record: Any, path: str = ""):
     for key in ("job_id", "role_category"):
         if key in record:
             errors.extend(check_string(record[key], join_path(path, key)))
-    for key in ("seniority", "country", "work_mode", "employment_type", "source_scraper"):
+    for key in ("seniority", "country", "work_mode", "employment_type"):
         if key in record:
             errors.extend(check_string(record[key], join_path(path, key), nullable=True))
     for key in ("salary_min_eur", "salary_max_eur"):
@@ -601,7 +600,6 @@ class OfferProfile:
     salary_max_eur: float | None = None
     posted_date: str | None = None
     employment_type: str | None = None
-    source_scraper: str | None = None
 
     def to_dict(self):
         return {
@@ -615,7 +613,6 @@ class OfferProfile:
             "salary_max_eur": self.salary_max_eur,
             "posted_date": self.posted_date,
             "employment_type": self.employment_type,
-            "source_scraper": self.source_scraper,
         }
 
 

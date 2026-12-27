@@ -39,9 +39,9 @@
 | RF | Comando verificable previsto | Evidencia | Estado |
 |---|---|---|---|
 | RF-1 Privacidad del CV | `python -m pytest databricks_notebooks/tests/test_cv_recommender_cli.py -q -k "privacy or no_network or determinism"` | `evidence/t10-cli.md` | Pendiente |
-| RF-2 Contrato/artefacto | `python -m pytest databricks_notebooks/tests/test_cv_recommender_contract.py -q` + `python databricks_notebooks/cv_recommender/cli.py validate --config-dir databricks_notebooks/cv_recommender` | `evidence/t02-contract.md`, `evidence/t07-publish.md` | En curso (`evidence/t02-contract.md`: contrato, validador y CLI en verde, 40 tests; artefacto real/`meta.json` versionado pendiente de T-07 `[NO VERIFICADO]`) |
+| RF-2 Contrato/artefacto | `python -m pytest databricks_notebooks/tests/test_cv_recommender_contract.py -q` + `python databricks_notebooks/cv_recommender/cli.py validate --config-dir databricks_notebooks/cv_recommender` | `evidence/t02-contract.md`, `evidence/t07-publish.md` | En curso (`evidence/t02-contract.md`: contrato, validador y CLI en verde, 41 tests; `source_scraper` fuera de `model.offer_index`; artefacto real/`meta.json` versionado pendiente de T-07 `[NO VERIFICADO]`) |
 | RF-3 Taxonomía/extracción | `python -m pytest databricks_notebooks/tests/test_cv_recommender_extraction.py -q -k "extraction or taxonomy or evidence or determinism"` | `evidence/t03-extraction.md`, `verifier-T-03.md` | Verde (27 tests en verde; taxonomía 95 skills/9 categorías con 258 alias ES/EN y 0 conflictos; extracción determinista ES/EN con evidencia, redacción PII y `unknown_rate`; `verifier-T-03.md` PASA sin hallazgos abiertos) |
-| RF-4 Perfiles/features | `python -m pytest databricks_notebooks/tests/test_cv_recommender_features.py -q -k "profile or bm25 or embedding or reproducible"` | `evidence/t04-features.md`, `verifier-T-04.md` | Verde (24 tests en verde; perfil `OfferProfile` sin `description_clean`/texto libre, BM25/IDF con `k1`/`b` de `config/features_v1.json`, embeddings SVD deterministas `dim=4`/`seed=42` con camino puro y `numpy` opcional; fixture 16 ofertas sintéticas con cobertura 15/16 skills y 10/16 salario; cobertura real en `gold/web_export` y `numpy` en DBR `[NO VERIFICADO]` → T-05/T-07; `verifier-T-04.md` PASA sin hallazgos abiertos) |
+| RF-4 Perfiles/features | `python -m pytest databricks_notebooks/tests/test_cv_recommender_features.py -q -k "profile or bm25 or embedding or reproducible"` | `evidence/t04-features.md`, `verifier-T-04.md` | Verde (24 tests en verde; perfil `OfferProfile` de 10 campos, sin `source_scraper`, `description_clean` ni texto libre, BM25/IDF con `k1`/`b` de `config/features_v1.json`, embeddings SVD deterministas `dim=4`/`seed=42` con camino puro y `numpy` opcional; fixture 16 ofertas sintéticas con cobertura 15/16 skills y 10/16 salario; cobertura real en `gold/web_export` y `numpy` en DBR `[NO VERIFICADO]` → T-05/T-07; `verifier-T-04.md` PASA sin hallazgos abiertos) |
 | RF-5 Retrieval híbrido | `python -m pytest databricks_notebooks/tests/test_cv_recommender_retrieval.py -q -k "hybrid or filter or ranking or evidence"` | `evidence/t09-retrieval.md` | Pendiente |
 | RF-6 Salario/abstención | `python -m pytest databricks_notebooks/tests/test_cv_recommender_retrieval.py -q -k "salary or abstain or coverage"` | `evidence/t09-retrieval.md` | Pendiente |
 | RF-7 Evaluación/umbrales | `python -m pytest databricks_notebooks/tests/test_cv_recommender_eval.py -q -k "metrics or threshold or synthetic or holdout"` + `python databricks_notebooks/cv_recommender/cli.py eval --bank databricks_notebooks/cv_recommender/fixtures/synthetic_cvs --artifact <ruta> --require-thresholds` | `evidence/t05-eval.md` | Pendiente |
@@ -160,3 +160,24 @@
   sin push, merge ni tag. **Punto de parada del grupo T-01..T-04:** revisar
   `git log -p` del grupo contra la spec activa; no iniciar T-05 sin petición
   explícita de la persona.
+
+- **2026-12-27 — corrección de alcance de T-04 (retirada de `source_scraper`):**
+  decisión confirmada de la persona: `source_scraper` no es propio de la oferta
+  y sale del recomendador (perfil, `offer_index`, allowlist del contrato,
+  features, fixtures y tests), sin tocar `fact_offers`/gold/ELT/export ni
+  `ai_extraction/**`. Primera verificación independiente en contexto fresco
+  (`verifier-T-04.md`, sección de corrección): **PASA** con 1 `MENOR`
+  documental (inventario de docs incompleto en `evidence/t04-features.md`) y 4
+  `INFO`; subsanado solo en documentación y re-verificación independiente en
+  contexto fresco: **PASA**, 0 `BLOQUEANTE`/`MAYOR`/`MENOR` abiertos.
+  `OfferProfile`/`to_dict()` con 10 campos y `OFFER_INDEX_ALLOWED` con 10 claves;
+  fixture válido re-firmado (3 170 bytes; `artifact_sha256`/`content_sha256`
+  actualizados); fixture sintético 9 790 bytes; artefacto ensamblado canónico
+  21 163 bytes (`model` 20 706, `offer_index` 3 599); BM25/SVD/cobertura sin
+  cambios. Tests: contract 41 (nuevo rechazo de `source_scraper` en
+  `offer_index`), extraction 27, features 24 → 92 passed; `cli.py validate` y
+  `cli.py convergence --check` rc=0. `plan.md` §2.2 y evidencias T-01/T-02/T-04
+  alineadas; RF-2 sigue `En curso` (nota 41 tests), RF-4 sigue `Verde`. Coste
+  0 €; sin red, sin SQL, 0 ventanas SQL warehouse; sin push, merge ni tag.
+  Traspasos: T-07/T-11/T-13 (ningún artefacto con `source_scraper` en
+  `OfferProfile`/`offer_index`/tokens; documentar la retirada).

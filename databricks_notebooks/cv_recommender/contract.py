@@ -54,7 +54,6 @@ OFFER_INDEX_ALLOWED = (
     "country",
     "work_mode",
     "employment_type",
-    "source_scraper",
     "salary_min_eur",
     "salary_max_eur",
     "posted_date",
@@ -605,7 +604,6 @@ def _check_offer_index(value, config, errors):
             "country",
             "work_mode",
             "employment_type",
-            "source_scraper",
         ):
             if key in item:
                 errors.extend(

@@ -14,9 +14,9 @@
   sin SQL warehouse, sin runtime Spark ni jobs/runs/deploy. No se tocó el
   workspace.
 - **Saneado:** sin tokens, SAS, claves, rutas absolutas, correos reales, PII ni
-  identificadores/hashes reales. El fixture es 100 % sintético (`synth-offer-*`,
-  `source_scraper="synthetic"`) y sus señuelos usan texto inequívoco
-  `SYNTHETIC ... MUST NOT BE INDEXED`. No se usó texto interno de ofertas reales.
+  identificadores/hashes reales. El fixture es 100 % sintético (`synth-offer-*`)
+  y sus señuelos usan texto inequívoco `SYNTHETIC ... MUST NOT BE INDEXED`. No
+  se usó texto interno de ofertas reales.
 
 ## 1. Fuentes y alcance
 
@@ -41,21 +41,30 @@
   `config/taxonomy_v1.json`, `config/skill_aliases_v1.json` y
   `fixtures/valid/recommender.json`.
 
-**Restricciones respetadas:** no se modificaron `tasks.md`, `convergence.md`,
-`evidence.md`, `spec.md`, `plan.md`, `AGENTS.md`, `docs/**`, `schema.py`,
-`contract.py`, `taxonomy.py`, `extract.py`, sus configs ni sus tests; no se
-añadieron dependencias; no hubo `git add`, commit, push, merge ni tag. Todos
-los ficheros nuevos son UTF-8 sin BOM, LF y con salto final.
+**Restricciones respetadas en la implementación inicial de T-04:** no se
+modificaron `tasks.md`, `convergence.md`, `evidence.md`, `spec.md`, `plan.md`,
+`AGENTS.md`, `docs/**`, `schema.py`, `contract.py`, `taxonomy.py`,
+`extract.py`, sus configs ni sus tests; no se añadieron dependencias; no hubo
+`git add`, commit, push, merge ni tag. Todos los ficheros nuevos son UTF-8 sin
+BOM, LF y con salto final. En la corrección de alcance del 2026-12-27 (§9) se
+retiró `source_scraper` del recomendador y, por decisión de la persona, se
+tocaron `schema.py`, `contract.py`, `features.py`, fixtures y tests, además de
+la documentación `plan.md` (§2.2), `evidence/t01-gobierno.md`,
+`evidence/t02-contract.md` y esta evidencia (`evidence/t04-features.md`); el
+resto de restricciones se mantiene (sin cambios en `tasks.md`,
+`convergence.md`, `evidence.md`, `spec.md`, `AGENTS.md`, `docs/**`,
+`taxonomy.py`, `extract.py`, `contract_v1.json` ni `features_v1.json`; sin
+dependencias nuevas ni `git add`/commit/push/merge/tag).
 
 ## 2. Ficheros, API, configuración y versiones
 
 | Ruta | Contenido |
 |---|---|
 | `databricks_notebooks/cv_recommender/config/features_v1.json` | Config versionada (221 bytes): `features_version="v1"`, `taxonomy_version="v1"`, `bm25={"k1":1.5,"b":0.75}`, `embedding={"dim":4,"seed":42,"scale":1000,"max_iters":100,"tolerance":1e-10}`. |
-| `databricks_notebooks/cv_recommender/features.py` | Paquete puro stdlib (779 líneas): carga/validación estricta de config, construcción de `OfferProfile`, tokenización, BM25/IDF, `bm25_score`, co-ocurrencia skill/rol, `offer_index`, cobertura offline y escáner de contenido prohibido. |
+| `databricks_notebooks/cv_recommender/features.py` | Paquete puro stdlib (778 líneas): carga/validación estricta de config, construcción de `OfferProfile`, tokenización, BM25/IDF, `bm25_score`, co-ocurrencia skill/rol, `offer_index`, cobertura offline y escáner de contenido prohibido. |
 | `databricks_notebooks/cv_recommender/embedding.py` | Paquete puro stdlib con `numpy` opcional (442 líneas): Jacobi determinista con semilla, SVD truncada, convención de signo, cuantización entera, `fit_svd`, `build_embeddings` y `build_model_sections`. |
-| `databricks_notebooks/cv_recommender/fixtures/offers/synthetic_offers.json` | 16 ofertas sintéticas tipo gold/fixture (10 350 bytes) con las 7 categorías de rol, `Go`/`R`, seniority/país/modalidad/salario/fecha variables y señuelos internos. |
-| `databricks_notebooks/tests/test_cv_recommender_features.py` | 24 tests offline (972 líneas); todos los nombres incluyen `profile`, `bm25`, `embedding` o `reproducible`. |
+| `databricks_notebooks/cv_recommender/fixtures/offers/synthetic_offers.json` | 16 ofertas sintéticas tipo gold/fixture (9 790 bytes) con las 7 categorías de rol, `Go`/`R`, seniority/país/modalidad/salario/fecha variables y señuelos internos. |
+| `databricks_notebooks/tests/test_cv_recommender_features.py` | 24 tests offline (993 líneas); todos los nombres incluyen `profile`, `bm25`, `embedding` o `reproducible`. |
 | `specs/017-CV-Recommender/evidence/t04-features.md` | Esta evidencia. |
 
 **Constantes/versiones:** `features.FEATURES_VERSION="v1"`,
@@ -117,10 +126,11 @@ inválido (incluidos booleanos donde se espera entero) lanza `FeaturesError`
 ### 3.1 Perfiles de oferta
 
 - Solo se leen `job_id`, `role_category`, `skills`, `seniority`, `country`,
-  `work_mode`, `salary_min_eur`, `salary_max_eur`, `posted_date`,
-  `employment_type` y `source_scraper`. `description_clean`, `title`,
-  `company_name`, `job_url` y cualquier otra clave del registro se ignoran
-  (nunca se copian ni se tokenizan).
+  `work_mode`, `salary_min_eur`, `salary_max_eur`, `posted_date` y
+  `employment_type`. `description_clean`, `title`, `company_name`, `job_url`,
+  `source_scraper` (procedencia de la oferta, retirada del recomendador el
+  2026-12-27) y cualquier otra clave del registro se ignoran (nunca se copian ni
+  se tokenizan).
 - `skills`: pertenencia **exacta** al conjunto canónico
   `taxonomy.skill_names` (sin normalizar a minúsculas: se preservan `Go`/`R` y
   se descartan `go`/`r`/`python`/`SAS`/`COBOL` si no están en el catálogo), sin
@@ -132,7 +142,7 @@ inválido (incluidos booleanos donde se espera entero) lanza `FeaturesError`
 - Salario y fecha: validación vía `schema.validate_offer_profile` (nullable,
   `0 <= salario <= 1_000_000`, `min <= max`, fecha ISO `YYYY-MM-DD` válida).
   Cualquier perfil inválido lanza `FeaturesError` con los errores del esquema.
-- Construcción de perfiles y serialización solo con los 11 campos de
+- Construcción de perfiles y serialización solo con los 10 campos de
   `OfferProfile`; sin claves extra.
 
 ### 3.2 Tokenización (vocabulario BM25 público cerrado)
@@ -224,10 +234,12 @@ inválido (incluidos booleanos donde se espera entero) lanza `FeaturesError`
 
 - `build_offer_index`: lista ordenada por `job_id` (duplicados lanzan
   `FeaturesError`), con `job_id`, campos permitidos no nulos (`role_category`,
-  `seniority`, `country`, `work_mode`, `employment_type`, `source_scraper`,
+  `seniority`, `country`, `work_mode`, `employment_type`,
   `salary_min_eur`, `salary_max_eur`, `posted_date`) y `skill_ids` (ids enteros
   de `skill_vocab`, ordenados; lista vacía si no hay skills). Los campos
   opcionales nulos se omiten; nunca copia texto interno ni presentación.
+  `source_scraper` no está en el perfil ni en la allowlist de `offer_index`
+  (retirado el 2026-12-27; el contrato lo rechaza como subclave no permitida).
 - `measure_coverage`: total de ofertas, ofertas con ≥ 1 skill catalogada, tasa,
   entradas de skill únicas por oferta (total y catalogadas) y su tasa, ofertas
   con salario usable y tasa, y desglose por `role_category`, `seniority` y
@@ -267,7 +279,7 @@ inválido (incluidos booleanos donde se espera entero) lanza `FeaturesError`
   en los parámetros de entrenamiento (T-07); añadirlo al artefacto público
   requeriría cambio de contrato aprobado (no se hace aquí).
 - **`offer_index` opcional y compacto:** nulos omitidos, orden `job_id`,
-  `skill_ids` ordenados; en el fixture ocupa 4 063 bytes. En corpus real (decenas
+  `skill_ids` ordenados; en el fixture ocupa 3 599 bytes. En corpus real (decenas
   de miles de ofertas) puede acercarse al techo de 2 MiB: T-07/T-11 decidirán
   incluirlo completo, recortarlo o calcular el ranking sobre el export.
 - **Escáner algo más flexible en rutas:** además de
@@ -309,9 +321,9 @@ inválido (incluidos booleanos donde se espera entero) lanza `FeaturesError`
   2,986028]`; `embeddings.skill` 95×4 y `embeddings.role` 7×4 enteros; camino
   puro y `numpy` idénticos en el fixture.
 - **Artefacto ensamblado de prueba (fixture):** `validate_artifact == []` con
-  `contract.load_config()` y `today=2026-12-26`; tamaño JSON canónico **21 627
-  bytes** (< 2 MiB y < 100 000 bytes asertados; secciones: `model` 21 170,
-  `offer_index` 4 063, `skill_vocab` 5 311, `skill_aliases` 6 912, `bm25` 2 898,
+  `contract.load_config()` y `today=2026-12-26`; tamaño JSON canónico **21 163
+  bytes** (< 2 MiB y < 100 000 bytes asertados; secciones: `model` 20 706,
+  `offer_index` 3 599, `skill_vocab` 5 311, `skill_aliases` 6 912, `bm25` 2 898,
   `embeddings` 1 518, vocabularios categóricos 328). El artefacto no contiene
   claves/valores prohibidos ni texto señuelo.
 
@@ -346,11 +358,11 @@ inválido (incluidos booleanos donde se espera entero) lanza `FeaturesError`
 |---|---|
 | `python -m pytest databricks_notebooks/tests/test_cv_recommender_features.py -q -k "profile or bm25 or embedding or reproducible"` | **24 passed** |
 | `python -m pytest databricks_notebooks/tests/test_cv_recommender_features.py -q` | **24 passed** |
-| `python -m pytest databricks_notebooks/tests/test_cv_recommender_contract.py databricks_notebooks/tests/test_cv_recommender_extraction.py -q` | **67 passed** (T-02/T-03 intactos) |
-| Sonda entre procesos con `PYTHONHASHSEED=0/12345/999` sobre `build_model_sections` (fixture) | JSON canónico idéntico en los 3 casos (21 273 bytes) |
-| `python -m pytest databricks_notebooks/tests -q` | **No completado en tiempo razonable:** tras ~40 min avanzaba por 783/999 pruebas, retenido en tests Spark preexistentes (`test_integration_spark.py`/`test_pbi_export.py`, ajenos a T-04); 2 fallos observados en `test_genie_ontology_validate.py::test_metric_view_yaml_artifacts_match_render_byte_for_byte` y `test_metric_view_yaml_sync_rejects_missing_outdated_orphan_and_accepts_crlf` (reproducidos en aislamiento: CRLF del checkout en los YAML versionados, preexistentes y ajenos a T-04). Las 91 pruebas de `cv_recommender` (contract 40, extraction 27, features 24) pasan. |
+| `python -m pytest databricks_notebooks/tests/test_cv_recommender_contract.py databricks_notebooks/tests/test_cv_recommender_extraction.py -q` | **68 passed** (contract 41 tras la retirada de `source_scraper`, extraction 27) |
+| Sonda entre procesos con `PYTHONHASHSEED=0/12345/999` sobre `build_model_sections` (fixture) | JSON canónico idéntico en los 3 casos (20 809 bytes) |
+| `python -m pytest databricks_notebooks/tests -q` | **No completado en tiempo razonable:** tras ~40 min avanzaba por 783/999 pruebas, retenido en tests Spark preexistentes (`test_integration_spark.py`/`test_pbi_export.py`, ajenos a T-04); 2 fallos observados en `test_genie_ontology_validate.py::test_metric_view_yaml_artifacts_match_render_byte_for_byte` y `test_metric_view_yaml_sync_rejects_missing_outdated_orphan_and_accepts_crlf` (reproducidos en aislamiento: CRLF del checkout en los YAML versionados, preexistentes y ajenos a T-04). Las 92 pruebas de `cv_recommender` (contract 41, extraction 27, features 24) pasan. |
 | `git diff --check` | rc=0, sin salida |
-| `git status --short` | Solo ficheros nuevos sin seguimiento de T-04 (`config/features_v1.json`, `embedding.py`, `features.py`, `fixtures/offers/`, `tests/test_cv_recommender_features.py`) y esta evidencia; sin `M`/`A`/`D` versionados, sin `git add`/commit. |
+| `git status --short` | Solo ficheros nuevos sin seguimiento de T-04 (`config/features_v1.json`, `embedding.py`, `features.py`, `fixtures/offers/`, `tests/test_cv_recommender_features.py`) y esta evidencia; sin `M`/`A`/`D` versionados, sin `git add`/commit. (Estado del cierre original de T-04; la corrección de alcance del 2026-12-27 se detalla en §9.) |
 
 **Coste:** **0 €**; 0 ventanas SQL; 0 runs/jobs/deploy; warehouse no usado; sin
 red ni CLI de Databricks.
@@ -395,8 +407,8 @@ dependencia.
   tokenización con prefijos y regla exact-case `Go`/`R` (sin `case_sensitive`
   en el allowlist: codificarla explícitamente o proponer cambio de contrato
   aprobado); mantener la exención `SAS` solo en mapas de vocabulario; vigilar
-  el tamaño (~21,6 KB canónicos en fixture; el corpus real con `offer_index`
-  puede crecer); validar `taxonomy_version="v1"`.
+  el tamaño (~21,2 KB canónicos en fixture, 21 163 bytes; el corpus real con
+  `offer_index` puede crecer); validar `taxonomy_version="v1"`.
 - **T-13 (docs/CI):** documentar `config/features_v1.json` (versión, semilla,
   dimensión, escala, k1/b, tolerancia), convenciones de tokenización/prefijos,
   cuantización/signo, `numpy` opcional con fallback puro, procedimiento de
@@ -405,3 +417,45 @@ dependencia.
   grupo T-01..T-04; antes de continuar con T-05 hay que revisar `git log -p`
   del grupo contra la spec activa y no iniciar T-05 sin petición explícita de
   la persona.
+
+## 9. Corrección de alcance (2026-12-27): retirada de `source_scraper`
+
+- **Decisión de la persona:** `source_scraper` (sitio/scraper de origen) no es
+  propio de la oferta y sale del recomendador completo: `OfferProfile`,
+  `model.offer_index`, allowlist del contrato, `features.py`, fixtures
+  sintéticos y tests. Sigue en `fact_offers`/`Prepare_Gold.py`/ELT/export/Power
+  BI y `ai_extraction/**` como clave de deduplicación y columna de presentación;
+  no se tocaron esos componentes.
+- **Cambios:** `schema.py` (sin `source_scraper` en `OFFER_PROFILE_OPTIONAL`,
+  validación, dataclass `OfferProfile` ni `to_dict()`), `contract.py` (fuera de
+  `OFFER_INDEX_ALLOWED` y de `_check_offer_index`: pasa a ser subclave no
+  permitida), `features.py` (no se lee ni copia; 778 líneas),
+  `fixtures/offers/synthetic_offers.json` (16 líneas retiradas; 9 790 bytes),
+  `fixtures/valid/recommender.json` y `meta.json` (sin `source_scraper` en las
+  dos entradas de `offer_index`; `content_sha256`, `artifact_sha256` y
+  `size_bytes` recalculados: 3 170 bytes) y tests
+  `test_cv_recommender_contract.py` (41 tests; nuevo
+  `test_artifact_offer_index_rejects_source_scraper` y rechazo en el esquema)
+  y `test_cv_recommender_features.py` (24 tests, 993 líneas; el perfil expone
+  10 campos y un registro con `source_scraper` como señuelo no lo propaga a
+  perfil, tokens, `offer_index` ni secciones del modelo).
+- **Documentación actualizada:** `plan.md` §2.2 (sin `source_scraper` en
+  `OfferProfile`), `evidence/t01-gobierno.md` (§3.1, §3.3, §4.2 y notas de
+  corrección), `evidence/t02-contract.md` (41 tests, fixture re-firmado y nota
+  de corrección) y esta evidencia (`evidence/t04-features.md`).
+- **Cifras actualizadas:** artefacto canónico del fixture **21 163 bytes**,
+  `model` 20 706, `offer_index` 3 599; sonda entre procesos (3 semillas) JSON
+  canónico idéntico de 20 809 bytes. BM25/SVD/cobertura **no cambian** (149
+  tokens, `avg_len=9,3125`, 59 tokens de vocabulario, 15/16 ofertas con ≥1
+  skill catalogada, 93/93 entradas catalogadas, 10/16 con salario usable;
+  `singular_values` top-4 ≈ `[8,247323, 5,108990, 4,885125, 2,986028]`).
+- **Comprobaciones (2026-12-27, coste 0 €, sin red/SQL/Spark):**
+  `test_cv_recommender_features.py -k "profile or bm25 or embedding or reproducible"` → **24 passed**;
+  `test_cv_recommender_features.py -q` → **24 passed**;
+  `test_cv_recommender_contract.py` → **41 passed**;
+  `test_cv_recommender_extraction.py` → **27 passed**;
+  tres ficheros juntos → **92 passed**;
+  `cli.py validate --config-dir databricks_notebooks/cv_recommender` → **rc=0**;
+  `cli.py convergence --check specs/017-CV-Recommender/convergence.md` → **rc=0**;
+  `git diff --check` → **rc=0**. Evidencia saneada: sin PII, secretos, rutas
+  absolutas ni `description_clean` real.

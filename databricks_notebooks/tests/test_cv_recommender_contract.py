@@ -209,6 +209,20 @@ def test_artifact_unknown_model_subkey_is_rejected(config):
     assert _has_error(errors, "free_text", "subclave no permitida")
 
 
+def test_artifact_offer_index_rejects_source_scraper(config):
+    assert "source_scraper" not in contract.OFFER_INDEX_ALLOWED
+    errors = _artifact_errors(
+        config,
+        lambda artifact: artifact["model"]["offer_index"][0].update(
+            {"source_scraper": "fixture"}
+        ),
+    )
+    assert _has_error(errors, "source_scraper", "no permitido"), errors
+    artifact, _, _ = _load_valid()
+    for entry in artifact["model"]["offer_index"]:
+        assert "source_scraper" not in entry
+
+
 def test_artifact_forbidden_value_shapes_are_rejected(config):
     cases = [
         ("newline", "linea uno\nlinea dos", "saltos de línea"),
@@ -653,9 +667,13 @@ def test_offer_profile_schema_allows_nulls_and_rejects_internal_text():
         "posted_date": None,
         "skills": ["Python", "SQL"],
         "employment_type": None,
-        "source_scraper": "fixture",
     }
     assert schema.validate_offer_profile(profile) == []
+    assert "source_scraper" not in schema.OFFER_PROFILE_OPTIONAL
+    bad = dict(profile)
+    bad["source_scraper"] = "fixture"
+    errors = schema.validate_offer_profile(bad)
+    assert any("source_scraper" in error and "no permitido" in error for error in errors)
     bad = dict(profile)
     bad[FORBIDDEN_KEY] = "texto interno"
     errors = schema.validate_offer_profile(bad)

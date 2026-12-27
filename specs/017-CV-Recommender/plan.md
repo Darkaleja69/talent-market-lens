@@ -84,8 +84,8 @@ las specs 013/016; sin crear otro paquete `tests` que colisione).
 `job_id`, `role_category`, `seniority`, `country`, `work_mode`,
 `salary_min_eur`, `salary_max_eur`, `posted_date`, `skills` (canónicas del
 puente determinista `fact_offer_skills`, que no tiene columna `source`; el
-peso, si aplica, es opcional del modelo), `employment_type`,
-`source_scraper`; `title`/`company_name` pueden conservarse solo como
+peso, si aplica, es opcional del modelo), `employment_type`;
+`title`/`company_name` pueden conservarse solo como
 presentación pública desde el export y nunca se serializan en el artefacto.
 El artefacto público **no** incluye texto libre ni la descripción interna.
 El contrato inicial detallado (campos, allowlist/denylist, hashes y tamaño)

@@ -113,7 +113,7 @@ Spark; si lee `gold/pbi_export`, **no** debe volcar ni copiar la columna
 
 | Fuente / tabla | Columnas usadas por 017 | Público | Notas |
 |---|---|---|---|
-| `fact_offers` | `job_id`, `role_category`, `experience_level`, `location_country`/`GeoCountry`, `WorkModeBucket`, `SalaryMinAnnual_EUR`, `SalaryMaxAnnual_EUR`, `posted_date`, `employment_type`, `source_scraper`, `job_url` (solo presentación), `title`/`company_name` (solo presentación) | Sí en `web_export` (20 columnas) | `description_clean` y texto interno excluidos; `job_url`/`title`/`company_name` se muestran desde el export, no se copian al artefacto. `pbi_export` (50 columnas) es interno y no se usa como fuente del artefacto público. |
+| `fact_offers` | `job_id`, `role_category`, `experience_level`, `location_country`/`GeoCountry`, `WorkModeBucket`, `SalaryMinAnnual_EUR`, `SalaryMaxAnnual_EUR`, `posted_date`, `employment_type`, `job_url` (solo presentación), `title`/`company_name` (solo presentación) | Sí en `web_export` (20 columnas) | `description_clean` y texto interno excluidos; `job_url`/`title`/`company_name` se muestran desde el export, no se copian al artefacto. `pbi_export` (50 columnas) es interno y no se usa como fuente del artefacto público. `source_scraper` sigue en `fact_offers`/gold/ELT/export como clave de deduplicación y columna pública de `web_export` (filtro/dimensión de origen), pero desde 2026-12-27 queda fuera del `OfferProfile` de 017 por decisión de la persona. |
 | `fact_offer_skills` | `JobID`, `Skill` | Sí en `web_export` | Puente determinista; en el snapshot son pares `JobID+Skill` únicos. |
 | `dim_skill_list` | `SkillName`, `SkillCategory` | Sí en `web_export` | Catálogo canónico parcial (95 skills en el snapshot). |
 | `meta.json` del export | `data_date`, `generated_at`, `export_version`, `mode`, `tables`, `files` | Sí | Frescura y contrato del export; `mode` debe ser `full`. |
@@ -133,8 +133,13 @@ Spark; si lee `gold/pbi_export`, **no** debe volcar ni copiar la columna
 | `posted_date` | fecha `YYYY-MM-DD` o `null` | No | `fact_offers.posted_date` |
 | `skills` | lista de ids/nombres canónicos | Sí (puede vacía) | `fact_offer_skills.Skill` restringido a `dim_skill_list.SkillName`; sin texto libre |
 | `employment_type` | string o `null` | No | `fact_offers.employment_type` |
-| `source_scraper` | string o `null` | No | `fact_offers.source_scraper` |
 | `title`, `company_name` | — | No | Solo presentación desde el export público; **prohibido serializarlos en el artefacto público**; no se usan para BM25/IDF público en v1 (vocabulario BM25 público cerrado = skills canónicas + `role_category`/`seniority`/`country`/`work_mode`; alineado con `plan.md` §2.2–§2.3). |
+
+> **Corrección de alcance (2026-12-27):** `source_scraper` queda fuera de
+> `OfferProfile` y de `model.offer_index` (y de la allowlist del contrato) por
+> decisión de la persona: no es propio de la oferta. Sigue en
+> `fact_offers`/gold/ELT/export como clave de deduplicación y columna de
+> presentación; el recomendador lo ignora si aparece en un registro de entrada.
 
 **`CvQuery` (en memoria; nunca se persiste):**
 
@@ -240,11 +245,12 @@ categóricos, números o ids; nunca texto libre):
 - `ranking_weights`: objeto numérico versionado (pesos y parámetros de fusión).
 - `offer_index` (opcional, solo si cabe en el presupuesto): lista/estructura
   compacta por oferta con **solo** `job_id`, categóricos (`role_category`,
-  `seniority`, `country`, `work_mode`, `employment_type`, `source_scraper`),
+  `seniority`, `country`, `work_mode`, `employment_type`),
   `salary_min_eur`/`salary_max_eur`, `posted_date`, `skill_ids`. **Prohibido**
   cualquier campo de presentación o texto libre (`title`, `company_name`,
   `job_url`, etc.), que se leen del export público. T-04/T-11 deciden si se
-  incluye o si el ranking se calcula sobre el export.
+  incluye o si el ranking se calcula sobre el export. (`source_scraper` queda
+  fuera de esta allowlist desde 2026-12-27; ver nota en §3.1.)
 
 ### 3.4 Denylist y escaneo de contenido del artefacto
 
@@ -356,7 +362,9 @@ workspace y clúster de job `tm-lens-job`.
   ETL 1 218, R 1 196.
 - **Fuentes (`source_scraper`):** Linkedin 15 360, glassdoor 7 819, jobs_ch
   3 985, Indeed 3 720, infojobs 3 650, nvb 2 066, irishjobs 1 912,
-  stepstone_nl 190, devitjobs 184.
+  stepstone_nl 190, devitjobs 184. *(Contexto histórico del snapshot; desde
+  2026-12-27 `source_scraper` queda fuera del `OfferProfile` por decisión de la
+  persona y sigue en `fact_offers`/gold/ELT/export.)*
 
 **Lectura para 017:** hay volumen suficiente (~38,9k ofertas, ~64k pares
 skill), pero el catálogo de skills es parcial (95 skills), la cobertura salarial

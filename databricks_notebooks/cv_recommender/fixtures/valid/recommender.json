@@ -1,5 +1,5 @@
 {
-  "content_sha256": "ac939d867fc909525d2823e866ee267a5b9ce5881e36aa62f7f900d1b349ad49",
+  "content_sha256": "d1fecfbba1448016aff70d49f500463e04f228f3617a37b7973c2890fc9d1696",
   "data_date": "2026-12-16",
   "embedding_dim": 4,
   "gate_metrics": {
@@ -92,7 +92,6 @@
           2,
           3
         ],
-        "source_scraper": "fixture",
         "work_mode": "Hybrid"
       },
       {
@@ -108,7 +107,6 @@
           1,
           2
         ],
-        "source_scraper": "fixture",
         "work_mode": null
       }
     ],
