@@ -1,0 +1,17 @@
+Professional summary
+
+Data scientist with experience in Python, Pandas, Statistics and Machine Learning. Deep Learning and NLP with PyTorch and TensorFlow.
+
+Experience
+
+- applied Machine Learning and Deep Learning models with PyTorch
+- natural language processing pipelines with TensorFlow
+- statistical analysis and data preparation with Pandas and Python
+
+Education
+
+Degree in statistics.
+
+Languages
+
+English fluent, German intermediate.

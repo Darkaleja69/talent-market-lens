@@ -1,0 +1,43 @@
+{
+  "thresholds_version": "thresholds_v1",
+  "metric_bounds": {
+    "recall_at_10": {
+      "min": 0.85
+    },
+    "precision_at_5": {
+      "min": 0.22
+    },
+    "mrr": {
+      "min": 0.85
+    },
+    "ndcg_at_10": {
+      "min": 0.8
+    },
+    "skill_coverage": {
+      "min": 0.8
+    },
+    "unknown_skill_rate": {
+      "max": 0.08
+    },
+    "abstention_accuracy": {
+      "min": 0.9
+    },
+    "determinism_ok": {
+      "equals": true
+    }
+  },
+  "baseline": {
+    "bank_version": "synthetic_cvs_v1",
+    "model_version": "v20261216-1a2b3c4d",
+    "metrics": {
+      "recall_at_10": 0.983333,
+      "precision_at_5": 0.293333,
+      "mrr": 1.0,
+      "ndcg_at_10": 0.944933,
+      "skill_coverage": 0.880952,
+      "unknown_skill_rate": 0.036364,
+      "abstention_accuracy": 1.0,
+      "determinism_ok": true
+    }
+  }
+}

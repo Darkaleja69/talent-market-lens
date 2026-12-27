@@ -1,0 +1,18 @@
+Perfil profesional
+
+Ingeniería de Machine Learning con experiencia en Python, AWS, Docker y LLM. Aprendizaje automático y procesamiento de lenguaje natural.
+
+Experiencia
+
+- desarrollo de modelos de aprendizaje automático con Python
+- servicios en AWS con Docker
+- aplicaciones de LLM y procesamiento de lenguaje natural
+- comunicación con equipos de producto
+
+Formación
+
+Grado en informática.
+
+Idiomas
+
+Español nativo, inglés avanzado.

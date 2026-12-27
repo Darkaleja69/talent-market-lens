@@ -44,7 +44,7 @@
 | RF-4 Perfiles/features | `python -m pytest databricks_notebooks/tests/test_cv_recommender_features.py -q -k "profile or bm25 or embedding or reproducible"` | `evidence/t04-features.md`, `verifier-T-04.md` | Verde (25 tests en verde; perfil `OfferProfile` de 10 campos, sin `source_scraper`, `description_clean` ni texto libre, skills canónicas resueltas sin distinguir mayúsculas salvo `Go`/`R`, BM25/IDF con `k1`/`b` de `config/features_v1.json`, embeddings SVD deterministas `dim=4`/`seed=42` con camino puro y `numpy` opcional; fixture 16 ofertas sintéticas con cobertura 15/16 skills y 10/16 salario; cobertura real en `gold/web_export` y `numpy` en DBR `[NO VERIFICADO]` → T-05/T-07; `verifier-T-04.md` PASA sin hallazgos abiertos) |
 | RF-5 Retrieval híbrido | `python -m pytest databricks_notebooks/tests/test_cv_recommender_retrieval.py -q -k "hybrid or filter or ranking or evidence"` | `evidence/t09-retrieval.md` | Pendiente |
 | RF-6 Salario/abstención | `python -m pytest databricks_notebooks/tests/test_cv_recommender_retrieval.py -q -k "salary or abstain or coverage"` | `evidence/t09-retrieval.md` | Pendiente |
-| RF-7 Evaluación/umbrales | `python -m pytest databricks_notebooks/tests/test_cv_recommender_eval.py -q -k "metrics or threshold or synthetic or holdout"` + `python databricks_notebooks/cv_recommender/cli.py eval --bank databricks_notebooks/cv_recommender/fixtures/synthetic_cvs --artifact <ruta> --require-thresholds` | `evidence/t05-eval.md` | Pendiente |
+| RF-7 Evaluación/umbrales | `python -m pytest databricks_notebooks/tests/test_cv_recommender_eval.py -q -k "metrics or threshold or synthetic or holdout"` + `python databricks_notebooks/cv_recommender/cli.py eval --bank databricks_notebooks/cv_recommender/fixtures/synthetic_cvs --artifact <ruta> --require-thresholds` | `evidence/t05-eval.md`, `verifier-T-05.md` | Verde (28 tests en verde; CLI `eval --require-thresholds` rc=0 con el artefacto fixture y línea base `recall_at_10=0,983333`, `precision_at_5=0,293333`, `mrr=1,0`, `ndcg_at_10=0,944933`, `skill_coverage=0,880952`, `unknown_skill_rate=0,036364`, `abstention_accuracy=1,0`, `determinism_ok=true`; banco 19 CV ES/EN sin PII y holdout de 15 consultas determinista; `verifier-T-05.md` PASA sin hallazgos abiertos; métricas con export real y calibración definitiva de umbrales `[NO VERIFICADO]` → T-07/T-08) |
 | RF-8 MLflow/registry | `python -m pytest databricks_notebooks/tests/test_cv_recommender_mlflow.py -q -k "log or register or version or lineage"` + run dev de T-07 | `evidence/t06-mlflow-offline.md`, `evidence/t07-publish.md` | Pendiente `[NO VERIFICADO]` runtime |
 | RF-9 Gate/publicación/rollback | `python -m pytest databricks_notebooks/tests/test_cv_recommender_publish.py -q -k "gate or version or meta or rollback or fail_soft"` | `evidence/t07-publish.md`, `evidence/t08-monitor.md` | Pendiente |
 | RF-10 Bundle/sin warehouse/fail-soft | `databricks bundle validate -t dev --profile vs_code` + `python -m pytest databricks_notebooks/tests/test_cv_recommender_publish.py -q -k "bundle_task or idempotent or fail_soft"` + `databricks warehouses list --profile vs_code -o json` | `evidence/t07-publish.md`, `evidence/t08-monitor.md` | Pendiente |
@@ -200,3 +200,51 @@
   merge ni tag. Traspasos: T-03/taxonomía futura (`is_case_sensitive` evalúa
   nombre normalizado; en v1 solo `Go`/`R`, 0 colisiones casefold), T-11
   (replicar la resolución en JS y el descarte de alias/espacios).
+
+- **2026-12-27 — cierre de T-05:** primera verificación independiente
+  (`verifier-T-05.md`, contexto fresco): **PASA** con 0 `BLOQUEANTE`, 0 `MAYOR`
+  y 3 `MENOR` subsanables (chequeo AST de imports incompleto en el test;
+  validador de umbrales aceptaba `abstention_rate` como bound/baseline pese a
+  emitir solo `abstention_accuracy`; reparto ES/EN de casos `signal` invertido
+  en la evidencia). Correcciones en `evaluate.py`, `test_cv_recommender_eval.py`
+  y `evidence/t05-eval.md`, y re-verificación independiente en contexto fresco
+  (sección de confirmación del delta en `verifier-T-05.md`): **PASA**, 0
+  `BLOQUEANTE`/`MAYOR`/`MENOR` abiertos (5 `INFO`). Entregado:
+  `databricks_notebooks/cv_recommender/` (`evaluate.py` 1 362 líneas/55 360
+  bytes, `config/thresholds_v1.json` con `thresholds_version="thresholds_v1"`,
+  8 `metric_bounds` y bloque `baseline`, `fixtures/synthetic_cvs/` con
+  `manifest.json` `bank_version="synthetic_cvs_v1"`/`holdout_seed=20261227`,
+  19 CV sintéticos ES/EN 15 `signal`/2 `ood`/2 `no_signal` y
+  `artifact_fixture.json` canónico de 21 234 bytes generado con T-04 desde las
+  16 ofertas sintéticas, sin texto libre ni `source_scraper`; `cli.py` con
+  subcomando `eval` y `validate`/`convergence` intactos), tests
+  `test_cv_recommender_eval.py` (28 passed; todos seleccionados por el filtro
+  `-k`; `contract+extraction+features` 93 passed = 41+27+25) y
+  `evidence/t05-eval.md`. Banco: 19 casos etiquetados coherentes con
+  `extract_cv` (145 skills esperadas, `unknown_rate=0` en señal, 1,0 en OOD
+  con `COBOL`/`Kafka`/`Haskell`, sin PII); holdout de 15 consultas (28 skills
+  ocultas, `hide_count=max(1, n//3)`, RNG local `random.Random(20261227)`,
+  digest SHA-256 `5cbe05cc…`, origen en top-1 15/15 y recuperación de skills
+  ocultas top-5 1,0). Métricas del reporte (`schema.validate_eval_report`
+  conforme, claves cerradas): `recall_at_10=0,983333`,
+  `precision_at_5=0,293333`, `mrr=1,0`, `ndcg_at_10=0,944933` (relevancia
+  graduada 2/1), `skill_coverage=0,880952` (185/210, 40 indexables),
+  `unknown_skill_rate=0,036364` (6/165), `abstention_accuracy=1,0` (19/19),
+  `determinism_ok=true`; umbrales v1: `recall_at_10≥0,85`,
+  `precision_at_5≥0,22`, `mrr≥0,85`, `ndcg_at_10≥0,80`,
+  `skill_coverage≥0,80`, `unknown_skill_rate≤0,08`,
+  `abstention_accuracy≥0,90`, `determinism_ok=true`; CLI `eval
+  --bank .../fixtures/synthetic_cvs --artifact .../artifact_fixture.json
+  --require-thresholds` rc=0; rc=1 con umbrales endurecidos; rc=2 en entradas
+  imposibles. `cli.py validate --config-dir databricks_notebooks/cv_recommender`
+  rc=0 y `cli.py convergence --check specs/017-CV-Recommender/convergence.md`
+  rc=0; `git diff --check` rc=0. Matriz: RF-7 pasa a `Verde`; resto de filas
+  sin cambio. Coste 0 €; sin red, sin SQL, 0 ventanas SQL warehouse, sin
+  Spark/numpy obligatorio; commit atómico `feat(cv): T-05 ...` y push de la
+  rama a `origin/spec/017-cv-recommender` (sin merge a `main`, sin tag ni
+  borrado de rama). T-05 es tarea individual del bloque B: siguiente punto de
+  parada tras T-08; no iniciar T-06 sin petición explícita de la persona.
+  Traspasos: T-06 (métricas del run/MLflow), T-07 (artefacto real,
+  `numpy` en DBR 17.3, calibración de umbrales), T-08 (monitorización/drift y
+  gate real), T-09 (retrieval híbrido/ranking/salario reales no implementados
+  aquí; abstención de retrieval), T-11 (paridad JS), T-13 (docs/CI).

@@ -1,0 +1,17 @@
+Professional summary
+
+Data specialist with experience in Python, SQL, Pandas and Azure. Data Engineering support and Agile delivery with Scrum.
+
+Experience
+
+- data preparation with Python, SQL and Pandas
+- Data Engineering tasks on Azure
+- Agile teamwork with Scrum and clear communication
+
+Education
+
+Degree in data engineering.
+
+Languages
+
+English native, Spanish basic.

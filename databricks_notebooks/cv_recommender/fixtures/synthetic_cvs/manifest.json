@@ -1,0 +1,356 @@
+{
+  "bank_version": "synthetic_cvs_v1",
+  "holdout_seed": 20261227,
+  "cases": [
+    {
+      "case_id": "ae-en",
+      "file": "cv-ae-en.txt",
+      "language": "en",
+      "kind": "signal",
+      "expected_role": "Analytics Engineer",
+      "expected_skills": [
+        "BigQuery",
+        "Data Engineering",
+        "English",
+        "Google Cloud",
+        "Looker",
+        "Python",
+        "SQL",
+        "Spanish",
+        "Tableau"
+      ],
+      "expected_country": "Spain",
+      "expect_abstention": false
+    },
+    {
+      "case_id": "ae-es",
+      "file": "cv-ae-es.txt",
+      "language": "es",
+      "kind": "signal",
+      "expected_role": "Analytics Engineer",
+      "expected_skills": [
+        "Data Engineering",
+        "ETL",
+        "English",
+        "GitLab",
+        "Power BI",
+        "Python",
+        "SQL",
+        "Snowflake",
+        "Spanish",
+        "Spark"
+      ],
+      "expected_country": "Netherlands",
+      "expect_abstention": false
+    },
+    {
+      "case_id": "da-en",
+      "file": "cv-da-en.txt",
+      "language": "en",
+      "kind": "signal",
+      "expected_role": "Data Analyst & BI",
+      "expected_skills": [
+        "Data Analysis",
+        "English",
+        "Excel",
+        "Power BI",
+        "Python",
+        "R",
+        "SQL",
+        "Spanish",
+        "Statistics",
+        "Tableau"
+      ],
+      "expected_country": "Spain",
+      "expect_abstention": false
+    },
+    {
+      "case_id": "da-es",
+      "file": "cv-da-es.txt",
+      "language": "es",
+      "kind": "signal",
+      "expected_role": "Data Analyst & BI",
+      "expected_skills": [
+        "Communication",
+        "DAX",
+        "Data Analysis",
+        "English",
+        "Excel",
+        "Power BI",
+        "SQL",
+        "Spanish",
+        "Stakeholder Management",
+        "Statistics",
+        "Tableau"
+      ],
+      "expected_country": "Spain",
+      "expect_abstention": false
+    },
+    {
+      "case_id": "de-en",
+      "file": "cv-de-en.txt",
+      "language": "en",
+      "kind": "signal",
+      "expected_role": "Data Engineer",
+      "expected_skills": [
+        "Azure",
+        "CI/CD",
+        "English",
+        "Linux",
+        "Python",
+        "SQL",
+        "Spanish",
+        "Spark",
+        "Terraform"
+      ],
+      "expected_country": "Ireland",
+      "expect_abstention": false
+    },
+    {
+      "case_id": "de-es",
+      "file": "cv-de-es.txt",
+      "language": "es",
+      "kind": "signal",
+      "expected_role": "Data Engineer",
+      "expected_skills": [
+        "Airflow",
+        "Azure",
+        "Data Engineering",
+        "Databricks",
+        "Docker",
+        "ETL",
+        "English",
+        "Python",
+        "SQL",
+        "Spanish",
+        "Spark"
+      ],
+      "expected_country": "Spain",
+      "expect_abstention": false
+    },
+    {
+      "case_id": "de-nl",
+      "file": "cv-de-nl.txt",
+      "language": "en",
+      "kind": "signal",
+      "expected_role": "Data Engineer",
+      "expected_skills": [
+        "CI/CD",
+        "Docker",
+        "Dutch",
+        "English",
+        "Go",
+        "Kubernetes",
+        "Linux",
+        "Python",
+        "SQL"
+      ],
+      "expected_country": "Netherlands",
+      "expect_abstention": false
+    },
+    {
+      "case_id": "do-en",
+      "file": "cv-do-en.txt",
+      "language": "en",
+      "kind": "signal",
+      "expected_role": "Data (Other)",
+      "expected_skills": [
+        "Agile",
+        "Azure",
+        "Communication",
+        "Data Engineering",
+        "English",
+        "Pandas",
+        "Python",
+        "SQL",
+        "Scrum",
+        "Spanish",
+        "Teamwork"
+      ],
+      "expected_country": "Spain",
+      "expect_abstention": false
+    },
+    {
+      "case_id": "do-es",
+      "file": "cv-do-es.txt",
+      "language": "es",
+      "kind": "signal",
+      "expected_role": "Data (Other)",
+      "expected_skills": [
+        "Data Analysis",
+        "English",
+        "Excel",
+        "SAP",
+        "SQL",
+        "Spanish",
+        "Statistics"
+      ],
+      "expected_country": "Spain",
+      "expect_abstention": false
+    },
+    {
+      "case_id": "ds-ch",
+      "file": "cv-ds-ch.txt",
+      "language": "en",
+      "kind": "signal",
+      "expected_role": "Data Scientist",
+      "expected_skills": [
+        "Deep Learning",
+        "English",
+        "German",
+        "Machine Learning",
+        "NLP",
+        "Pandas",
+        "PyTorch",
+        "Python",
+        "Statistics",
+        "TensorFlow"
+      ],
+      "expected_country": "Switzerland",
+      "expect_abstention": false
+    },
+    {
+      "case_id": "ds-es",
+      "file": "cv-ds-es.txt",
+      "language": "es",
+      "kind": "signal",
+      "expected_role": "Data Scientist",
+      "expected_skills": [
+        "Data Analysis",
+        "English",
+        "Machine Learning",
+        "Pandas",
+        "Python",
+        "R",
+        "SQL",
+        "Spanish",
+        "Statistics"
+      ],
+      "expected_country": "United States",
+      "expect_abstention": false
+    },
+    {
+      "case_id": "ml-en",
+      "file": "cv-ml-en.txt",
+      "language": "en",
+      "kind": "signal",
+      "expected_role": "Machine Learning & AI",
+      "expected_skills": [
+        "Deep Learning",
+        "English",
+        "LLM",
+        "Machine Learning",
+        "NLP",
+        "PyTorch",
+        "Python",
+        "TensorFlow"
+      ],
+      "expected_country": "United States",
+      "expect_abstention": false
+    },
+    {
+      "case_id": "ml-es",
+      "file": "cv-ml-es.txt",
+      "language": "es",
+      "kind": "signal",
+      "expected_role": "Machine Learning & AI",
+      "expected_skills": [
+        "AWS",
+        "Communication",
+        "Docker",
+        "English",
+        "LLM",
+        "Machine Learning",
+        "NLP",
+        "Python",
+        "Spanish"
+      ],
+      "expected_country": "Ireland",
+      "expect_abstention": false
+    },
+    {
+      "case_id": "no-signal-en",
+      "file": "cv-no-signal-en.txt",
+      "language": "en",
+      "kind": "no_signal",
+      "expected_role": null,
+      "expected_skills": [],
+      "expected_country": null,
+      "expect_abstention": true
+    },
+    {
+      "case_id": "no-signal-es",
+      "file": "cv-no-signal-es.txt",
+      "language": "es",
+      "kind": "no_signal",
+      "expected_role": null,
+      "expected_skills": [],
+      "expected_country": null,
+      "expect_abstention": true
+    },
+    {
+      "case_id": "ood-en",
+      "file": "cv-ood-en.txt",
+      "language": "en",
+      "kind": "ood",
+      "expected_role": null,
+      "expected_skills": [],
+      "expected_country": null,
+      "expect_abstention": true
+    },
+    {
+      "case_id": "ood-es",
+      "file": "cv-ood-es.txt",
+      "language": "es",
+      "kind": "ood",
+      "expected_role": null,
+      "expected_skills": [],
+      "expected_country": null,
+      "expect_abstention": true
+    },
+    {
+      "case_id": "other-en",
+      "file": "cv-other-en.txt",
+      "language": "en",
+      "kind": "signal",
+      "expected_role": "Other",
+      "expected_skills": [
+        "Agile",
+        "Communication",
+        "English",
+        "Leadership",
+        "Mentoring",
+        "Negotiation",
+        "Product Management",
+        "Project Management",
+        "Scrum",
+        "Spanish",
+        "Stakeholder Management"
+      ],
+      "expected_country": "United States",
+      "expect_abstention": false
+    },
+    {
+      "case_id": "other-es",
+      "file": "cv-other-es.txt",
+      "language": "es",
+      "kind": "signal",
+      "expected_role": "Other",
+      "expected_skills": [
+        "Agile",
+        "Communication",
+        "English",
+        "Leadership",
+        "Mentoring",
+        "Negotiation",
+        "Problem Solving",
+        "Project Management",
+        "Scrum",
+        "Spanish",
+        "Teamwork"
+      ],
+      "expected_country": "Spain",
+      "expect_abstention": false
+    }
+  ]
+}

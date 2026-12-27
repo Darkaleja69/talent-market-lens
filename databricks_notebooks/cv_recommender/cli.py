@@ -1,18 +1,20 @@
-"""Command line for the CV recommender contract and convergence matrix (offline).
+"""Command line for the CV recommender contract, evaluation and convergence (offline).
 
 Usage:
     python databricks_notebooks/cv_recommender/cli.py validate --config-dir <dir> [--artifact <recommender.json>] [--meta <meta.json>]
     python databricks_notebooks/cv_recommender/cli.py convergence --check <convergence.md> [--require-green] [--config-dir <dir>]
+    python databricks_notebooks/cv_recommender/cli.py eval --bank <dir> --artifact <recommender.json> [--thresholds <json>] [--require-thresholds] [--report <report.json>]
 """
 from __future__ import annotations
 
 import argparse
+import json
 import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from cv_recommender import contract, convergence  # noqa: E402
+from cv_recommender import contract, convergence, evaluate, schema, taxonomy  # noqa: E402
 
 
 def _read_json_object(path):
@@ -145,6 +147,118 @@ def _convergence(args):
     return 1
 
 
+def _eval(args):
+    def impossible(message):
+        print(f"Evaluación imposible: {message}", file=sys.stderr)
+        return 2
+
+    try:
+        contract_config = contract.load_config(contract.PACKAGE_DIR)
+    except (OSError, ValueError) as exc:
+        return impossible(f"no se pudo leer la configuración del contrato: {exc}")
+    contract_errors = contract.validate_config(contract_config)
+    if contract_errors:
+        print(
+            "Evaluación imposible: configuración del contrato inválida "
+            f"({len(contract_errors)} hallazgo(s)).",
+            file=sys.stderr,
+        )
+        for error in contract_errors:
+            print(f"  - {error}", file=sys.stderr)
+        return 2
+    try:
+        if args.thresholds:
+            thresholds, _ = _read_json_object(args.thresholds)
+            threshold_errors = evaluate.validate_thresholds_config(
+                thresholds, Path(args.thresholds).name
+            )
+            if threshold_errors:
+                print(
+                    "Evaluación imposible: umbrales inválidos "
+                    f"({len(threshold_errors)} hallazgo(s)).",
+                    file=sys.stderr,
+                )
+                for error in threshold_errors:
+                    print(f"  - {error}", file=sys.stderr)
+                return 2
+        else:
+            thresholds = evaluate.get_default_thresholds_config()
+    except (OSError, ValueError) as exc:
+        return impossible(f"no se pudieron cargar los umbrales: {exc}")
+    try:
+        bank = evaluate.load_bank(args.bank)
+    except (OSError, ValueError) as exc:
+        return impossible(str(exc))
+    try:
+        artifact, raw_bytes = _read_json_object(args.artifact)
+    except (OSError, ValueError) as exc:
+        return impossible(f"no se pudo leer el artefacto: {exc}")
+    artifact_errors = contract.validate_artifact(
+        artifact, contract_config, raw_bytes=raw_bytes, today=None
+    )
+    if artifact_errors:
+        print(
+            "Evaluación imposible: artefacto inválido contra el contrato "
+            f"({len(artifact_errors)} hallazgo(s)).",
+            file=sys.stderr,
+        )
+        for error in artifact_errors:
+            print(f"  - {error}", file=sys.stderr)
+        return 2
+    try:
+        loaded_taxonomy = taxonomy.load_taxonomy()
+    except (OSError, ValueError) as exc:
+        return impossible(f"no se pudo cargar la taxonomía: {exc}")
+    try:
+        outcome = evaluate.evaluate_bank(bank, artifact, loaded_taxonomy, thresholds)
+    except (ValueError, TypeError) as exc:
+        return impossible(str(exc))
+    report = outcome.report
+    report_errors = schema.validate_eval_report(report)
+    if report_errors:
+        return impossible(
+            "el informe de evaluación no cumple el esquema: " + "; ".join(report_errors)
+        )
+    if args.report:
+        try:
+            rendered = (
+                json.dumps(
+                    report, sort_keys=True, indent=2, ensure_ascii=False, allow_nan=False
+                )
+                + "\n"
+            )
+            Path(args.report).write_text(rendered, encoding="utf-8", newline="\n")
+        except (OSError, ValueError) as exc:
+            return impossible(f"no se pudo escribir el informe: {exc}")
+    details = outcome.details
+    metrics_text = ", ".join(
+        f"{key}={value}" for key, value in sorted(report["metrics"].items())
+    )
+    header = (
+        f"model_version={report['model_version']}, data_date={report['data_date']}, "
+        f"bank_version={report['bank_version']}, "
+        f"thresholds_version={report['thresholds_version']}"
+    )
+    if report["passed"]:
+        print(
+            f"Evaluación válida: {header}; {details['retrieval_queries']} consultas de "
+            f"recuperación ({details['signal_queries']} de banco + "
+            f"{details['holdout_queries']} holdout), {details['cases_total']} casos de "
+            "abstención; umbrales cumplidos."
+        )
+    else:
+        print(
+            f"Evaluación válida: {header}; umbrales no cumplidos "
+            f"({len(report['failures'])} fallo(s))."
+        )
+        for failure in report["failures"]:
+            print(f"  - {failure}")
+    print(f"Métricas: {metrics_text}")
+    if args.require_thresholds and not report["passed"]:
+        return 1
+    return 0
+
+
 def build_parser():
     parser = argparse.ArgumentParser(
         description="Contrato de artefacto y convergencia del recomendador de CVs (offline)."
@@ -179,6 +293,30 @@ def build_parser():
         help="directorio con config/contract_v1.json para los RF requeridos",
     )
     convergence_parser.set_defaults(func=_convergence)
+
+    eval_parser = subparsers.add_parser(
+        "eval",
+        help="evalúa el recomendador offline contra el banco sintético y los umbrales",
+    )
+    eval_parser.add_argument(
+        "--bank",
+        required=True,
+        help="directorio del banco sintético (manifest.json y CV listados)",
+    )
+    eval_parser.add_argument("--artifact", required=True, help="recommender.json a evaluar")
+    eval_parser.add_argument(
+        "--thresholds",
+        help="JSON de umbrales (por defecto config/thresholds_v1.json del paquete)",
+    )
+    eval_parser.add_argument(
+        "--require-thresholds",
+        action="store_true",
+        help="sale con código 1 si no se cumplen los umbrales",
+    )
+    eval_parser.add_argument(
+        "--report", help="ruta donde escribir el informe de evaluación JSON"
+    )
+    eval_parser.set_defaults(func=_eval)
     return parser
 
 

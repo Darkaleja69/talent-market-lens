@@ -1,0 +1,17 @@
+Professional summary
+
+Analytics engineer with experience in SQL, Python, BigQuery and Google Cloud. Data Engineering pipelines and dashboards with Tableau and Looker.
+
+Experience
+
+- built Data Engineering pipelines with SQL and Python
+- cloud data warehouse on BigQuery and Google Cloud
+- dashboards with Tableau and Looker
+
+Education
+
+Degree in data engineering.
+
+Languages
+
+English native, Spanish advanced.

@@ -1,0 +1,17 @@
+Perfil profesional
+
+Científico de datos con experiencia en Python, R, SQL y Pandas. Aprendizaje automático y estadística aplicada al análisis de datos.
+
+Experiencia
+
+- modelos de aprendizaje automático con Python y Pandas
+- consultas SQL y análisis estadístico con R
+- análisis de datos y presentación de resultados
+
+Formación
+
+Grado en estadística.
+
+Idiomas
+
+Español nativo, inglés avanzado.

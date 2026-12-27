@@ -1,0 +1,3 @@
+Professional summary
+
+Hands-on experience with COBOL, Kafka and Haskell for data integration work.

@@ -1,0 +1,17 @@
+Perfil profesional
+
+Ingeniería de datos con experiencia en Python, SQL, Spark, Databricks y Apache Airflow. Procesos ETL con Azure y Docker.
+
+Experiencia
+
+- construcción de pipelines de datos con Python, SQL, Apache Spark y Databricks
+- orquestación de procesos ETL con Apache Airflow
+- despliegue de servicios con Docker y Azure
+
+Formación
+
+Grado en ingeniería de datos.
+
+Idiomas
+
+Español nativo, inglés avanzado.

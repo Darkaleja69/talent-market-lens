@@ -1,0 +1,17 @@
+Perfil profesional
+
+Analista de datos con experiencia en SQL, Python, Snowflake, Spark y Power BI. Procesos ETL y control de versiones con GitLab.
+
+Experiencia
+
+- transformación de datos con SQL, Python y Snowflake
+- procesos ETL y Apache Spark
+- informes con Power BI y repositorios en GitLab
+
+Formación
+
+Grado en ingeniería de datos.
+
+Idiomas
+
+Español nativo, inglés avanzado.

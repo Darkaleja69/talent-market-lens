@@ -1,0 +1,17 @@
+Professional summary
+
+Platform engineer with experience in Go, Docker, Kubernetes, Linux and SQL. Continuous delivery with CI/CD and Python automation.
+
+Experience
+
+- container platforms with Docker and Kubernetes
+- backend services in Go
+- automation scripts with Python and SQL on Linux
+
+Education
+
+Degree in computer engineering.
+
+Languages
+
+English fluent, Dutch intermediate.

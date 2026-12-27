@@ -192,7 +192,7 @@
 
 ## Bloque B — MLOps: banco, entrenamiento, gate, publicación y monitorización (T-05 a T-08)
 
-- [ ] **T-05 — Banco sintético, evaluación offline y umbrales**
+- [x] **T-05 — Banco sintético, evaluación offline y umbrales**
   - **Objetivo:** tener una métrica reproducible de calidad de retrieval y
     fijar umbrales con la línea base.
   - **Qué se hace y qué aprendes:**

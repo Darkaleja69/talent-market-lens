@@ -1,0 +1,17 @@
+Professional summary
+
+Data engineer with experience in Python, SQL, Spark and Azure. Continuous integration with CI/CD, Linux administration and Terraform.
+
+Experience
+
+- built data pipelines with Python, SQL and Apache Spark
+- managed cloud infrastructure with Terraform and Azure
+- automated builds with CI/CD on Linux
+
+Education
+
+Degree in computer science.
+
+Languages
+
+English native, Spanish basic.

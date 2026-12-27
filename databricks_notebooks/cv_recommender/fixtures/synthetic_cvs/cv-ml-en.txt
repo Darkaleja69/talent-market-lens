@@ -1,0 +1,17 @@
+Professional summary
+
+Machine learning engineer with experience in Python, Machine Learning and Deep Learning. Natural language processing and LLM applications with PyTorch and TensorFlow.
+
+Experience
+
+- built Machine Learning models with Python and PyTorch
+- Deep Learning architectures with TensorFlow
+- LLM evaluation and NLP pipelines
+
+Education
+
+Degree in computer science.
+
+Languages
+
+English native.
