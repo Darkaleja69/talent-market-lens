@@ -41,7 +41,7 @@
 | RF-1 Privacidad del CV | `python -m pytest databricks_notebooks/tests/test_cv_recommender_cli.py -q -k "privacy or no_network or determinism"` | `evidence/t10-cli.md` | Pendiente |
 | RF-2 Contrato/artefacto | `python -m pytest databricks_notebooks/tests/test_cv_recommender_contract.py -q` + `python databricks_notebooks/cv_recommender/cli.py validate --config-dir databricks_notebooks/cv_recommender` | `evidence/t02-contract.md`, `evidence/t07-publish.md` | En curso (`evidence/t02-contract.md`: contrato, validador y CLI en verde, 40 tests; artefacto real/`meta.json` versionado pendiente de T-07 `[NO VERIFICADO]`) |
 | RF-3 Taxonomía/extracción | `python -m pytest databricks_notebooks/tests/test_cv_recommender_extraction.py -q -k "extraction or taxonomy or evidence or determinism"` | `evidence/t03-extraction.md`, `verifier-T-03.md` | Verde (27 tests en verde; taxonomía 95 skills/9 categorías con 258 alias ES/EN y 0 conflictos; extracción determinista ES/EN con evidencia, redacción PII y `unknown_rate`; `verifier-T-03.md` PASA sin hallazgos abiertos) |
-| RF-4 Perfiles/features | `python -m pytest databricks_notebooks/tests/test_cv_recommender_features.py -q -k "profile or bm25 or embedding or reproducible"` | `evidence/t04-features.md` | Pendiente |
+| RF-4 Perfiles/features | `python -m pytest databricks_notebooks/tests/test_cv_recommender_features.py -q -k "profile or bm25 or embedding or reproducible"` | `evidence/t04-features.md`, `verifier-T-04.md` | Verde (24 tests en verde; perfil `OfferProfile` sin `description_clean`/texto libre, BM25/IDF con `k1`/`b` de `config/features_v1.json`, embeddings SVD deterministas `dim=4`/`seed=42` con camino puro y `numpy` opcional; fixture 16 ofertas sintéticas con cobertura 15/16 skills y 10/16 salario; cobertura real en `gold/web_export` y `numpy` en DBR `[NO VERIFICADO]` → T-05/T-07; `verifier-T-04.md` PASA sin hallazgos abiertos) |
 | RF-5 Retrieval híbrido | `python -m pytest databricks_notebooks/tests/test_cv_recommender_retrieval.py -q -k "hybrid or filter or ranking or evidence"` | `evidence/t09-retrieval.md` | Pendiente |
 | RF-6 Salario/abstención | `python -m pytest databricks_notebooks/tests/test_cv_recommender_retrieval.py -q -k "salary or abstain or coverage"` | `evidence/t09-retrieval.md` | Pendiente |
 | RF-7 Evaluación/umbrales | `python -m pytest databricks_notebooks/tests/test_cv_recommender_eval.py -q -k "metrics or threshold or synthetic or holdout"` + `python databricks_notebooks/cv_recommender/cli.py eval --bank databricks_notebooks/cv_recommender/fixtures/synthetic_cvs --artifact <ruta> --require-thresholds` | `evidence/t05-eval.md` | Pendiente |
@@ -130,3 +130,33 @@
   artefacto/meta (T-04/T-07/T-11), límites de prosa natural y `unknown_rate`
   en el banco sintético (T-05/T-10/T-11), `years_experience`/`preferences` a
   `null` (T-10).
+
+- **2026-12-27 — cierre de T-04:** primera verificación independiente
+  (`verifier-T-04.md`, contexto fresco): **PASA** con 0 `BLOQUEANTE`, 0
+  `MAYOR`, 1 `MENOR` documental (la evidencia no registraba el punto de parada
+  del grupo T-01..T-04 de `tasks.md:191`). Subsanado solo en
+  `evidence/t04-features.md` §8 y re-verificación independiente en contexto
+  fresco: **PASA**, 0 `BLOQUEANTE`/`MAYOR`/`MENOR` abiertos (6 `INFO`,
+  traspasos a T-05/T-07/T-08/T-09/T-11/T-13). Entregado:
+  `databricks_notebooks/cv_recommender/` (`features.py`, `embedding.py`,
+  `config/features_v1.json` con `features_version="v1"`,
+  `taxonomy_version="v1"`, `k1=1.5`/`b=0.75`, `dim=4`, `seed=42`,
+  `scale=1000`, `max_iters=100`, `tolerance=1e-10`;
+  `fixtures/offers/synthetic_offers.json` con 16 ofertas sintéticas sin PII),
+  tests `test_cv_recommender_features.py` (24 passed; todos seleccionados por
+  el filtro `-k`; `contract+extraction+features` 91 passed) y
+  `evidence/t04-features.md`. Perfil `OfferProfile` sin
+  `description_clean`/`title`/`company_name`/`job_url`, tokens BM25 solo skills
+  canónicas + categóricos (`role:`, `seniority:`, `country:`, `work_mode:`),
+  co-ocurrencia skill/rol 95×7, SVD determinista con convención de signo y
+  cuantización entera, `numpy` opcional con fallback puro (en fixture
+  `pure == numpy`), artefacto ensamblado válido contra contrato (21 627 bytes
+  < 2 MiB). Cobertura offline con fixture: 15/16 ofertas con ≥1 skill
+  catalogada (0,9375), 10/16 con salario usable (0,625); cobertura real en
+  `gold/web_export` y versión de `numpy` en DBR 17.3 `[NO VERIFICADO]`
+  (procedimiento en la evidencia; T-05/T-07). Matriz: RF-4 pasa a `Verde`
+  (comando RF-4 en verde, evidencia y revisión del diff por `verifier`); resto
+  de filas sin cambio. Coste 0 €; sin red, sin SQL, 0 ventanas SQL warehouse;
+  sin push, merge ni tag. **Punto de parada del grupo T-01..T-04:** revisar
+  `git log -p` del grupo contra la spec activa; no iniciar T-05 sin petición
+  explícita de la persona.

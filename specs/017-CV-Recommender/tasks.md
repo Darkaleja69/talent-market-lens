@@ -162,7 +162,7 @@
   - **Evidencia:** `evidence/t03-extraction.md`. **Coste: 0 €.** **Estimación:**
     3–4 h.
 
-- [ ] **T-04 — Perfiles de oferta, features BM25/IDF y embeddings reproducibles**
+- [x] **T-04 — Perfiles de oferta, features BM25/IDF y embeddings reproducibles**
   - **Objetivo:** transformar un fixture/registro de ofertas de gold en
     perfiles y representaciones entrenables, sin `description_clean`.
   - **Qué se hace y qué aprendes:**
