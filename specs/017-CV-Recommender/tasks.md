@@ -343,13 +343,22 @@
       determinismo, formato, códigos de salida, ausencia de PII en salida y
       prueba de PDF con fixture sintético sin PII (obligatoria en v1; la vía
       técnica/dependencia Python se fija en T-02/T-10).
+    - **Matriz de PDFs sintéticos (recordatorio):** ampliar los fixtures
+      sintéticos sin PII a varios PDFs que cubran la mayoría de formatos
+      habituales de CV (una columna, dos columnas, sidebar/timeline, tablas,
+      cabecera/pie repetidos, viñetas, saltos de línea/guiñones de corte,
+      acentos ES y EN, varias páginas) y verificar en tests de paridad que el
+      texto extraído produce las mismas skills y etiquetas que el `.txt` de
+      `fixtures/synthetic_cvs/`; documentar en `evidence/t10-cli.md` la matriz
+      cubierta y los límites (p. ej. CV escaneado/OCR fuera de v1 si no se
+      aprueba dependencia).
     - Ejecución local real con un CV sintético y artefacto de fixture/dev;
       guardar evidencia saneada (sin CV real).
     - *Aprendes a diseñar una CLI que trata el dato sensible por defecto y a
       probar que no "llama a casa": los tests de red y de escritura son parte
       del contrato.*
   - **Comprobación:**
-    `python -m pytest databricks_notebooks/tests/test_cv_recommender_cli.py -q -k "privacy or no_network or determinism or report or cli"`.
+    `python -m pytest databricks_notebooks/tests/test_cv_recommender_cli.py -q -k "privacy or no_network or determinism or report or cli or pdf"`.
   - **Evidencia:** `evidence/t10-cli.md`. **Coste: 0 €.** **Estimación:** 3–4 h.
 
 - [ ] **T-11 — Página pública local-first, PDF en navegador y contrato del workflow**
@@ -376,11 +385,16 @@
       documentar si no y cubrir con test estático de contrato); test Python
       `test_cv_recommender_site.py` que valide contrato del workflow, ausencia
       de CDN/analítica con el CV y claves del artefacto.
+    - **PDF en navegador con la misma matriz sintética (recordatorio):**
+      procesar con `pdf.js` los mismos PDFs sintéticos de formatos variados de
+      T-10 y verificar paridad de skills, etiquetas y resultado frente al core
+      Python; documentar en `evidence/t11-site.md` la matriz cubierta y los
+      límites.
     - *Aprendes el patrón "train en batch, serve en el borde": ventajas
       (coste 0, privacidad, latencia) y límites (tamaño, sin secretos en
       cliente, sin feedback en tiempo real).*
   - **Comprobación:**
-    `python -m pytest databricks_notebooks/tests/test_cv_recommender_site.py -q -k "golden or parity or workflow or privacy"`
+    `python -m pytest databricks_notebooks/tests/test_cv_recommender_site.py -q -k "golden or parity or workflow or privacy or pdf"`
     (+ test JS si aplica), prueba local con servidor estático y artefacto de
     dev; evidencia `evidence/t11-site.md`.
   - **Evidencia:** `evidence/t11-site.md` (captura/descripción saneada).
