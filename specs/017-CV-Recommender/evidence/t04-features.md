@@ -54,17 +54,20 @@ la documentación `plan.md` (§2.2), `evidence/t01-gobierno.md`,
 resto de restricciones se mantiene (sin cambios en `tasks.md`,
 `convergence.md`, `evidence.md`, `spec.md`, `AGENTS.md`, `docs/**`,
 `taxonomy.py`, `extract.py`, `contract_v1.json` ni `features_v1.json`; sin
-dependencias nuevas ni `git add`/commit/push/merge/tag).
+dependencias nuevas ni `git add`/commit/push/merge/tag). En la corrección de
+diseño del 2026-12-27 (§10) solo se tocaron `features.py`,
+`test_cv_recommender_features.py` y esta evidencia; el resto de restricciones
+se mantiene.
 
 ## 2. Ficheros, API, configuración y versiones
 
 | Ruta | Contenido |
 |---|---|
 | `databricks_notebooks/cv_recommender/config/features_v1.json` | Config versionada (221 bytes): `features_version="v1"`, `taxonomy_version="v1"`, `bm25={"k1":1.5,"b":0.75}`, `embedding={"dim":4,"seed":42,"scale":1000,"max_iters":100,"tolerance":1e-10}`. |
-| `databricks_notebooks/cv_recommender/features.py` | Paquete puro stdlib (778 líneas): carga/validación estricta de config, construcción de `OfferProfile`, tokenización, BM25/IDF, `bm25_score`, co-ocurrencia skill/rol, `offer_index`, cobertura offline y escáner de contenido prohibido. |
+| `databricks_notebooks/cv_recommender/features.py` | Paquete puro stdlib (797 líneas): carga/validación estricta de config, construcción de `OfferProfile` (resolución de skills canónicas insensible a caja salvo `Go`/`R`, §3.1), tokenización, BM25/IDF, `bm25_score`, co-ocurrencia skill/rol, `offer_index`, cobertura offline y escáner de contenido prohibido. |
 | `databricks_notebooks/cv_recommender/embedding.py` | Paquete puro stdlib con `numpy` opcional (442 líneas): Jacobi determinista con semilla, SVD truncada, convención de signo, cuantización entera, `fit_svd`, `build_embeddings` y `build_model_sections`. |
 | `databricks_notebooks/cv_recommender/fixtures/offers/synthetic_offers.json` | 16 ofertas sintéticas tipo gold/fixture (9 790 bytes) con las 7 categorías de rol, `Go`/`R`, seniority/país/modalidad/salario/fecha variables y señuelos internos. |
-| `databricks_notebooks/tests/test_cv_recommender_features.py` | 24 tests offline (993 líneas); todos los nombres incluyen `profile`, `bm25`, `embedding` o `reproducible`. |
+| `databricks_notebooks/tests/test_cv_recommender_features.py` | 25 tests offline (1 041 líneas); todos los nombres incluyen `profile`, `bm25`, `embedding` o `reproducible`. |
 | `specs/017-CV-Recommender/evidence/t04-features.md` | Esta evidencia. |
 
 **Constantes/versiones:** `features.FEATURES_VERSION="v1"`,
@@ -131,11 +134,19 @@ inválido (incluidos booleanos donde se espera entero) lanza `FeaturesError`
   `source_scraper` (procedencia de la oferta, retirada del recomendador el
   2026-12-27) y cualquier otra clave del registro se ignoran (nunca se copian ni
   se tokenizan).
-- `skills`: pertenencia **exacta** al conjunto canónico
-  `taxonomy.skill_names` (sin normalizar a minúsculas: se preservan `Go`/`R` y
-  se descartan `go`/`r`/`python`/`SAS`/`COBOL` si no están en el catálogo), sin
-  duplicados y en orden de la taxonomía (mismo orden que `skill_vocab`). No se
-  usa `lookup()` aislado.
+- `skills`: cada valor bruto se resuelve al nombre canónico de la taxonomía:
+  1) si coincide **exactamente** con un nombre de `taxonomy.skill_names`, se
+  acepta tal cual (así `Go`/`R` exigen su caja exacta y el resto de canónicos
+  también se aceptan); 2) si no, se compara **sin distinguir mayúsculas**
+  (`str.casefold()`) contra los nombres canónicos no sensibles a caja
+  (`not taxonomy.is_case_sensitive(name)`: todos menos `Go`/`R` en la taxonomía
+  v1) y se mapea al canónico (`python`→`Python`, `sql`→`SQL`, `power bi`→
+  `Power BI`); 3) en otro caso se descarta (skill no catalogada: `go`, `r`,
+  `GO`, `SAS`, `COBOL`, `powerbi`, etc.). La salida son nombres canónicos
+  deduplicados (`python` y `Python` → un solo `Python`) y en orden de la
+  taxonomía (mismo orden que `skill_vocab`). No se aceptan alias arbitrarios ni
+  se usa `lookup()` aislado; el mapa `casefold` conserva el primer canónico en
+  orden de taxonomía si hubiera colisión (en v1 no hay colisiones).
 - Etiquetas opcionales: se recorta espacio y `""`, `Unknown`, `(Not specified)`,
   `none`, `null` (sin distinguir mayúsculas) se normalizan a `null`; el resto se
   conserva tal cual. `role_category` y `job_id` son obligatorios no vacíos.
@@ -147,9 +158,10 @@ inválido (incluidos booleanos donde se espera entero) lanza `FeaturesError`
 
 ### 3.2 Tokenización (vocabulario BM25 público cerrado)
 
-- Documento de cada oferta (orden fijo): skills canónicas del perfil en orden de
-  taxonomía (token = nombre canónico exacto, p. ej. `Python`, `Go`, `R`,
-  `Power BI`) y después tokens categóricos con prefijo y `:` (nunca `=`, para no
+- Documento de cada oferta (orden fijo): skills canónicas del perfil (ya
+  resueltas según §3.1) en orden de taxonomía (token = nombre canónico exacto,
+  p. ej. `Python`, `Go`, `R`, `Power BI`) y después tokens categóricos con
+  prefijo y `:` (nunca `=`, para no
   colisionar con parámetros SAS ni claves prohibidas):
   - `role:<role_category>` (siempre, obligatorio);
   - `seniority:<valor>` si no es `null`;
@@ -270,8 +282,9 @@ inválido (incluidos booleanos donde se espera entero) lanza `FeaturesError`
   `validate_artifact == []`, y con un payload del escáner que declara `SAS` en
   `skill_vocab`.
 - **`case_sensitive` (`Go`/`R`) sigue fuera del allowlist de T-02** (INFO-1):
-  no se toca el contrato; los perfiles/tokens preservan la grafía exacta y el
-  traspaso a consumidor/página queda para T-09/T-11.
+  no se toca el contrato; los perfiles resuelven las variantes de caja al
+  canónico y solo `Go`/`R` exigen su grafía exacta (§3.1), los tokens usan el
+  nombre canónico y el traspaso a consumidor/página queda para T-09/T-11.
 - **`taxonomy_version="v1"`** en payloads, artefacto ensamblado y meta de test
   (INFO-4); `fixtures/valid/recommender.json`/`meta.json` de T-02 no se tocan.
 - **`features_version` no está en el allowlist del artefacto de T-02:** se
@@ -404,9 +417,10 @@ dependencia.
   cobertura o abstención; no leer `description_clean`/texto libre.
 - **T-11 (página pública/paridad JS/workflow):** publicar las secciones
   generadas sin `features_version` en el artefacto (allowlist T-02); replicar
-  tokenización con prefijos y regla exact-case `Go`/`R` (sin `case_sensitive`
-  en el allowlist: codificarla explícitamente o proponer cambio de contrato
-  aprobado); mantener la exención `SAS` solo en mapas de vocabulario; vigilar
+  tokenización con prefijos y la resolución de skills de §3.1 (canónicas por
+  `casefold` salvo `Go`/`R`, sensibles a caja; sin `case_sensitive` en el
+  allowlist: codificarla explícitamente o proponer cambio de contrato aprobado);
+  mantener la exención `SAS` solo en mapas de vocabulario; vigilar
   el tamaño (~21,2 KB canónicos en fixture, 21 163 bytes; el corpus real con
   `offer_index` puede crecer); validar `taxonomy_version="v1"`.
 - **T-13 (docs/CI):** documentar `config/features_v1.json` (versión, semilla,
@@ -457,5 +471,49 @@ dependencia.
   tres ficheros juntos → **92 passed**;
   `cli.py validate --config-dir databricks_notebooks/cv_recommender` → **rc=0**;
   `cli.py convergence --check specs/017-CV-Recommender/convergence.md` → **rc=0**;
+  `git diff --check` → **rc=0**. Evidencia saneada: sin PII, secretos, rutas
+  absolutas ni `description_clean` real.
+
+## 10. Corrección de diseño (2026-12-27): resolución de skills insensible a mayúsculas salvo `Go`/`R`
+
+- **Decisión de la persona:** en el perfil de oferta estructurado
+  (`build_offer_profile`), resolver los nombres de skill sin distinguir
+  mayúsculas/minúsculas contra el catálogo canónico, salvo las skills declaradas
+  sensibles a mayúsculas (`Go`/`R`), que exigen su caja exacta.
+- **Regla cerrada:** para cada valor bruto de `skills`: 1) si coincide
+  exactamente con un nombre de `taxonomy.skill_names`, se acepta tal cual (así
+  `Go`/`R` exactos se aceptan y el resto de canónicos también); 2) si no, se
+  compara con `str.casefold()` contra los nombres canónicos no sensibles a caja
+  (`not taxonomy.is_case_sensitive(name)`, es decir, todos menos `Go`/`R` en la
+  taxonomía v1) y se mapea al canónico (`python`→`Python`, `sql`→`SQL`,
+  `power bi`→`Power BI`); 3) en otro caso se descarta (`go`, `r`, `GO`, `SAS`,
+  `COBOL`, `powerbi`, etc.). Salida: nombres canónicos deduplicados en orden de
+  taxonomía (`skill_vocab`). No se aceptan alias arbitrarios ni se usa
+  `lookup()` aislado. El mapa `casefold` conserva el primer canónico en orden de
+  taxonomía si hubiera colisión (en v1 no hay colisiones; comprobado: 95 skills,
+  únicas sensibles a caja `Go`/`R`).
+- **Ficheros tocados:** `databricks_notebooks/cv_recommender/features.py`
+  (`build_offer_profile` y docstring; 797 líneas),
+  `databricks_notebooks/tests/test_cv_recommender_features.py` (25 tests,
+  1 041 líneas: `test_offer_profile_resolves_skill_case_and_preserves_case_sensitive`
+  sustituye al test de pertenencia exacta y se añade
+  `test_offer_profile_resolved_skills_propagate_to_tokens_index_and_sections`,
+  que comprueba tokens canónicos, `skill_ids` de `offer_index` y secciones del
+  modelo) y esta evidencia. Sin cambios en `schema.py`, `contract.py`,
+  `taxonomy.py`, `extract.py`, `embedding.py`, `cli.py`, configs, fixtures ni el
+  resto de tests/specs.
+- **Cifras:** el fixture sintético ya usa nombres canónicos, por lo que
+  BM25/SVD/cobertura y artefacto **no cambian**: 149 tokens, `avg_len=9,3125`, 59
+  tokens de vocabulario, `doc_freq` (`Python` 10, `SQL` 11, `Azure` 3, `Go` 1,
+  `R` 2, `role:Other` 2, `work_mode:Hybrid` 6), 93 co-ocurrencias,
+  `singular_values` top-4 ≈ `[8,247323, 5,108990, 4,885125, 2,986028]`; cobertura
+  15/16 ofertas con ≥ 1 skill catalogada, 93/93 entradas catalogadas, 10/16 con
+  salario usable; artefacto canónico del fixture **21 163 bytes** (`model`
+  20 706, `offer_index` 3 599), `validate_artifact == []`.
+- **Comprobaciones (2026-12-27, coste 0 €, sin red/SQL/Spark):**
+  `test_cv_recommender_features.py -q -k "profile or bm25 or embedding or reproducible"` → **25 passed** (rc=0);
+  `test_cv_recommender_features.py -q` → **25 passed** (rc=0);
+  `test_cv_recommender_contract.py` + `test_cv_recommender_extraction.py` +
+  `test_cv_recommender_features.py` → **93 passed** (rc=0);
   `git diff --check` → **rc=0**. Evidencia saneada: sin PII, secretos, rutas
   absolutas ni `description_clean` real.

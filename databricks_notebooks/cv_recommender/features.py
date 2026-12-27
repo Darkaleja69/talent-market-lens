@@ -216,10 +216,13 @@ def build_offer_profile(record: Mapping[str, Any], taxonomy: Taxonomy | None = N
 
     Only the structured public fields are read. Decoy fields such as
     ``description_clean``, ``title``, ``company_name``, ``job_url`` or
-    ``source_scraper`` are ignored. Non-catalog skills are dropped by exact
-    membership in the
-    canonical taxonomy (preserving case-sensitive names such as ``Go``/``R``),
-    and the remaining skills are deduplicated in taxonomy order.
+    ``source_scraper`` are ignored. Raw skills are resolved to canonical
+    taxonomy names: an exact canonical match is accepted as-is (so
+    case-sensitive names such as ``Go``/``R`` require their exact casing);
+    otherwise the value is matched case-insensitively with ``str.casefold()``
+    against the canonical names that are not case-sensitive in the taxonomy
+    (e.g. ``python`` -> ``Python``). Non-catalog skills are dropped, and the
+    resolved canonical skills are deduplicated in taxonomy order.
     """
     if not isinstance(record, Mapping):
         raise FeaturesError("registro de oferta inválido: debe ser un objeto JSON")
@@ -237,9 +240,25 @@ def build_offer_profile(record: Mapping[str, Any], taxonomy: Taxonomy | None = N
                 f"registro de oferta inválido: skills[{index}] debe ser una cadena"
             )
     tax = taxonomy if taxonomy is not None else get_default_taxonomy()
-    canonical = set(tax.skill_names)
-    wanted = {skill for skill in raw_skills if skill in canonical}
-    skills = [name for name in tax.skill_names if name in wanted]
+    canonical_names = tax.skill_names
+    canonical = set(canonical_names)
+    # Case-insensitive index of canonical names that are not case-sensitive.
+    # Collisions would be resolved deterministically by keeping the first
+    # canonical name in taxonomy order (taxonomy v1 has no collisions).
+    folded_names: dict[str, str] = {}
+    for name in canonical_names:
+        if tax.is_case_sensitive(name):
+            continue
+        folded_names.setdefault(name.casefold(), name)
+    wanted: set[str] = set()
+    for skill in raw_skills:
+        if skill in canonical:
+            wanted.add(skill)
+            continue
+        resolved = folded_names.get(skill.casefold())
+        if resolved is not None:
+            wanted.add(resolved)
+    skills = [name for name in canonical_names if name in wanted]
 
     raw_profile = {
         "job_id": record.get("job_id"),

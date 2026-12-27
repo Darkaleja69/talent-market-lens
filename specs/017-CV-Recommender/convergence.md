@@ -41,7 +41,7 @@
 | RF-1 Privacidad del CV | `python -m pytest databricks_notebooks/tests/test_cv_recommender_cli.py -q -k "privacy or no_network or determinism"` | `evidence/t10-cli.md` | Pendiente |
 | RF-2 Contrato/artefacto | `python -m pytest databricks_notebooks/tests/test_cv_recommender_contract.py -q` + `python databricks_notebooks/cv_recommender/cli.py validate --config-dir databricks_notebooks/cv_recommender` | `evidence/t02-contract.md`, `evidence/t07-publish.md` | En curso (`evidence/t02-contract.md`: contrato, validador y CLI en verde, 41 tests; `source_scraper` fuera de `model.offer_index`; artefacto real/`meta.json` versionado pendiente de T-07 `[NO VERIFICADO]`) |
 | RF-3 Taxonomía/extracción | `python -m pytest databricks_notebooks/tests/test_cv_recommender_extraction.py -q -k "extraction or taxonomy or evidence or determinism"` | `evidence/t03-extraction.md`, `verifier-T-03.md` | Verde (27 tests en verde; taxonomía 95 skills/9 categorías con 258 alias ES/EN y 0 conflictos; extracción determinista ES/EN con evidencia, redacción PII y `unknown_rate`; `verifier-T-03.md` PASA sin hallazgos abiertos) |
-| RF-4 Perfiles/features | `python -m pytest databricks_notebooks/tests/test_cv_recommender_features.py -q -k "profile or bm25 or embedding or reproducible"` | `evidence/t04-features.md`, `verifier-T-04.md` | Verde (24 tests en verde; perfil `OfferProfile` de 10 campos, sin `source_scraper`, `description_clean` ni texto libre, BM25/IDF con `k1`/`b` de `config/features_v1.json`, embeddings SVD deterministas `dim=4`/`seed=42` con camino puro y `numpy` opcional; fixture 16 ofertas sintéticas con cobertura 15/16 skills y 10/16 salario; cobertura real en `gold/web_export` y `numpy` en DBR `[NO VERIFICADO]` → T-05/T-07; `verifier-T-04.md` PASA sin hallazgos abiertos) |
+| RF-4 Perfiles/features | `python -m pytest databricks_notebooks/tests/test_cv_recommender_features.py -q -k "profile or bm25 or embedding or reproducible"` | `evidence/t04-features.md`, `verifier-T-04.md` | Verde (25 tests en verde; perfil `OfferProfile` de 10 campos, sin `source_scraper`, `description_clean` ni texto libre, skills canónicas resueltas sin distinguir mayúsculas salvo `Go`/`R`, BM25/IDF con `k1`/`b` de `config/features_v1.json`, embeddings SVD deterministas `dim=4`/`seed=42` con camino puro y `numpy` opcional; fixture 16 ofertas sintéticas con cobertura 15/16 skills y 10/16 salario; cobertura real en `gold/web_export` y `numpy` en DBR `[NO VERIFICADO]` → T-05/T-07; `verifier-T-04.md` PASA sin hallazgos abiertos) |
 | RF-5 Retrieval híbrido | `python -m pytest databricks_notebooks/tests/test_cv_recommender_retrieval.py -q -k "hybrid or filter or ranking or evidence"` | `evidence/t09-retrieval.md` | Pendiente |
 | RF-6 Salario/abstención | `python -m pytest databricks_notebooks/tests/test_cv_recommender_retrieval.py -q -k "salary or abstain or coverage"` | `evidence/t09-retrieval.md` | Pendiente |
 | RF-7 Evaluación/umbrales | `python -m pytest databricks_notebooks/tests/test_cv_recommender_eval.py -q -k "metrics or threshold or synthetic or holdout"` + `python databricks_notebooks/cv_recommender/cli.py eval --bank databricks_notebooks/cv_recommender/fixtures/synthetic_cvs --artifact <ruta> --require-thresholds` | `evidence/t05-eval.md` | Pendiente |
@@ -181,3 +181,22 @@
   0 €; sin red, sin SQL, 0 ventanas SQL warehouse; sin push, merge ni tag.
   Traspasos: T-07/T-11/T-13 (ningún artefacto con `source_scraper` en
   `OfferProfile`/`offer_index`/tokens; documentar la retirada).
+
+- **2026-12-27 — corrección de T-04 (resolución de skills):** decisión confirmada
+  de la persona: en el perfil estructurado las skills canónicas se resuelven sin
+  distinguir mayúsculas/minúsculas (`python` → `Python`, `sql` → `SQL`,
+  `power bi` → `Power BI`), salvo `Go`/`R` que exigen caja exacta; salida
+  canónica, deduplicada y en orden de taxonomía; sin alias arbitrarios (`powerbi`
+  se descarta). Implementado en `features.py` (`build_offer_profile`) y tests de
+  features (nuevo caso de caja y propagación a tokens/`offer_index`/`bm25`);
+  evidencia `evidence/t04-features.md` actualizada (§3.1, §10). Verificación
+  independiente en contexto fresco (`verifier-T-04.md`, sección de corrección):
+  **PASA**, 0 `BLOQUEANTE`/`MAYOR`/`MENOR` abiertos (3 `INFO`). Tests: features
+  25, contract 41, extraction 27 → 93 passed; `cli.py validate` y `cli.py
+  convergence --check` rc=0. Cifras de fixture/artefacto sin cambios (149
+  tokens, `avg_len=9,3125`, 59 vocabulario, 93 co-ocurrencias, artefacto
+  canónico 21 163 bytes, `offer_index` 3 599). RF-2 sigue `En curso`, RF-4 sigue
+  `Verde`. Coste 0 €; sin red, sin SQL, 0 ventanas SQL warehouse; sin push,
+  merge ni tag. Traspasos: T-03/taxonomía futura (`is_case_sensitive` evalúa
+  nombre normalizado; en v1 solo `Go`/`R`, 0 colisiones casefold), T-11
+  (replicar la resolución en JS y el descarte de alias/espacios).

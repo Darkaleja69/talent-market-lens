@@ -271,21 +271,69 @@ def test_offer_profile_ignores_decoy_internal_fields(
         assert features.scan_forbidden_content(payload, contract_config) == []
 
 
-def test_offer_profile_filters_non_canonical_skills_and_preserves_case(tax):
+def test_offer_profile_resolves_skill_case_and_preserves_case_sensitive(tax):
     record = {
         "job_id": "synth-filter-01",
         "role_category": "Data Engineer",
-        "skills": ["python", "Go", "R", "SAS", "go", "COBOL", "SQL", "SQL", "React", "r"],
+        "skills": [
+            "python",
+            "Python",
+            "SQL",
+            "sql",
+            "power bi",
+            "Power BI",
+            "Go",
+            "go",
+            "R",
+            "r",
+            "SAS",
+            "COBOL",
+            "React",
+        ],
         "description_clean": DECOY_TEXT,
         "title": "SYNTHETIC TITLE - MUST NOT BE INDEXED",
     }
     profile = features.build_offer_profile(record, tax)
-    expected = [name for name in tax.skill_names if name in {"Go", "R", "SQL", "React"}]
+    accepted = {"Python", "SQL", "Power BI", "Go", "R", "React"}
+    expected = [name for name in tax.skill_names if name in accepted]
     assert profile.skills == tuple(expected)
     assert profile.to_dict()["skills"] == expected
-    assert "Go" in profile.skills and "R" in profile.skills
-    assert "SAS" not in profile.skills and "COBOL" not in profile.skills
-    assert "python" not in profile.skills and "go" not in profile.skills
+    assert len(set(profile.skills)) == len(profile.skills) == len(accepted)
+    for name in accepted:
+        assert profile.skills.count(name) == 1
+    assert {"Go", "R"} <= set(profile.skills)
+    for discarded in ("python", "sql", "power bi", "go", "r", "SAS", "COBOL"):
+        assert discarded not in profile.skills
+
+
+def test_offer_profile_resolved_skills_propagate_to_tokens_index_and_sections(
+    tax, features_config
+):
+    record = {
+        "job_id": "synth-case-01",
+        "role_category": "Data Engineer",
+        "skills": ["python", "sql", "power bi", "powerbi", "go", "Go"],
+        "description_clean": DECOY_TEXT,
+    }
+    profile = features.build_offer_profile(record, tax)
+    expected_names = ("Python", "SQL", "Power BI", "Go")
+    assert profile.skills == tuple(
+        name for name in tax.skill_names if name in set(expected_names)
+    )
+    tokens = features.offer_tokens(profile)
+    assert {"Python", "SQL", "Power BI", "Go"} <= set(tokens)
+    assert {"python", "sql", "power bi", "powerbi", "go"} & set(tokens) == set()
+    id_by_name = {entry["name"]: entry["id"] for entry in tax.skill_vocab()}
+    expected_ids = sorted(id_by_name[name] for name in expected_names)
+    index = features.build_offer_index([record], tax)
+    assert index[0]["skill_ids"] == expected_ids
+    sections = embedding.build_model_sections(
+        [record], taxonomy=tax, config=features_config, backend="pure"
+    )
+    assert sections["model"]["offer_index"][0]["skill_ids"] == expected_ids
+    idf = sections["model"]["bm25"]["idf"]
+    assert {"Python", "SQL", "Power BI", "Go"} <= set(idf)
+    assert {"python", "sql", "power bi", "powerbi", "go"} & set(idf) == set()
 
 
 def test_offer_profile_normalizes_nulls_and_rejects_invalid_records(
