@@ -236,7 +236,7 @@
   - **Evidencia:** `evidence/t06-mlflow-offline.md`. **Coste: 0 €.**
     **Estimación:** 3–4 h.
 
-- [ ] **T-07 — Tarea del bundle, gate de promoción, publicación versionada y dev run #1**
+- [x] **T-07 — Tarea del bundle, gate de promoción, publicación versionada y dev run #1**
   - **Objetivo:** integrar el entrenamiento en el job semanal y publicar solo
     si el candidato supera el gate; probar con un run real de dev.
   - **Qué se hace y qué aprendes:**

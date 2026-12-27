@@ -198,6 +198,29 @@ resources:
           run_if: ALL_SUCCESS
           timeout_seconds: 0
           webhook_notifications: {}
+        - task_key: Build_CV_Recommender
+          depends_on:
+            - task_key: Gold_Complete_Catalog
+            - task_key: Build_for_Web-Dashboard
+          job_cluster_key: tm-lens-job
+          disabled: false
+          email_notifications: {}
+          notebook_task:
+            base_parameters:
+              catalog: ${var.catalog}
+              storage_account: ${var.storage_account}
+              container: ${var.container}
+              export_prefix: ${var.export_prefix}
+              config_dir: ${workspace.file_path}/databricks_notebooks/cv_recommender
+              experiment_name: /Shared/talent-market-lens/cv-recommender
+              run_id: "{{job.run_id}}"
+              job_id: "{{job.id}}"
+              git_commit: ${bundle.git.commit}
+            notebook_path: ${workspace.file_path}/databricks_notebooks/cv_recommender_build.ipynb
+            source: WORKSPACE
+          run_if: ALL_SUCCESS
+          timeout_seconds: 300
+          webhook_notifications: {}
         - task_key: Publish_Run_Summary
           depends_on:
             - task_key: Bronze_Ingestion
@@ -208,6 +231,7 @@ resources:
             - task_key: Gold_Complete_Catalog
             - task_key: Build_for_Web-Dashboard
             - task_key: Build_Report_Export
+            - task_key: Build_CV_Recommender
           job_cluster_key: tm-lens-job
           disabled: false
           email_notifications: {}

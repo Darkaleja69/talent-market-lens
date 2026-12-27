@@ -1,0 +1,37 @@
+{
+  "publish_version": "publish_v1",
+  "champion_comparison": {
+    "abstention_accuracy": {
+      "direction": "higher_is_better",
+      "tolerance": 0.01
+    },
+    "determinism_ok": {
+      "direction": "must_be_true",
+      "tolerance": 0.0
+    },
+    "mrr": {
+      "direction": "higher_is_better",
+      "tolerance": 0.01
+    },
+    "ndcg_at_10": {
+      "direction": "higher_is_better",
+      "tolerance": 0.01
+    },
+    "precision_at_5": {
+      "direction": "higher_is_better",
+      "tolerance": 0.01
+    },
+    "recall_at_10": {
+      "direction": "higher_is_better",
+      "tolerance": 0.01
+    },
+    "skill_coverage": {
+      "direction": "higher_is_better",
+      "tolerance": 0.01
+    },
+    "unknown_skill_rate": {
+      "direction": "lower_is_better",
+      "tolerance": 0.01
+    }
+  }
+}
