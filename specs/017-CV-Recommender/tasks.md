@@ -214,7 +214,7 @@
     (comando final fijado en T-02/T-05).
   - **Evidencia:** `evidence/t05-eval.md`. **Coste: 0 €.** **Estimación:** 3–4 h.
 
-- [ ] **T-06 — Entrenamiento reproducible + MLflow tracking/registry (tests offline)**
+- [x] **T-06 — Entrenamiento reproducible + MLflow tracking/registry (tests offline)**
   - **Objetivo:** implementar el pipeline de entrenamiento y el adaptador de
     MLflow con trazabilidad completa, probado sin red con dobles.
   - **Qué se hace y qué aprendes:**

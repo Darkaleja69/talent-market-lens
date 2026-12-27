@@ -45,7 +45,7 @@
 | RF-5 Retrieval híbrido | `python -m pytest databricks_notebooks/tests/test_cv_recommender_retrieval.py -q -k "hybrid or filter or ranking or evidence"` | `evidence/t09-retrieval.md` | Pendiente |
 | RF-6 Salario/abstención | `python -m pytest databricks_notebooks/tests/test_cv_recommender_retrieval.py -q -k "salary or abstain or coverage"` | `evidence/t09-retrieval.md` | Pendiente |
 | RF-7 Evaluación/umbrales | `python -m pytest databricks_notebooks/tests/test_cv_recommender_eval.py -q -k "metrics or threshold or synthetic or holdout"` + `python databricks_notebooks/cv_recommender/cli.py eval --bank databricks_notebooks/cv_recommender/fixtures/synthetic_cvs --artifact <ruta> --require-thresholds` | `evidence/t05-eval.md`, `verifier-T-05.md` | Verde (28 tests en verde; CLI `eval --require-thresholds` rc=0 con el artefacto fixture y línea base `recall_at_10=0,983333`, `precision_at_5=0,293333`, `mrr=1,0`, `ndcg_at_10=0,944933`, `skill_coverage=0,880952`, `unknown_skill_rate=0,036364`, `abstention_accuracy=1,0`, `determinism_ok=true`; banco 19 CV ES/EN sin PII y holdout de 15 consultas determinista; `verifier-T-05.md` PASA sin hallazgos abiertos; métricas con export real y calibración definitiva de umbrales `[NO VERIFICADO]` → T-07/T-08) |
-| RF-8 MLflow/registry | `python -m pytest databricks_notebooks/tests/test_cv_recommender_mlflow.py -q -k "log or register or version or lineage"` + run dev de T-07 | `evidence/t06-mlflow-offline.md`, `evidence/t07-publish.md` | Pendiente `[NO VERIFICADO]` runtime |
+| RF-8 MLflow/registry | `python -m pytest databricks_notebooks/tests/test_cv_recommender_mlflow.py -q -k "log or register or version or lineage"` + run dev de T-07 | `evidence/t06-mlflow-offline.md`, `verifier-T-06.md`, `evidence/t07-publish.md` | En curso (`evidence/t06-mlflow-offline.md`: adaptador MLflow/registry inyectable con import perezoso y doble local, run/params (16)/métricas/artefactos, versión con alias `challenger`, linaje y fallback local con manifiesto; 17 tests en verde (filtro 17/17) y 121 tests previos en verde; `verifier-T-06.md` PASA sin hallazgos abiertos; runtime MLflow/UC registry/permisos/`numpy` en DBR 17.3, versión del cliente y run real `[NO VERIFICADO]` → T-07) |
 | RF-9 Gate/publicación/rollback | `python -m pytest databricks_notebooks/tests/test_cv_recommender_publish.py -q -k "gate or version or meta or rollback or fail_soft"` | `evidence/t07-publish.md`, `evidence/t08-monitor.md` | Pendiente |
 | RF-10 Bundle/sin warehouse/fail-soft | `databricks bundle validate -t dev --profile vs_code` + `python -m pytest databricks_notebooks/tests/test_cv_recommender_publish.py -q -k "bundle_task or idempotent or fail_soft"` + `databricks warehouses list --profile vs_code -o json` | `evidence/t07-publish.md`, `evidence/t08-monitor.md` | Pendiente |
 | RF-11 Monitorización/drift | `python -m pytest databricks_notebooks/tests/test_cv_recommender_monitor.py -q -k "ops or drift or freshness or alert"` | `evidence/t08-monitor.md` | Pendiente |
@@ -248,3 +248,47 @@
   `numpy` en DBR 17.3, calibración de umbrales), T-08 (monitorización/drift y
   gate real), T-09 (retrieval híbrido/ranking/salario reales no implementados
   aquí; abstención de retrieval), T-11 (paridad JS), T-13 (docs/CI).
+
+- **2026-12-27 — cierre de T-06:** primera verificación independiente
+  (`verifier-T-06.md`, contexto fresco): **PASA** con 0 `BLOQUEANTE`, 0 `MAYOR`,
+  1 `MENOR` subsanable (versión local existente con `eval_report.json`
+  manipulado se aceptaba idempotente en `LocalArtifactRegistry.publish`; la
+  evidencia afirmaba rechazo) y 3 `INFO` (chequeo AST solo con imports directos
+  en `tree.body`; `load_alias` no resuelve/valida la versión referida; nombre de
+  worktree en evidencia). Correcciones en `mlflow_tracking.py` (comparación byte
+  a byte del reporte canónico esperado → `LocalRegistryError` sin sobrescribir
+  ni tocar manifiesto/alias), `test_cv_recommender_mlflow.py` (nuevo test del
+  reporte manipulado y helper AST para imports de módulo en `try`/`if`/clases) y
+  `evidence/t06-mlflow-offline.md`, y re-verificación independiente en contexto
+  fresco (sección «Confirmación del delta (MENOR-1 / INFO-1)»): **PASA**, 0
+  `BLOQUEANTE`/`MAYOR`/`MENOR`/`INFO` nuevos (`INFO-2` queda traspasado a
+  T-07/T-08 e `INFO-3` sin acción). Entregado:
+  `databricks_notebooks/cv_recommender/` (`training.py` pipeline puro y
+  determinista, `config/ranking_v1.json` con `ranking_version="ranking_v1"`/
+  `bm25=0.6`/`vector=0.4`, `mlflow_tracking.py` adaptador `TrackingClient`
+  inyectable, `DatabricksMlflowClient` con import perezoso de `mlflow`/
+  `MlflowClient` y URIs `databricks`/`databricks-uc`, experimento
+  `talent-market-lens/cv-recommender`, modelo
+  `<catalog>.ops.talent_market_lens_cv_recommender` provisional, alias solo
+  `challenger`, `LocalArtifactRegistry` con manifiesto de 19 claves y puntero
+  `aliases/challenger.json`), tests `test_cv_recommender_mlflow.py` (17 passed;
+  filtro `-k "log or register or version or lineage"` selecciona 17/17;
+  `contract+extraction+features+eval` 121 passed = 41+27+25+28) y
+  `evidence/t06-mlflow-offline.md`. Candidato offline:
+  `model_version=v20261216-01c10dc8`, `content_sha256=5bd7c805…`, artefacto
+  21 264 bytes, reporte 379 bytes, métricas línea base T-05, 16 params cerrados,
+  métricas numéricas + `determinism_ok` 1/0 + `artifact_size_bytes`, artefactos
+  `recommender.json`/`eval_report.json` canónicos; fallback local idempotente
+  por contenido y rechazo de versión corrupta/incompleta. `cli.py validate`/
+  `convergence --check`/`eval --require-thresholds` rc=0; `git diff --check`
+  rc=0. Matriz: RF-8 pasa a `En curso` (offline en verde; run real de T-07 y
+  runtime MLflow/UC `[NO VERIFICADO]`); resto de filas sin cambio. Coste 0 €;
+  sin red, sin SQL, 0 ventanas SQL warehouse, sin Spark/`numpy`/`mlflow`
+  obligatorio; commit atómico `feat(cv): T-06 ...` y push de la rama a
+  `origin/spec/017-cv-recommender` (sin merge a `main`, sin tag ni borrado de
+  rama). T-06 es tarea individual del bloque B: siguiente punto de parada tras
+  T-08 (grupo T-05..T-08); no iniciar T-07 sin petición explícita de la persona.
+  Traspasos: T-07 (run real dev, gate/publicación/rollback, verificar
+  MLflow/UC registry/permisos/`numpy`/versión del cliente), T-08
+  (monitorización/drift y `load_alias` validando versión), T-09
+  (retrieval/ranking/salario reales), T-11 (paridad JS), T-13 (docs/CI).

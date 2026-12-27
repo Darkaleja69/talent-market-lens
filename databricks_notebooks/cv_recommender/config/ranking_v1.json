@@ -1,0 +1,7 @@
+{
+  "ranking_version": "ranking_v1",
+  "weights": {
+    "bm25": 0.6,
+    "vector": 0.4
+  }
+}
