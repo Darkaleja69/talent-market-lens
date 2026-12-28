@@ -1,0 +1,57 @@
+{
+  "monitor_version": "monitor_v1",
+  "ops_table": "ops.recommender_runs",
+  "freshness": {
+    "max_data_age_days": 8
+  },
+  "drift": {
+    "volume_delta_ratio": {
+      "warning": 0.25,
+      "high": 0.5
+    },
+    "skill_distribution_tv": {
+      "warning": 0.15,
+      "high": 0.3
+    }
+  },
+  "metric_drops": {
+    "abstention_accuracy": {
+      "direction": "higher_is_better",
+      "tolerance": 0.01
+    },
+    "determinism_ok": {
+      "direction": "must_be_true",
+      "tolerance": 0.0
+    },
+    "mrr": {
+      "direction": "higher_is_better",
+      "tolerance": 0.01
+    },
+    "ndcg_at_10": {
+      "direction": "higher_is_better",
+      "tolerance": 0.01
+    },
+    "precision_at_5": {
+      "direction": "higher_is_better",
+      "tolerance": 0.01
+    },
+    "recall_at_10": {
+      "direction": "higher_is_better",
+      "tolerance": 0.01
+    },
+    "skill_coverage": {
+      "direction": "higher_is_better",
+      "tolerance": 0.01
+    },
+    "unknown_skill_rate": {
+      "direction": "lower_is_better",
+      "tolerance": 0.01
+    }
+  },
+  "cost": {
+    "cluster_hourly_rate_eur": 0.75
+  },
+  "limits": {
+    "max_text_length": 120
+  }
+}

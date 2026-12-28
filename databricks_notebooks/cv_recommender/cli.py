@@ -4,6 +4,7 @@ Usage:
     python databricks_notebooks/cv_recommender/cli.py validate --config-dir <dir> [--artifact <recommender.json>] [--meta <meta.json>]
     python databricks_notebooks/cv_recommender/cli.py convergence --check <convergence.md> [--require-green] [--config-dir <dir>]
     python databricks_notebooks/cv_recommender/cli.py eval --bank <dir> --artifact <recommender.json> [--thresholds <json>] [--require-thresholds] [--report <report.json>]
+    python databricks_notebooks/cv_recommender/cli.py rollback --version <v> --storage-root <dir> --config-dir <dir> --export-prefix <prefix> [--json]
 """
 from __future__ import annotations
 
@@ -14,7 +15,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from cv_recommender import contract, convergence, evaluate, schema, taxonomy  # noqa: E402
+from cv_recommender import contract, convergence, evaluate, publish, schema, taxonomy  # noqa: E402
 
 
 def _read_json_object(path):
@@ -259,6 +260,72 @@ def _eval(args):
     return 0
 
 
+def _rollback(args):
+    try:
+        config = contract.load_config(args.config_dir)
+    except (OSError, ValueError) as exc:
+        print(
+            "Rollback imposible: no se pudo leer la configuración "
+            f"({type(exc).__name__}).",
+            file=sys.stderr,
+        )
+        return 2
+    config_errors = contract.validate_config(config)
+    if config_errors:
+        print(
+            "Rollback imposible: configuración del contrato inválida "
+            f"({len(config_errors)} hallazgo(s)).",
+            file=sys.stderr,
+        )
+        for error in config_errors:
+            print(f"  - {error}", file=sys.stderr)
+        return 2
+    try:
+        publish.versioned_artifact_path(config, args.version)
+        publish.normalize_export_prefix(args.export_prefix)
+        storage = publish.FileSystemPublicationStorage(args.storage_root)
+    except publish.PublishError as exc:
+        print(f"Rollback imposible: {exc}", file=sys.stderr)
+        return 2
+    try:
+        outcome = publish.rollback_to_version(
+            args.version,
+            storage=storage,
+            config=config,
+            export_prefix=args.export_prefix,
+            alias_setter=None,
+        )
+    except publish.PublishError as exc:
+        print(f"Rollback rechazado: {exc}", file=sys.stderr)
+        return 1
+    except Exception as exc:
+        print(
+            f"Rollback rechazado: error interno ({type(exc).__name__})", file=sys.stderr
+        )
+        return 1
+    if args.json:
+        print(
+            json.dumps(
+                outcome.to_dict(),
+                sort_keys=True,
+                ensure_ascii=False,
+                allow_nan=False,
+            )
+        )
+        return 0
+    print(
+        "Rollback completado: "
+        f"versión={outcome.model_version}, data_date={outcome.data_date}, "
+        f"content_sha256={outcome.content_sha256}; "
+        f"copia pública actualizada={'sí' if outcome.public_updated else 'no'}, "
+        f"latest actualizado={'sí' if outcome.latest_updated else 'no'} "
+        f"(repuesto={'sí' if outcome.latest_recreated else 'no'}), "
+        f"versión previa en latest={outcome.previous_version or 'ninguna'}; "
+        "alias champion=omitido (solo disponible en el clúster)."
+    )
+    return 0
+
+
 def build_parser():
     parser = argparse.ArgumentParser(
         description="Contrato de artefacto y convergencia del recomendador de CVs (offline)."
@@ -317,6 +384,35 @@ def build_parser():
         "--report", help="ruta donde escribir el informe de evaluación JSON"
     )
     eval_parser.set_defaults(func=_eval)
+
+    rollback_parser = subparsers.add_parser(
+        "rollback",
+        help="republica una versión versionada como campeón (copia pública y latest)",
+    )
+    rollback_parser.add_argument(
+        "--version", required=True, help="versión vYYYYMMDD-xxxxxxxx a restaurar"
+    )
+    rollback_parser.add_argument(
+        "--storage-root",
+        required=True,
+        help="directorio raíz del almacén local con gold/recommender_model y export",
+    )
+    rollback_parser.add_argument(
+        "--config-dir",
+        required=True,
+        help="directorio del paquete con config/contract_v1.json",
+    )
+    rollback_parser.add_argument(
+        "--export-prefix",
+        required=True,
+        help="prefijo relativo de la copia pública (p. ej. gold/web_export_dev)",
+    )
+    rollback_parser.add_argument(
+        "--json",
+        action="store_true",
+        help="emite el resultado del rollback como JSON",
+    )
+    rollback_parser.set_defaults(func=_rollback)
     return parser
 
 

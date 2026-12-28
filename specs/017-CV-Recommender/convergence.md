@@ -39,21 +39,21 @@
 | RF | Comando verificable previsto | Evidencia | Estado |
 |---|---|---|---|
 | RF-1 Privacidad del CV | `python -m pytest databricks_notebooks/tests/test_cv_recommender_cli.py -q -k "privacy or no_network or determinism"` | `evidence/t10-cli.md` | Pendiente |
-| RF-2 Contrato/artefacto | `python -m pytest databricks_notebooks/tests/test_cv_recommender_contract.py -q` + `python databricks_notebooks/cv_recommender/cli.py validate --config-dir databricks_notebooks/cv_recommender` | `evidence/t02-contract.md`, `evidence/t07-publish.md` | En curso (`evidence/t02-contract.md`: contrato, validador y CLI en verde, 41 tests; `source_scraper` fuera de `model.offer_index`; `evidence/t07-publish.md`: `publish.py` construye y valida artefacto promovido/`meta.json` (16 claves del contrato), hashes y copia pública byte a byte con `contract.validate_artifact`/`validate_pair`/`validate_meta`/`schema.validate_model_artifact_meta`, 36 tests y `verifier-T-07.md` PASA; publicación real en ADLS pendiente porque el gate rechazó el run real #1 `[NO VERIFICADO]` → T-08/T-13) |
+| RF-2 Contrato/artefacto | `python -m pytest databricks_notebooks/tests/test_cv_recommender_contract.py -q` + `python databricks_notebooks/cv_recommender/cli.py validate --config-dir databricks_notebooks/cv_recommender` | `evidence/t02-contract.md`, `evidence/t07-publish.md`, `evidence/t08-monitor.md` | En curso (`evidence/t02-contract.md`: contrato, validador y CLI en verde, 41 tests; `source_scraper` fuera de `model.offer_index`; `evidence/t07-publish.md`: `publish.py` construye y valida artefacto promovido/`meta.json` (16 claves del contrato), hashes y copia pública byte a byte con `contract.validate_artifact`/`validate_pair`/`validate_meta`/`schema.validate_model_artifact_meta`, 36 tests y `verifier-T-07.md` PASA; `evidence/t08-monitor.md`: rollback valida el par versionado con el contrato/esquema y exige `gate_status=promoted` coherente en artefacto y meta, 47 tests de publish y `verifier-T-08.md` PASA; publicación real en ADLS pendiente porque el gate rechazó los runs reales #1 y #2 `[NO VERIFICADO]` → T-13) |
 | RF-3 Taxonomía/extracción | `python -m pytest databricks_notebooks/tests/test_cv_recommender_extraction.py -q -k "extraction or taxonomy or evidence or determinism"` | `evidence/t03-extraction.md`, `verifier-T-03.md` | Verde (27 tests en verde; taxonomía 95 skills/9 categorías con 258 alias ES/EN y 0 conflictos; extracción determinista ES/EN con evidencia, redacción PII y `unknown_rate`; `verifier-T-03.md` PASA sin hallazgos abiertos) |
 | RF-4 Perfiles/features | `python -m pytest databricks_notebooks/tests/test_cv_recommender_features.py -q -k "profile or bm25 or embedding or reproducible"` | `evidence/t04-features.md`, `verifier-T-04.md` | Verde (25 tests en verde; perfil `OfferProfile` de 10 campos, sin `source_scraper`, `description_clean` ni texto libre, skills canónicas resueltas sin distinguir mayúsculas salvo `Go`/`R`, BM25/IDF con `k1`/`b` de `config/features_v1.json`, embeddings SVD deterministas `dim=4`/`seed=42` con camino puro y `numpy` opcional; fixture 16 ofertas sintéticas con cobertura 15/16 skills y 10/16 salario; cobertura real en `gold/web_export` y `numpy` en DBR `[NO VERIFICADO]` → T-05/T-07; `verifier-T-04.md` PASA sin hallazgos abiertos) |
 | RF-5 Retrieval híbrido | `python -m pytest databricks_notebooks/tests/test_cv_recommender_retrieval.py -q -k "hybrid or filter or ranking or evidence"` | `evidence/t09-retrieval.md` | Pendiente |
 | RF-6 Salario/abstención | `python -m pytest databricks_notebooks/tests/test_cv_recommender_retrieval.py -q -k "salary or abstain or coverage"` | `evidence/t09-retrieval.md` | Pendiente |
 | RF-7 Evaluación/umbrales | `python -m pytest databricks_notebooks/tests/test_cv_recommender_eval.py -q -k "metrics or threshold or synthetic or holdout"` + `python databricks_notebooks/cv_recommender/cli.py eval --bank databricks_notebooks/cv_recommender/fixtures/synthetic_cvs --artifact <ruta> --require-thresholds` | `evidence/t05-eval.md`, `verifier-T-05.md` | Verde (28 tests en verde; CLI `eval --require-thresholds` rc=0 con el artefacto fixture y línea base `recall_at_10=0,983333`, `precision_at_5=0,293333`, `mrr=1,0`, `ndcg_at_10=0,944933`, `skill_coverage=0,880952`, `unknown_skill_rate=0,036364`, `abstention_accuracy=1,0`, `determinism_ok=true`; banco 19 CV ES/EN sin PII y holdout de 15 consultas determinista; `verifier-T-05.md` PASA sin hallazgos abiertos; métricas con export real y calibración definitiva de umbrales `[NO VERIFICADO]` → T-07/T-08) |
 | RF-8 MLflow/registry | `python -m pytest databricks_notebooks/tests/test_cv_recommender_mlflow.py -q -k "log or register or version or lineage"` + run dev de T-07 | `evidence/t06-mlflow-offline.md`, `verifier-T-06.md`, `evidence/t07-publish.md` | Verde (`evidence/t06-mlflow-offline.md`: adaptador MLflow/registry inyectable con import perezoso y doble local, run/params (16)/métricas/artefactos, versión con alias `challenger`, linaje y fallback local, 17 tests; `evidence/t07-publish.md`: run real de dev #1 con MLflow 3.0.1 sobre URIs `databricks`/`databricks-uc`, experimento `talent-market-lens/cv-recommender` (id `4232621197969050`), run `7b87376a49f34da6a642a08c60b2dae5` `FINISHED`, params/métricas/artefactos `recommender.json`/`eval_report.json`/`model/MLmodel`/`model/recommender.json`, modelo `job_offers_dev.ops.talent_market_lens_cv_recommender` versión `2` `READY` con alias `challenger` (nunca `champion`; ausente), `model_version=v20261216-e9e0a589` y `numpy 2.1.3`; `verifier-T-07.md` PASA) |
-| RF-9 Gate/publicación/rollback | `python -m pytest databricks_notebooks/tests/test_cv_recommender_publish.py -q -k "gate or version or meta or rollback or fail_soft"` | `evidence/t07-publish.md`, `evidence/t08-monitor.md` | En curso (`evidence/t07-publish.md`: gate con umbrales `thresholds_v1` y tolerancia versionada `publish_v1`, comparación con campeón/ausente, publicación versionada inmutable/idempotente con `meta.json`/`latest`/copia pública byte a byte, INFO-2 y fail-soft en verde offline; 36 tests en verde (filtro 36/36) y `verifier-T-07.md` PASA; run real dev #1 con gate rechazado (4 métricas bajo umbral) conservó campeón y registró motivo sin publicar; rollback operativo, versión promovida real en ADLS y calibración `[NO VERIFICADO]` → T-08/T-13) |
-| RF-10 Bundle/sin warehouse/fail-soft | `databricks bundle validate -t dev --profile vs_code` + `python -m pytest databricks_notebooks/tests/test_cv_recommender_publish.py -q -k "bundle_task or idempotent or fail_soft"` + `databricks warehouses list --profile vs_code -o json` | `evidence/t07-publish.md`, `evidence/t08-monitor.md` | En curso (`evidence/t07-publish.md`: tarea `Build_CV_Recommender` en `tm-lens-job`, tras `Gold_Complete_Catalog`/`Build_for_Web-Dashboard`, `timeout_seconds=300`, sin SQL warehouse, parámetros y `Publish_Run_Summary` en `ALL_DONE`; `bundle validate -t dev --profile vs_code` `Validation OK!`, deploy dev OK, run parcial real `SUCCESS` y `warehouses list` `STOPPED` (`num_clusters=0`) antes/después; fail-soft e idempotencia offline en 36 tests y `verifier-T-07.md` PASA; integración/duración del job completo con 11 tareas, fallo real de tarea y segunda ejecución real `[NO VERIFICADO]` → T-14/T-15) |
-| RF-11 Monitorización/drift | `python -m pytest databricks_notebooks/tests/test_cv_recommender_monitor.py -q -k "ops or drift or freshness or alert"` | `evidence/t08-monitor.md` | Pendiente |
+| RF-9 Gate/publicación/rollback | `python -m pytest databricks_notebooks/tests/test_cv_recommender_publish.py -q -k "gate or version or meta or rollback or fail_soft"` | `evidence/t07-publish.md`, `evidence/t08-monitor.md`, `verifier-T-07.md`, `verifier-T-08.md` | En curso (`evidence/t07-publish.md`: gate con umbrales `thresholds_v1` y tolerancia versionada `publish_v1`, comparación con campeón/ausente, publicación versionada inmutable/idempotente con `meta.json`/`latest`/copia pública byte a byte, INFO-2 y fail-soft en verde offline; 36 tests en verde (filtro 36/36) y `verifier-T-07.md` PASA; run real dev #1 con gate rechazado (4 métricas bajo umbral) conservó campeón y registró motivo sin publicar; `evidence/t08-monitor.md`: `rollback_to_version` + CLI `rollback` + widget `rollback_version` republican una versión anterior byte a byte, actualizan/repongen `latest` (I-4), mejor esfuerzo atómico y alias `champion` opcional con resolución `model_version`→versión numérica del registry; 47 tests de publish (filtro `rollback` 11, filtro RF-9 46 passed/1 deselected) y `verifier-T-08.md` PASA; 1 `MENOR` residual `m-08-6` traspasado a T-13; run real dev #2 con gate rechazado; versión promovida real, publicación real en ADLS, rollback real en ADLS/alias UC real y calibración `[NO VERIFICADO]` → T-13/T-14) |
+| RF-10 Bundle/sin warehouse/fail-soft | `databricks bundle validate -t dev --profile vs_code` + `python -m pytest databricks_notebooks/tests/test_cv_recommender_publish.py -q -k "bundle_task or idempotent or fail_soft"` + `databricks warehouses list --profile vs_code -o json` | `evidence/t07-publish.md`, `evidence/t08-monitor.md`, `verifier-T-07.md`, `verifier-T-08.md` | En curso (`evidence/t07-publish.md`: tarea `Build_CV_Recommender` en `tm-lens-job`, tras `Gold_Complete_Catalog`/`Build_for_Web-Dashboard`, `timeout_seconds=300`, sin SQL warehouse, parámetros y `Publish_Run_Summary` en `ALL_DONE`; `bundle validate -t dev --profile vs_code` `Validation OK!`, deploy dev OK, run parcial real `SUCCESS` y `warehouses list` `STOPPED` (`num_clusters=0`) antes/después; fail-soft e idempotencia offline en 36 tests y `verifier-T-07.md` PASA; `evidence/t08-monitor.md`: wrapper integra monitorización con Spark DataFrame API sin `spark.sql`/`%sql`, fila ops idempotente y caminos degradados fail-soft; run real dev #2 `SUCCESS` (616,643 s, timeout dev temporal 900 restaurado a 300; `resources/elt.job.yml` sin cambio neto), `warehouses list` `STOPPED` antes/después, 0 ventanas SQL; 47 tests de publish y `verifier-T-08.md` PASA; integración/duración del job completo con 11 tareas, fallo real de tarea, `insertInto` sobre tabla existente y segunda ejecución real con idempotencia en vuelo `[NO VERIFICADO]` → T-14/T-15) |
+| RF-11 Monitorización/drift | `python -m pytest databricks_notebooks/tests/test_cv_recommender_monitor.py -q -k "ops or drift or freshness or alert"` | `evidence/t08-monitor.md`, `verifier-T-08.md` | En curso (`evidence/t08-monitor.md`: `monitor.py` puro con fila de 42 columnas para `ops.recommender_runs` (versión, `data_date`, gate/motivo, métricas, conteos, `unknown_skill_rate`, tamaño/hash, coste, deriva de volumen + distancia TV de skills, alertas de frescura/regresión/umbrales/gate/degradado/determinismo), `config/monitor_v1.json` y idempotencia por `run_id`/versión; 38 tests en verde y filtro oficial 38/38, `verifier-T-08.md` PASA; run real dev #2 escribió la primera fila real en `job_offers_dev.ops.recommender_runs` con lectura de vuelta OK (`gate_status=rejected`, deriva baseline, `alert_level=critical`, `freshness_stale`, `data_age_days=12`); deriva no-baseline y alertas sobre un segundo run real, `insertInto` sobre tabla existente y publicación real con `meta.json` expuesto `[NO VERIFICADO]` → T-13/T-14) |
 | RF-12 CLI determinista | `python -m pytest databricks_notebooks/tests/test_cv_recommender_cli.py -q -k "cli or report or determinism or no_network or privacy"` | `evidence/t10-cli.md` | Pendiente |
 | RF-13 Página pública local-first | `python -m pytest databricks_notebooks/tests/test_cv_recommender_site.py -q -k "golden or parity or workflow or privacy"` (+ test JS si aplica) | `evidence/t11-site.md` | Pendiente |
 | RF-14 LLM opcional gobernado | `python -m pytest databricks_notebooks/tests/test_cv_recommender_llm.py -q -k "llm or redaction or citation or groundedness or cap or opt_in"` | `evidence/t12-llm.md` | Pendiente |
 | RF-15 Calidad/documentación/compatibilidad | `python -m pytest databricks_notebooks/tests/test_cv_recommender_docs.py -q -k "docs or costs or agen"` + `python -m pytest databricks_notebooks/tests -q` + `databricks bundle validate -t dev --profile vs_code` | `evidence/t13-docs-ci.md` | Pendiente |
-| RF-16 Presupuesto/prod/convergencia | `databricks warehouses list --profile vs_code -o json` + `python -m pytest databricks_notebooks/tests/test_cv_recommender_docs.py -q -k "costs or convergence"` + `python databricks_notebooks/cv_recommender/cli.py convergence --check specs/017-CV-Recommender/convergence.md --require-green` | `docs/costs.md`, `evidence/t14-prod.md`, `evidence/t15-close.md` | En curso (`docs/costs.md` y `evidence/t07-publish.md`: T-07 ~0,315 € estimados (techo parcial 0,35 € no superado; margen ~0,035 €), 0 ventanas SQL warehouse, `warehouses list` `STOPPED` antes/después, sin prod, deploy dev y experimento/modelo 0 €; factura real `[NO VERIFICADO]`; `cli.py convergence --check` rc=0; techo global ≤2 €, prod, factura real y cierre `[NO VERIFICADO]` → T-14/T-15) |
+| RF-16 Presupuesto/prod/convergencia | `databricks warehouses list --profile vs_code -o json` + `python -m pytest databricks_notebooks/tests/test_cv_recommender_docs.py -q -k "costs or convergence"` + `python databricks_notebooks/cv_recommender/cli.py convergence --check specs/017-CV-Recommender/convergence.md --require-green` | `docs/costs.md`, `evidence/t08-monitor.md`, `evidence/t14-prod.md`, `evidence/t15-close.md` | En curso (`docs/costs.md`, `evidence/t07-publish.md` y `evidence/t08-monitor.md`: T-07 ~0,315 € + T-08 ~0,128 € estimados = acumulado bloque B ~0,443 € ≤ 0,70 € (techos parciales 0,35 € no superados), 0 ventanas SQL warehouse, `warehouses list` `STOPPED` antes/después en ambos runs, sin prod, deploy dev y experimento/modelo 0 €; factura real `[NO VERIFICADO]`; `cli.py convergence --check` rc=0; techo global ≤2 €, prod, factura real y cierre con `--require-green` `[NO VERIFICADO]` → T-14/T-15) |
 
 ## Historial
 
@@ -348,3 +348,73 @@
   (paridad JS/publicación), T-13/T-14 (docs/RUNBOOK, M-4/M-5, `experiment_name`
   por entorno si procede, job completo y prod con aprobación), T-15 (cierre y
   factura real).
+
+- **2026-12-28 — cierre de T-08:** primera verificación independiente en contexto
+  fresco (`verifier-T-08.md`): **NO PASA** con 0 `BLOQUEANTE`, 1 `MAYOR`
+  (M-08-1: el alias `champion` del rollback recibía el `model_version` textual
+  `vYYYYMMDD-xxxxxxxx` en lugar de la versión numérica del registry) y 5
+  `MENOR` (m-08-1 atomicidad del rollback; m-08-2 saneado de `alias_error`;
+  m-08-3 `gate_status=promoted` del par republicable; m-08-4 `alerts` mixtas en
+  `validate_operations_row`; m-08-5 fila ops en caminos degradados del wrapper).
+  Correcciones en `publish.py` (`resolve_registry_version`,
+  `build_champion_alias_setter`, mejor esfuerzo atómico con restauración,
+  saneado de `alias_error`, exigencia de `promoted`), `monitor.py`
+  (validación de tipos de `alerts`), `cv_recommender_build.ipynb`
+  (`_write_monitor_row`/`_degraded_final`, alias con versión numérica, caminos
+  degradados con fila ops), tests (monitor 38, publish 47/rollback 11) y
+  evidencia; re-verificación independiente en contexto fresco (sección de delta
+  de `verifier-T-08.md`): **PASA** con 0 `BLOQUEANTE` y 0 `MAYOR`
+  (1 `MENOR` residual `m-08-6` y 4 `INFO` `i-08-7`..`i-08-10`, no bloqueantes,
+  registrados como traspasos a T-13: restauración también si falla la escritura
+  parcial de la copia pública, matiz de evidencia sobre degradado con
+  `gate_status=promoted`, cosméticos e `_valid_model_version` con
+  `contract_config`). Entregado: `databricks_notebooks/cv_recommender/`
+  (`monitor.py` puro con fila de 42 columnas, allowlist/escáner del contrato,
+  motivo saneado, idempotencia por `run_id`/versión, deriva de volumen +
+  distancia TV de skills, alertas de frescura/regresión de métricas/umbrales/
+  gate/degradado/determinismo, coste estimado y esquema lógico;
+  `config/monitor_v1.json`; `publish.py` con `rollback_to_version` y resolución
+  de versión numérica del registry; `cli.py` con subcomando `rollback`),
+  wrapper `cv_recommender_build.ipynb` (Spark DataFrame API sin
+  `spark.sql`/`%sql`/`description_clean`, creación idempotente de tabla, lectura
+  de vuelta, widget `rollback_version` fail-soft), tests
+  `test_cv_recommender_monitor.py` (38; filtro oficial 38/38) y ampliación de
+  `test_cv_recommender_publish.py` (47; filtro `rollback` 11; filtro oficial
+  T-07 47/47; filtro RF-9 46 passed/1 deselected), `evidence/t08-monitor.md`.
+  Run real de dev #2: 1 ejecución parcial `only: ["Build_CV_Recommender"]`
+  (`SUCCESS`, run `490782787207524`, tarea `389110871649080`, 616,643 s = setup
+  442 s + ejecución 174 s; notebook 118,188 s; timeout dev temporal 900
+  restaurado a 300 con redeploy y `resources/elt.job.yml` sin cambio neto),
+  MLflow run `b742090aef4b4976ad2f5ab604291e76` `FINISHED`, modelo
+  `job_offers_dev.ops.talent_market_lens_cv_recommender` versión `3` `READY`
+  alias `challenger` (sin `champion`), `model_version=v20261216-d25f82ea`,
+  backend `numpy 2.1.3`; gate rechazado (4 métricas bajo umbral; no se forzaron
+  umbrales/banco), sin publicación; primera fila real en
+  `job_offers_dev.ops.recommender_runs` (Delta gestionada, 42 columnas;
+  `row_written=true`, `duplicate=false`, `readback.ok=true` 1 fila;
+  `gate_status=rejected`, deriva baseline, `alert_level=critical`, alertas
+  `freshness_stale`, `gate_rejected`,
+  `threshold_failed:mrr|ndcg_at_10|precision_at_5|recall_at_10`,
+  `data_age_days=12`, coste de fila 0,024623 €); `warehouses list` `STOPPED`
+  (`num_clusters=0`) antes/después; 0 ventanas SQL; sin prod; 138 tests previos
+  en verde (41+27+25+28+17); CLI `validate`/`convergence --check`/
+  `eval --require-thresholds` rc=0 y `rollback` local rc=0/1/2;
+  `git diff --check` rc=0. Matriz: RF-9, RF-10 y RF-11 permanecen `En curso`
+  con `[NO VERIFICADO]` acotado (publicación real en ADLS y rollback/alias real
+  en ADLS/UC por gate rechazado, versión promovida y calibración T-13, deriva
+  no-baseline/segundo run real e `insertInto` sobre tabla existente, job
+  completo de 11 tareas/duración/fallo real T-14/T-15); RF-2 y RF-16 en
+  `En curso` actualizados; resto sin cambio. Coste: ~0,128 € estimados
+  (616,643 s × 0,75 €/h; techo parcial 0,35 € no superado; acumulado bloque B
+  T-07+T-08 ~0,443 € ≤ 0,70 €; factura real `[NO VERIFICADO]`, anotado en
+  `docs/costs.md`); deploy dev y metadatos UC 0 €. Commit atómico
+  `feat(cv): T-08 ...` y push de la rama a `origin/spec/017-cv-recommender`
+  (sin merge a `main`, sin tag ni borrado de rama). **Punto de parada del grupo
+  T-05..T-08:** revisar `git log -p` del grupo contra la spec activa; no iniciar
+  T-09 sin petición explícita de la persona. Traspasos: T-09 (retrieval/
+  ranking/salario con NumPy preferente; artefacto publicado ausente si gate
+  rechaza; `skill_distribution` como referencia de cobertura), T-11 (paridad
+  JS/copia pública), T-13 (runbook rollback/tabla/alertas, declaración en
+  `catalog_metadata`/`ops.json`, M-4/M-5, I-3, I-1, m-08-6/i-08-7..i-08-10,
+  calibración de umbrales/banco/cobertura), T-14 (`experiment_name`
+  compartido, job completo y prod con aprobación), T-15 (cierre/factura real).

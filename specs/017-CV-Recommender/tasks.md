@@ -272,7 +272,7 @@
     parcial **0,35 €**; estimado ~0,25–0,30 €; medir y anotar).
   - **Estimación:** 4–5 h.
 
-- [ ] **T-08 — Monitorización, deriva, rollback y dev run #2**
+- [x] **T-08 — Monitorización, deriva, rollback y dev run #2**
   - **Objetivo:** hacer observable el sistema y poder volver atrás; cerrar el
     bucle MLOps con evidencia real.
   - **Qué se hace y qué aprendes:**

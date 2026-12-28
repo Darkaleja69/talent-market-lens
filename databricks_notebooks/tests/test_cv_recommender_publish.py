@@ -21,6 +21,7 @@ import pytest
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from cv_recommender import (  # noqa: E402
+    cli,
     contract,
     evaluate,
     features,
@@ -1451,3 +1452,747 @@ def test_meta_evidence_has_no_secrets_or_absolute_paths_when_present():
     assert not re.search(r"(?i)Bearer\s+", text)
     assert not re.search(r"[A-Za-z0-9._%+\-]+@[A-Za-z0-9.\-]+\.[A-Za-z]{2,}", text)
     assert "dapi" not in text.lower()
+
+
+# --- Rollback (T-08) -------------------------------------------------------
+ROLLBACK_THIRD_VERSION = "v20261216-12345678"
+
+
+def _publish_v1_and_v2(env, tmp_path):
+    storage = publish.FileSystemPublicationStorage(tmp_path)
+    first = publish.publish_versioned(
+        env.result,
+        storage=storage,
+        config=env.contract_config,
+        export_prefix=EXPORT_PREFIX,
+        previous_version=None,
+        today=TODAY,
+    )
+    second_result = _published_artifact(
+        env.result,
+        model_version=SECOND_VERSION,
+        ranking_bm25=0.5,
+    )
+    # v2 is literally worse than v1: lower recall and MRR (i-08-3).
+    second_result = _with_metrics(second_result, recall_at_10=0.5, mrr=0.5)
+    second = publish.publish_versioned(
+        second_result,
+        storage=storage,
+        config=env.contract_config,
+        export_prefix=EXPORT_PREFIX,
+        previous_version=first.model_version,
+        today=TODAY,
+    )
+    assert second.version_created is True
+    return storage, first, second, second_result
+
+
+def test_rollback_republishes_v1_bytes_latest_and_keeps_v2_versioned(env, tmp_path):
+    storage, first, second, _second_result = _publish_v1_and_v2(env, tmp_path)
+    files_before = _file_map(tmp_path)
+    public_rel = publish.public_artifact_path(env.contract_config, EXPORT_PREFIX)
+    latest_rel = publish.latest_path(env.contract_config)
+    v1_artifact = storage.read_bytes(first.versioned_artifact_path)
+    v1_meta = storage.read_bytes(first.versioned_meta_path)
+    v2_artifact = storage.read_bytes(second.versioned_artifact_path)
+    v2_meta = storage.read_bytes(second.versioned_meta_path)
+    assert files_before[public_rel] == v2_artifact
+    latest_v2 = contract.loads_strict(storage.read_bytes(latest_rel).decode("utf-8"))
+    assert latest_v2["model_version"] == SECOND_VERSION
+
+    outcome = publish.rollback_to_version(
+        first.model_version,
+        storage=storage,
+        config=env.contract_config,
+        export_prefix=EXPORT_PREFIX,
+        today=TODAY,
+    )
+    assert outcome.model_version == first.model_version
+    assert outcome.gate_status == "promoted"
+    assert outcome.previous_version == SECOND_VERSION
+    assert outcome.content_sha256 == first.content_sha256
+    assert outcome.artifact_sha256 == first.artifact_sha256
+    assert outcome.size_bytes == first.size_bytes
+    assert outcome.data_date == TRAIN_DATA_DATE
+    assert outcome.public_updated is True
+    assert outcome.latest_updated is True
+    assert outcome.latest_recreated is False
+    assert outcome.alias_requested is False
+    assert outcome.alias_updated is False
+    assert outcome.alias_error is None
+    assert storage.read_bytes(public_rel) == v1_artifact
+    assert storage.read_bytes(first.versioned_artifact_path) == v1_artifact
+    assert storage.read_bytes(first.versioned_meta_path) == v1_meta
+    assert storage.read_bytes(second.versioned_artifact_path) == v2_artifact
+    assert storage.read_bytes(second.versioned_meta_path) == v2_meta
+    latest_v1 = contract.loads_strict(storage.read_bytes(latest_rel).decode("utf-8"))
+    meta_v1 = contract.loads_strict(v1_meta.decode("utf-8"))
+    meta_v2 = contract.loads_strict(v2_meta.decode("utf-8"))
+    assert meta_v2["metrics"]["recall_at_10"] < meta_v1["metrics"]["recall_at_10"]
+    assert meta_v2["metrics"]["mrr"] < meta_v1["metrics"]["mrr"]
+    assert latest_v1 == publish.build_latest(meta_v1, env.contract_config)
+    assert latest_v1["model_version"] == first.model_version
+    assert publish.validate_latest_pointer(latest_v1, env.contract_config) == []
+    assert set(_file_map(tmp_path)) == set(files_before)
+    assert "gold/web_export_dev/meta.json" not in _file_map(tmp_path)
+    champion = publish.load_champion_from_storage(
+        storage, env.contract_config, today=TODAY
+    )
+    assert champion is not None
+    assert champion.version == first.model_version
+    assert champion.artifact_bytes == v1_artifact
+
+    again = publish.rollback_to_version(
+        first.model_version,
+        storage=storage,
+        config=env.contract_config,
+        export_prefix=EXPORT_PREFIX,
+        today=TODAY,
+    )
+    assert again.public_updated is False
+    assert again.latest_updated is False
+    assert again.latest_recreated is False
+    assert again.previous_version == first.model_version
+    assert storage.read_bytes(public_rel) == v1_artifact
+    assert storage.read_bytes(latest_rel) == contract.canonical_json_bytes(latest_v1)
+
+
+def test_rollback_missing_and_incomplete_version_raise_controlled_errors(env, tmp_path):
+    storage, first, second, _second_result = _publish_v1_and_v2(env, tmp_path)
+    files_before = _file_map(tmp_path)
+    public_rel = publish.public_artifact_path(env.contract_config, EXPORT_PREFIX)
+    latest_rel = publish.latest_path(env.contract_config)
+
+    with pytest.raises(publish.PublishError) as missing:
+        publish.rollback_to_version(
+            ROLLBACK_THIRD_VERSION,
+            storage=storage,
+            config=env.contract_config,
+            export_prefix=EXPORT_PREFIX,
+            today=TODAY,
+        )
+    assert "no existe" in str(missing.value)
+    assert not isinstance(missing.value, publish.PublicationConflictError)
+    assert _file_map(tmp_path) == files_before
+    assert storage.read_bytes(public_rel) == storage.read_bytes(
+        second.versioned_artifact_path
+    )
+    assert contract.loads_strict(storage.read_bytes(latest_rel).decode("utf-8"))[
+        "model_version"
+    ] == SECOND_VERSION
+
+    partial_artifact = publish.versioned_artifact_path(
+        env.contract_config, ROLLBACK_THIRD_VERSION
+    )
+    storage.write_bytes(partial_artifact, storage.read_bytes(first.versioned_artifact_path))
+    with pytest.raises(publish.PublicationConflictError) as incomplete:
+        publish.rollback_to_version(
+            ROLLBACK_THIRD_VERSION,
+            storage=storage,
+            config=env.contract_config,
+            export_prefix=EXPORT_PREFIX,
+            today=TODAY,
+        )
+    assert "incompleta" in str(incomplete.value)
+    assert storage.read_bytes(public_rel) == storage.read_bytes(
+        second.versioned_artifact_path
+    )
+    assert contract.loads_strict(storage.read_bytes(latest_rel).decode("utf-8"))[
+        "model_version"
+    ] == SECOND_VERSION
+
+
+def test_rollback_corrupt_or_incoherent_version_is_rejected_without_changes(env, tmp_path):
+    storage, first, second, _second_result = _publish_v1_and_v2(env, tmp_path)
+    public_rel = publish.public_artifact_path(env.contract_config, EXPORT_PREFIX)
+    latest_rel = publish.latest_path(env.contract_config)
+    v1_artifact_path = first.versioned_artifact_path
+    v1_meta_path = first.versioned_meta_path
+    v1_artifact = storage.read_bytes(v1_artifact_path)
+    v1_meta = storage.read_bytes(v1_meta_path)
+    v2_artifact = storage.read_bytes(second.versioned_artifact_path)
+    v2_latest = storage.read_bytes(latest_rel)
+
+    storage.write_bytes(v1_artifact_path, v1_artifact + b"\n")
+    with pytest.raises(publish.PublicationConflictError) as corrupt:
+        publish.rollback_to_version(
+            first.model_version,
+            storage=storage,
+            config=env.contract_config,
+            export_prefix=EXPORT_PREFIX,
+            today=TODAY,
+        )
+    assert "versión publicada inválida" in str(corrupt.value)
+    assert storage.read_bytes(public_rel) == v2_artifact
+    assert storage.read_bytes(latest_rel) == v2_latest
+    storage.write_bytes(v1_artifact_path, v1_artifact)
+
+    meta = contract.loads_strict(v1_meta.decode("utf-8"))
+    meta["metrics"] = dict(meta["metrics"])
+    meta["metrics"]["recall_at_10"] = 999.0
+    storage.write_bytes(v1_meta_path, contract.canonical_json_bytes(meta))
+    with pytest.raises(publish.PublicationConflictError) as tampered:
+        publish.rollback_to_version(
+            first.model_version,
+            storage=storage,
+            config=env.contract_config,
+            export_prefix=EXPORT_PREFIX,
+            today=TODAY,
+        )
+    assert "gate_metrics" in str(tampered.value)
+    assert storage.read_bytes(public_rel) == v2_artifact
+    assert storage.read_bytes(latest_rel) == v2_latest
+
+    meta = contract.loads_strict(v1_meta.decode("utf-8"))
+    meta["gate_status"] = "challenger"
+    storage.write_bytes(v1_meta_path, contract.canonical_json_bytes(meta))
+    with pytest.raises(publish.PublicationConflictError) as not_promoted:
+        publish.rollback_to_version(
+            first.model_version,
+            storage=storage,
+            config=env.contract_config,
+            export_prefix=EXPORT_PREFIX,
+            today=TODAY,
+        )
+    assert "promovida" in str(not_promoted.value)
+    assert storage.read_bytes(public_rel) == v2_artifact
+    assert storage.read_bytes(latest_rel) == v2_latest
+    storage.write_bytes(v1_meta_path, v1_meta)
+
+
+def test_rollback_restores_missing_latest_and_public_copy(env, tmp_path):
+    storage = publish.FileSystemPublicationStorage(tmp_path)
+    first = publish.publish_versioned(
+        env.result,
+        storage=storage,
+        config=env.contract_config,
+        export_prefix=EXPORT_PREFIX,
+        today=TODAY,
+    )
+    v1_artifact = storage.read_bytes(first.versioned_artifact_path)
+    public_rel = publish.public_artifact_path(env.contract_config, EXPORT_PREFIX)
+    latest_rel = publish.latest_path(env.contract_config)
+    (tmp_path / public_rel).unlink()
+    (tmp_path / latest_rel).unlink()
+    assert publish.load_champion_from_storage(
+        storage, env.contract_config, today=TODAY
+    ) is None
+
+    outcome = publish.rollback_to_version(
+        first.model_version,
+        storage=storage,
+        config=env.contract_config,
+        export_prefix=EXPORT_PREFIX,
+        today=TODAY,
+    )
+    assert outcome.latest_recreated is True
+    assert outcome.latest_updated is True
+    assert outcome.public_updated is True
+    assert outcome.previous_version is None
+    assert storage.read_bytes(public_rel) == v1_artifact
+    champion = publish.load_champion_from_storage(
+        storage, env.contract_config, today=TODAY
+    )
+    assert champion is not None
+    assert champion.version == first.model_version
+    assert champion.artifact_bytes == v1_artifact
+
+    again = publish.rollback_to_version(
+        first.model_version,
+        storage=storage,
+        config=env.contract_config,
+        export_prefix=EXPORT_PREFIX,
+        today=TODAY,
+    )
+    assert again.latest_recreated is False
+    assert again.latest_updated is False
+    assert again.public_updated is False
+
+
+def test_rollback_alias_setter_optional_reported_and_fail_soft(env, tmp_path):
+    storage, first, _second, _second_result = _publish_v1_and_v2(env, tmp_path)
+    calls = []
+
+    def ok_alias(version):
+        calls.append(version)
+        return "champion"
+
+    outcome = publish.rollback_to_version(
+        first.model_version,
+        storage=storage,
+        config=env.contract_config,
+        export_prefix=EXPORT_PREFIX,
+        today=TODAY,
+        alias_setter=ok_alias,
+    )
+    assert calls == [first.model_version]
+    assert outcome.alias_requested is True
+    assert outcome.alias_updated is True
+    assert outcome.alias_error is None
+    assert outcome.to_dict()["alias_updated"] is True
+    assert outcome.public_updated is True
+    assert outcome.latest_updated is True
+
+    other_root = tmp_path / "failing"
+    storage2, first2, _second2, _second_result2 = _publish_v1_and_v2(env, other_root)
+
+    def failing_alias(version):
+        raise RuntimeError("SYNTHETIC_SECRET_MARKER /Users/synthetic/private token")
+
+    outcome2 = publish.rollback_to_version(
+        first2.model_version,
+        storage=storage2,
+        config=env.contract_config,
+        export_prefix=EXPORT_PREFIX,
+        today=TODAY,
+        alias_setter=failing_alias,
+    )
+    assert outcome2.alias_requested is True
+    assert outcome2.alias_updated is False
+    assert outcome2.alias_error == "error en alias champion (RuntimeError)"
+    assert "SYNTHETIC_SECRET_MARKER" not in json.dumps(outcome2.to_dict())
+    assert "/Users/" not in json.dumps(outcome2.to_dict())
+    assert outcome2.public_updated is True
+    assert outcome2.latest_updated is True
+    assert storage2.read_bytes(
+        publish.public_artifact_path(env.contract_config, EXPORT_PREFIX)
+    ) == storage2.read_bytes(first2.versioned_artifact_path)
+
+
+def test_rollback_cli_offline_success_json_and_exit_codes(env, tmp_path, capsys):
+    storage, first, second, _second_result = _publish_v1_and_v2(env, tmp_path)
+    public_rel = publish.public_artifact_path(env.contract_config, EXPORT_PREFIX)
+    latest_rel = publish.latest_path(env.contract_config)
+    v1_artifact = storage.read_bytes(first.versioned_artifact_path)
+
+    rc = cli.main(
+        [
+            "rollback",
+            "--version",
+            first.model_version,
+            "--storage-root",
+            str(tmp_path),
+            "--config-dir",
+            str(PACKAGE_DIR),
+            "--export-prefix",
+            EXPORT_PREFIX,
+        ]
+    )
+    captured = capsys.readouterr()
+    assert rc == 0
+    assert "Rollback completado" in captured.out
+    assert first.model_version in captured.out
+    assert "versión previa en latest=" + SECOND_VERSION in captured.out
+    assert storage.read_bytes(public_rel) == v1_artifact
+    assert contract.loads_strict(storage.read_bytes(latest_rel).decode("utf-8"))[
+        "model_version"
+    ] == first.model_version
+
+    rc = cli.main(
+        [
+            "rollback",
+            "--version",
+            first.model_version,
+            "--storage-root",
+            str(tmp_path),
+            "--config-dir",
+            str(PACKAGE_DIR),
+            "--export-prefix",
+            EXPORT_PREFIX,
+            "--json",
+        ]
+    )
+    captured = capsys.readouterr()
+    assert rc == 0
+    payload = json.loads(captured.out.strip().splitlines()[-1])
+    assert payload["model_version"] == first.model_version
+    assert payload["public_updated"] is False
+    assert payload["latest_updated"] is False
+    assert payload["previous_version"] == first.model_version
+    assert payload["alias_requested"] is False
+
+    before_missing = _file_map(tmp_path)
+    rc = cli.main(
+        [
+            "rollback",
+            "--version",
+            ROLLBACK_THIRD_VERSION,
+            "--storage-root",
+            str(tmp_path),
+            "--config-dir",
+            str(PACKAGE_DIR),
+            "--export-prefix",
+            EXPORT_PREFIX,
+        ]
+    )
+    captured = capsys.readouterr()
+    assert rc == 1
+    assert "Rollback rechazado" in captured.err
+    assert "no existe" in captured.err
+    assert _file_map(tmp_path) == before_missing
+
+    rc = cli.main(
+        [
+            "rollback",
+            "--version",
+            "not-a-version",
+            "--storage-root",
+            str(tmp_path),
+            "--config-dir",
+            str(PACKAGE_DIR),
+            "--export-prefix",
+            EXPORT_PREFIX,
+        ]
+    )
+    captured = capsys.readouterr()
+    assert rc == 2
+    assert "Rollback imposible" in captured.err
+
+    rc = cli.main(
+        [
+            "rollback",
+            "--version",
+            first.model_version,
+            "--storage-root",
+            str(tmp_path),
+            "--config-dir",
+            str(tmp_path / "missing-config"),
+            "--export-prefix",
+            EXPORT_PREFIX,
+        ]
+    )
+    captured = capsys.readouterr()
+    assert rc == 2
+    assert "Rollback imposible" in captured.err
+
+    rc = cli.main(
+        [
+            "rollback",
+            "--version",
+            first.model_version,
+            "--storage-root",
+            str(tmp_path),
+            "--config-dir",
+            str(PACKAGE_DIR),
+            "--export-prefix",
+            "/absolute/prefix",
+        ]
+    )
+    captured = capsys.readouterr()
+    assert rc == 2
+    assert "Rollback imposible" in captured.err
+
+    rc = cli.main(["validate", "--config-dir", str(PACKAGE_DIR)])
+    captured = capsys.readouterr()
+    assert rc == 0
+    assert "Contrato válido" in captured.out
+
+
+def test_rollback_cli_corrupt_version_exits_one_without_changes(env, tmp_path, capsys):
+    storage, first, _second, _second_result = _publish_v1_and_v2(env, tmp_path)
+    meta_path = tmp_path / first.versioned_meta_path
+    meta = contract.loads_strict(meta_path.read_text(encoding="utf-8"))
+    meta["metrics"] = dict(meta["metrics"])
+    meta["metrics"]["mrr"] = 99.0
+    meta_path.write_bytes(contract.canonical_json_bytes(meta))
+    before = _file_map(tmp_path)
+    rc = cli.main(
+        [
+            "rollback",
+            "--version",
+            first.model_version,
+            "--storage-root",
+            str(tmp_path),
+            "--config-dir",
+            str(PACKAGE_DIR),
+            "--export-prefix",
+            EXPORT_PREFIX,
+        ]
+    )
+    captured = capsys.readouterr()
+    assert rc == 1
+    assert "Rollback rechazado" in captured.err
+    assert "gate_metrics" in captured.err
+    assert _file_map(tmp_path) == before
+
+
+# --- Rollback fix-pass tests (T-08 corrections) ----------------------------
+REGISTRY_MODEL_NAME = "job_offers_dev.ops.talent_market_lens_cv_recommender"
+
+
+class _FailLatestStorage:
+    def __init__(self, delegate, fail_path, *, corrupt_fail=False):
+        self.delegate = delegate
+        self.fail_path = fail_path
+        self.corrupt_fail = corrupt_fail
+        self.write_attempts = []
+
+    def exists(self, path):
+        return self.delegate.exists(path)
+
+    def read_bytes(self, path):
+        return self.delegate.read_bytes(path)
+
+    def write_bytes(self, path, data):
+        self.write_attempts.append(path)
+        if path == self.fail_path:
+            if self.corrupt_fail:
+                self.delegate.write_bytes(path, b"{partial")
+            raise publish.StorageError("fallo simulado al escribir latest")
+        self.delegate.write_bytes(path, data)
+
+
+def test_rollback_restores_previous_state_when_latest_write_fails(env, tmp_path):
+    base = tmp_path / "base"
+    storage, first, second, _second_result = _publish_v1_and_v2(env, base)
+    public_rel = publish.public_artifact_path(env.contract_config, EXPORT_PREFIX)
+    latest_rel = publish.latest_path(env.contract_config)
+    files_before = _file_map(base)
+    public_v2 = storage.read_bytes(public_rel)
+    latest_v2 = storage.read_bytes(latest_rel)
+    assert public_v2 == storage.read_bytes(second.versioned_artifact_path)
+
+    failing = _FailLatestStorage(storage, latest_rel)
+    with pytest.raises(publish.StorageError) as failed:
+        publish.rollback_to_version(
+            first.model_version,
+            storage=failing,
+            config=env.contract_config,
+            export_prefix=EXPORT_PREFIX,
+            today=TODAY,
+        )
+    message = str(failed.value)
+    assert "fallo al actualizar latest" in message
+    assert "copia pública: restaurada" in message
+    assert "latest: conservado el contenido previo" in message
+    assert str(tmp_path) not in message
+    assert "/Users/" not in message
+    assert not isinstance(failed.value, publish.PublicationConflictError)
+    assert _file_map(base) == files_before
+    assert storage.read_bytes(public_rel) == public_v2
+    assert storage.read_bytes(latest_rel) == latest_v2
+    assert contract.loads_strict(latest_v2.decode("utf-8"))["model_version"] == SECOND_VERSION
+    assert failing.write_attempts == [public_rel, latest_rel, public_rel]
+
+    corrupt_base = tmp_path / "corrupt"
+    storage2, first2, _second2, _second_result2 = _publish_v1_and_v2(env, corrupt_base)
+    public2_rel = publish.public_artifact_path(env.contract_config, EXPORT_PREFIX)
+    latest2_rel = publish.latest_path(env.contract_config)
+    public2_v2 = storage2.read_bytes(public2_rel)
+    failing2 = _FailLatestStorage(storage2, latest2_rel, corrupt_fail=True)
+    with pytest.raises(publish.StorageError) as failed2:
+        publish.rollback_to_version(
+            first2.model_version,
+            storage=failing2,
+            config=env.contract_config,
+            export_prefix=EXPORT_PREFIX,
+            today=TODAY,
+        )
+    message2 = str(failed2.value)
+    assert "copia pública: restaurada" in message2
+    assert "latest: restauración fallida (StorageError)" in message2
+    assert str(corrupt_base) not in message2
+    assert storage2.read_bytes(public2_rel) == public2_v2
+
+
+def test_rollback_rejects_artifact_gate_status_not_promoted(env, tmp_path):
+    storage, first, second, _second_result = _publish_v1_and_v2(env, tmp_path)
+    public_rel = publish.public_artifact_path(env.contract_config, EXPORT_PREFIX)
+    latest_rel = publish.latest_path(env.contract_config)
+    public_before = storage.read_bytes(public_rel)
+    latest_before = storage.read_bytes(latest_rel)
+    artifact = contract.loads_strict(
+        storage.read_bytes(first.versioned_artifact_path).decode("utf-8")
+    )
+    artifact["gate_status"] = "challenger"
+    artifact["content_sha256"] = contract.content_hash(artifact)
+    tampered_bytes = contract.canonical_json_bytes(artifact)
+    meta = contract.loads_strict(
+        storage.read_bytes(first.versioned_meta_path).decode("utf-8")
+    )
+    meta["content_sha256"] = artifact["content_sha256"]
+    meta["artifact_sha256"] = hashlib.sha256(tampered_bytes).hexdigest()
+    meta["size_bytes"] = len(tampered_bytes)
+    assert meta["gate_status"] == "promoted"
+    storage.write_bytes(first.versioned_artifact_path, tampered_bytes)
+    storage.write_bytes(first.versioned_meta_path, contract.canonical_json_bytes(meta))
+
+    with pytest.raises(publish.PublicationConflictError) as rejected:
+        publish.rollback_to_version(
+            first.model_version,
+            storage=storage,
+            config=env.contract_config,
+            export_prefix=EXPORT_PREFIX,
+            today=TODAY,
+        )
+    message = str(rejected.value)
+    assert "artifact.gate_status" in message
+    assert "promovida" in message
+    assert storage.read_bytes(public_rel) == public_before
+    assert storage.read_bytes(latest_rel) == latest_before
+    assert storage.read_bytes(second.versioned_artifact_path) == public_before
+
+
+class _FakeRegistryClient:
+    def __init__(self, versions, runs):
+        self.versions = versions
+        self.runs = runs
+        self.filters = []
+        self.alias_calls = []
+
+    def search_model_versions(self, filter_string):
+        self.filters.append(filter_string)
+        return self.versions
+
+    def get_run(self, run_id):
+        if run_id not in self.runs:
+            raise RuntimeError("run no encontrado")
+        return SimpleNamespace(data=SimpleNamespace(params=self.runs[run_id]))
+
+    def set_registered_model_alias(self, model_name, alias, version):
+        self.alias_calls.append((model_name, alias, version))
+
+
+def test_rollback_alias_setter_resolves_registry_version_and_fail_soft(
+    env, tmp_path
+):
+    versions = [
+        SimpleNamespace(version=2, run_id="run-v2"),
+        SimpleNamespace(version=3, run_id="run-v3"),
+        {"version": 4, "run_id": "run-v4"},
+    ]
+    params = {
+        "run-v2": {"model_version": "v20261216-aaaaaaaa"},
+        "run-v3": {"model_version": "v20261216-bbbbbbbb"},
+        "run-v4": {"model_version": "v20261216-cccccccc"},
+    }
+    assert (
+        publish.resolve_registry_version(
+            "v20261216-bbbbbbbb",
+            list_versions=lambda: versions,
+            get_run_params=lambda run_id: params[run_id],
+        )
+        == "3"
+    )
+    with pytest.raises(publish.PublishError):
+        publish.resolve_registry_version(
+            "v20261216-deadbeef",
+            list_versions=lambda: versions,
+            get_run_params=lambda run_id: params[run_id],
+        )
+    with pytest.raises(publish.PublishError):
+        publish.resolve_registry_version(
+            "v20261216-bbbbbbbb",
+            list_versions=lambda: [
+                SimpleNamespace(version=3, run_id="run-v3"),
+                SimpleNamespace(version=5, run_id="run-v5"),
+            ],
+            get_run_params=lambda run_id: {"model_version": "v20261216-bbbbbbbb"},
+        )
+    with pytest.raises(publish.PublishError):
+        publish.resolve_registry_version(
+            "v20261216-bbbbbbbb",
+            list_versions=lambda: [SimpleNamespace(version="abc", run_id="run-v3")],
+            get_run_params=lambda run_id: {"model_version": "v20261216-bbbbbbbb"},
+        )
+    with pytest.raises(publish.PublishError):
+        publish.resolve_registry_version(
+            "v20261216-bbbbbbbb",
+            list_versions=lambda: [SimpleNamespace(version=3, run_id="run-v3")],
+            get_run_params=lambda run_id: (_ for _ in ()).throw(RuntimeError("boom")),
+        )
+    with pytest.raises(publish.PublishError):
+        publish.resolve_registry_version(
+            "",
+            list_versions=lambda: versions,
+            get_run_params=lambda run_id: params[run_id],
+        )
+
+    storage, first, second, _second_result = _publish_v1_and_v2(env, tmp_path)
+    client = _FakeRegistryClient(
+        versions=[
+            SimpleNamespace(version=3, run_id="run-first"),
+            SimpleNamespace(version=4, run_id="run-second"),
+            SimpleNamespace(version=5, run_id="run-other"),
+        ],
+        runs={
+            "run-first": {"model_version": first.model_version},
+            "run-second": {"model_version": second.model_version},
+            "run-other": {"model_version": "v20261216-99999999"},
+        },
+    )
+    setter = publish.build_champion_alias_setter(client, REGISTRY_MODEL_NAME)
+    outcome = publish.rollback_to_version(
+        first.model_version,
+        storage=storage,
+        config=env.contract_config,
+        export_prefix=EXPORT_PREFIX,
+        today=TODAY,
+        alias_setter=setter,
+    )
+    assert outcome.alias_requested is True
+    assert outcome.alias_updated is True
+    assert outcome.alias_error is None
+    assert client.filters == ["name='%s'" % REGISTRY_MODEL_NAME]
+    assert client.alias_calls == [(REGISTRY_MODEL_NAME, "champion", "3")]
+    assert all(call[2].isdigit() for call in client.alias_calls)
+    assert outcome.public_updated is True
+    assert outcome.latest_updated is True
+
+    missing_client = _FakeRegistryClient(
+        versions=[SimpleNamespace(version=4, run_id="run-second")],
+        runs={"run-second": {"model_version": second.model_version}},
+    )
+    missing_setter = publish.build_champion_alias_setter(
+        missing_client, REGISTRY_MODEL_NAME
+    )
+    missing_outcome = publish.rollback_to_version(
+        first.model_version,
+        storage=storage,
+        config=env.contract_config,
+        export_prefix=EXPORT_PREFIX,
+        today=TODAY,
+        alias_setter=missing_setter,
+    )
+    assert missing_outcome.alias_requested is True
+    assert missing_outcome.alias_updated is False
+    assert missing_outcome.alias_error == (
+        "no hay versión del registro para el model_version indicado"
+    )
+    assert missing_client.alias_calls == []
+    assert features.scan_forbidden_content(
+        {"alias_error": missing_outcome.alias_error}
+    ) == []
+
+
+def test_rollback_alias_error_is_sanitized_for_cv_recommender_exception(env, tmp_path):
+    storage, first, _second, _second_result = _publish_v1_and_v2(env, tmp_path)
+
+    def sensitive_alias(version):
+        raise publish.PublishError(
+            "fallo SYNTHETIC_USER@EXAMPLE.COM /Users/synthetic/private token=abc"
+        )
+
+    outcome = publish.rollback_to_version(
+        first.model_version,
+        storage=storage,
+        config=env.contract_config,
+        export_prefix=EXPORT_PREFIX,
+        today=TODAY,
+        alias_setter=sensitive_alias,
+    )
+    assert outcome.alias_requested is True
+    assert outcome.alias_updated is False
+    assert outcome.alias_error == "error en alias champion (PublishError)"
+    payload = json.dumps(outcome.to_dict(), ensure_ascii=False)
+    for marker in (
+        "SYNTHETIC_USER",
+        "@",
+        "/Users/",
+        "synthetic/private",
+        "token=abc",
+    ):
+        assert marker not in payload
+    assert features.scan_forbidden_content({"alias_error": outcome.alias_error}) == []
+    assert outcome.public_updated is True
+    assert outcome.latest_updated is True

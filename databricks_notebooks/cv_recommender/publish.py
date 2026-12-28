@@ -193,6 +193,50 @@ class PublicationOutcome:
 
 
 @dataclass(frozen=True)
+class RollbackOutcome:
+    """Result of republicating a versioned artifact as the public champion."""
+
+    model_version: str
+    gate_status: str
+    previous_version: str | None
+    content_sha256: str
+    artifact_sha256: str
+    size_bytes: int
+    data_date: str
+    public_updated: bool
+    latest_updated: bool
+    latest_recreated: bool
+    alias_requested: bool
+    alias_updated: bool
+    alias_error: str | None
+    versioned_artifact_path: str
+    versioned_meta_path: str
+    public_artifact_path: str
+    latest_path: str
+
+    def to_dict(self) -> dict:
+        return {
+            "model_version": self.model_version,
+            "gate_status": self.gate_status,
+            "previous_version": self.previous_version,
+            "content_sha256": self.content_sha256,
+            "artifact_sha256": self.artifact_sha256,
+            "size_bytes": self.size_bytes,
+            "data_date": self.data_date,
+            "public_updated": self.public_updated,
+            "latest_updated": self.latest_updated,
+            "latest_recreated": self.latest_recreated,
+            "alias_requested": self.alias_requested,
+            "alias_updated": self.alias_updated,
+            "alias_error": self.alias_error,
+            "versioned_artifact_path": self.versioned_artifact_path,
+            "versioned_meta_path": self.versioned_meta_path,
+            "public_artifact_path": self.public_artifact_path,
+            "latest_path": self.latest_path,
+        }
+
+
+@dataclass(frozen=True)
 class BuildOutcome:
     """Fail-soft outcome of one training + tracking + gate + publication run."""
 
@@ -694,8 +738,17 @@ def _published_pair_errors(
             errors.append(
                 "coherencia: metrics de meta.json no coincide con gate_metrics del artefacto"
             )
-    if not errors and isinstance(meta, dict) and meta.get("gate_status") != GATE_STATUS_PROMOTED:
-        errors.append("meta.gate_status: una versión publicada debe estar promovida")
+    if not errors and isinstance(artifact, dict) and isinstance(meta, dict):
+        if artifact.get("gate_status") != GATE_STATUS_PROMOTED:
+            errors.append(
+                "artifact.gate_status: una versión publicada debe estar promovida"
+            )
+        elif meta.get("gate_status") != GATE_STATUS_PROMOTED:
+            errors.append("meta.gate_status: una versión publicada debe estar promovida")
+        elif artifact.get("gate_status") != meta.get("gate_status"):
+            errors.append(
+                "coherencia: gate_status del artefacto y de meta.json no coincide"
+            )
     return errors
 
 
@@ -713,27 +766,28 @@ def _champion_from_pair(
     *,
     today: dt.date | dt.datetime | str | None,
     source: str,
+    label: str = "versión campeona inválida",
 ) -> ChampionRecord:
     errors = _published_pair_errors(artifact, meta, artifact_bytes, config, today)
     if errors:
-        raise ChampionError(_format_validation_errors("versión campeona inválida", errors))
+        raise ChampionError(_format_validation_errors(label, errors))
     assert isinstance(artifact, dict) and isinstance(meta, dict)
     if artifact.get("model_version") != version or meta.get("model_version") != version:
-        raise ChampionError("versión campeona inválida: model_version no coincide con la versión")
+        raise ChampionError(f"{label}: model_version no coincide con la versión")
     artifact_hash = hashlib.sha256(artifact_bytes).hexdigest()
     if meta.get("content_sha256") != artifact.get("content_sha256"):
-        raise ChampionError("versión campeona inválida: content_sha256 incoherente")
+        raise ChampionError(f"{label}: content_sha256 incoherente")
     if meta.get("artifact_sha256") != artifact_hash:
-        raise ChampionError("versión campeona inválida: artifact_sha256 incoherente")
+        raise ChampionError(f"{label}: artifact_sha256 incoherente")
     if meta.get("size_bytes") != len(artifact_bytes):
-        raise ChampionError("versión campeona inválida: size_bytes incoherente")
+        raise ChampionError(f"{label}: size_bytes incoherente")
     metrics = meta.get("metrics")
     if not isinstance(metrics, dict) or not metrics:
-        raise ChampionError("versión campeona inválida: metrics ausente")
+        raise ChampionError(f"{label}: metrics ausente")
     gate_metrics = artifact.get("gate_metrics")
     if not _numeric_metrics_equal(gate_metrics, metrics):
         raise ChampionError(
-            "versión campeona inválida: metrics de meta.json no coincide con gate_metrics"
+            f"{label}: metrics de meta.json no coincide con gate_metrics"
         )
     return ChampionRecord(
         version=version,
@@ -1279,6 +1333,297 @@ def publish_versioned(
     )
 
 
+# --- Rollback --------------------------------------------------------------
+def _registry_field(item: Any, name: str) -> Any:
+    if isinstance(item, Mapping):
+        return item.get(name)
+    return getattr(item, name, None)
+
+
+def _registry_run_params(client: Any, run_id: str) -> Mapping[str, Any]:
+    run = client.get_run(run_id)
+    data = _registry_field(run, "data")
+    params = _registry_field(data, "params") if data is not None else None
+    return params if isinstance(params, Mapping) else {}
+
+
+def resolve_registry_version(
+    model_version: Any,
+    *,
+    list_versions: Callable[[], Sequence[Any]],
+    get_run_params: Callable[[str], Mapping[str, Any]],
+) -> str:
+    """Resolve the numeric registry version registered for ``model_version``.
+
+    Artifact ``model_version`` values (``vYYYYMMDD-xxxxxxxx``) are semantic
+    hashes while MLflow/UC model aliases operate on the numeric registry
+    version (``"3"``, ``"4"``...). The resolver walks the registered model
+    versions, reads the ``model_version`` param of each version's run and
+    returns the unique numeric registry version. Any missing, ambiguous or
+    non-numeric match raises a controlled ``PublishError`` so the alias is
+    never moved to an arbitrary version.
+    """
+    if not isinstance(model_version, str) or not model_version.strip():
+        raise PublishError("model_version inválida para resolver la versión del registro")
+    target = model_version.strip()
+    try:
+        versions = list_versions()
+    except Exception:
+        raise PublishError("no se pudieron listar las versiones del registro") from None
+    if versions is None:
+        versions = ()
+    matches: list[str] = []
+    for item in versions:
+        raw_version = _registry_field(item, "version")
+        if raw_version is None or isinstance(raw_version, bool):
+            raise PublishError("versión del registro inválida")
+        registry_version = str(raw_version).strip()
+        if not registry_version.isdigit():
+            raise PublishError("versión del registro no numérica")
+        run_id = _registry_field(item, "run_id")
+        if run_id is None or not str(run_id).strip():
+            continue
+        try:
+            params = get_run_params(str(run_id).strip())
+        except Exception:
+            raise PublishError(
+                "no se pudieron leer los parámetros del run registrado"
+            ) from None
+        if not isinstance(params, Mapping):
+            continue
+        candidate = params.get("model_version")
+        if isinstance(candidate, str) and candidate.strip() == target:
+            matches.append(registry_version)
+    if not matches:
+        raise PublishError("no hay versión del registro para el model_version indicado")
+    if len(matches) > 1:
+        raise PublishError(
+            "más de una versión del registro coincide con el model_version indicado"
+        )
+    return matches[0]
+
+
+def build_champion_alias_setter(
+    client: Any,
+    model_name: str,
+    *,
+    alias: str = "champion",
+) -> Callable[[str], str]:
+    """Build an alias setter resolving the artifact ``model_version`` to the
+    numeric registry version before calling ``set_registered_model_alias``."""
+
+    def _set_alias(model_version: str) -> str:
+        registry_version = resolve_registry_version(
+            model_version,
+            list_versions=lambda: client.search_model_versions(
+                "name='%s'" % model_name
+            ),
+            get_run_params=lambda run_id: _registry_run_params(client, run_id),
+        )
+        client.set_registered_model_alias(model_name, alias, registry_version)
+        return registry_version
+
+    return _set_alias
+
+
+def _rollback_restore_state(
+    storage: PublicationStorage,
+    path: str,
+    previous_bytes: bytes | None,
+    *,
+    existed: bool,
+    label: str,
+) -> str:
+    """Best-effort restore of one publication file; returns a safe status note."""
+    try:
+        current_exists = bool(storage.exists(path))
+        current_bytes = bytes(storage.read_bytes(path)) if current_exists else None
+    except Exception:
+        current_exists = None
+        current_bytes = None
+    if previous_bytes is None:
+        if not existed:
+            if current_exists:
+                return f"{label}: no existía antes y el almacén no permite eliminarlo"
+            return f"{label}: sin cambios (no existía)"
+        return f"{label}: sin copia previa recuperable"
+    if current_bytes == previous_bytes:
+        return f"{label}: conservado el contenido previo"
+    try:
+        _write_verified(storage, path, previous_bytes)
+    except Exception as exc:
+        return f"{label}: restauración fallida ({type(exc).__name__})"
+    return f"{label}: restaurada"
+
+
+def rollback_to_version(
+    version: str,
+    *,
+    storage: PublicationStorage,
+    config: Mapping[str, Any],
+    export_prefix: str,
+    today: dt.date | dt.datetime | str | None = None,
+    clock: Callable[[], Any] | None = None,
+    alias_setter: Callable[[str], Any] | None = None,
+) -> RollbackOutcome:
+    """Republish a versioned copy as the public champion (offline, idempotent).
+
+    Reads ``gold/recommender_model/<version>/recommender.json`` and ``meta.json``
+    from the injected storage, validates the pair with the same contract/schema/
+    denylist/hash/metric-coherence rules used for champion resolution, writes the
+    byte-identical public copy at ``${var.export_prefix}/recommender.json`` and
+    updates the logical ``latest.json`` pointer. Other versions and the
+    versioned files of the target version are never modified. A missing
+    ``latest.json`` is restored from the versioned ``meta.json`` (verifier I-4).
+    Both previous public and ``latest`` bytes are kept before writing; if the
+    ``latest`` update fails after the public write, a best-effort restore puts
+    the previous state back and a controlled ``StorageError`` reports the
+    outcome (verifier m-08-1).
+    The optional ``alias_setter(model_version)`` callable receives the artifact
+    version after a verified write; cluster callers must map it to the numeric
+    registry version (``build_champion_alias_setter``) and any alias failure is
+    reported in ``alias_error`` (sanitized) without failing the rollback.
+    Freshness uses the real/injected UTC date.
+    """
+    if storage is None:
+        raise PublishError("almacén de publicación no configurado")
+    if not isinstance(config, Mapping):
+        raise PublishError("configuración del contrato inválida")
+    target_version = _validate_version(version, config)
+    resolved_today = _resolve_today(today, clock)
+    artifact_rel = versioned_artifact_path(config, target_version)
+    meta_rel = versioned_meta_path(config, target_version)
+    public_rel = public_artifact_path(config, export_prefix)
+    latest_rel = latest_path(config)
+    artifact_exists = storage.exists(artifact_rel)
+    meta_exists = storage.exists(meta_rel)
+    if not artifact_exists and not meta_exists:
+        raise PublishError(f"la versión {target_version} no existe en la publicación")
+    if artifact_exists != meta_exists:
+        raise PublicationConflictError(
+            f"la versión {target_version} está incompleta en la publicación"
+        )
+    try:
+        artifact_bytes = bytes(storage.read_bytes(artifact_rel))
+        meta_bytes = bytes(storage.read_bytes(meta_rel))
+    except PublishError:
+        raise
+    except Exception:
+        raise StorageError(
+            f"no se pudo leer la versión {target_version} de la publicación"
+        ) from None
+    artifact = _parse_json_bytes(artifact_bytes, MODEL_FILENAME)
+    meta = _parse_json_bytes(meta_bytes, META_FILENAME)
+    try:
+        record = _champion_from_pair(
+            target_version,
+            artifact,
+            meta,
+            artifact_bytes,
+            config,
+            today=resolved_today,
+            source="rollback",
+            label="versión publicada inválida",
+        )
+    except ChampionError as exc:
+        raise PublicationConflictError(str(exc)) from None
+
+    latest_payload = build_latest(record.meta, config)
+    latest_bytes = contract.canonical_json_bytes(latest_payload)
+
+    public_existed = storage.exists(public_rel)
+    previous_public_bytes: bytes | None = None
+    if public_existed:
+        try:
+            previous_public_bytes = bytes(storage.read_bytes(public_rel))
+        except PublishError:
+            raise
+        except Exception:
+            raise StorageError(
+                f"no se pudo leer la copia pública previa de la versión {target_version}"
+            ) from None
+
+    latest_existed = storage.exists(latest_rel)
+    previous_latest_bytes: bytes | None = None
+    previous_latest_version: str | None = None
+    if latest_existed:
+        try:
+            previous_latest_bytes = bytes(storage.read_bytes(latest_rel))
+            pointer = _parse_json_bytes(previous_latest_bytes, LATEST_FILENAME)
+            if isinstance(pointer, dict) and isinstance(pointer.get("model_version"), str):
+                previous_latest_version = pointer["model_version"]
+        except Exception:
+            previous_latest_version = None
+
+    if public_existed and previous_public_bytes == artifact_bytes:
+        public_updated = False
+    else:
+        _write_verified(storage, public_rel, artifact_bytes)
+        public_updated = True
+
+    if latest_existed and previous_latest_bytes == latest_bytes:
+        latest_updated = False
+    else:
+        try:
+            _write_verified(storage, latest_rel, latest_bytes)
+        except PublishError:
+            notes = []
+            if public_updated:
+                notes.append(
+                    _rollback_restore_state(
+                        storage,
+                        public_rel,
+                        previous_public_bytes,
+                        existed=public_existed,
+                        label="copia pública",
+                    )
+                )
+            notes.append(
+                _rollback_restore_state(
+                    storage,
+                    latest_rel,
+                    previous_latest_bytes,
+                    existed=latest_existed,
+                    label="latest",
+                )
+            )
+            detail = "; ".join(notes) if notes else "sin cambios"
+            raise StorageError(
+                "fallo al actualizar latest tras escribir la copia pública; "
+                f"estado: {detail}"
+            ) from None
+        latest_updated = True
+
+    alias_requested = alias_setter is not None
+    alias_updated = False
+    alias_error: str | None = None
+    if alias_requested:
+        try:
+            alias_setter(target_version)
+            alias_updated = True
+        except Exception as exc:
+            alias_error = _safe_reason(exc, "alias champion")
+    return RollbackOutcome(
+        model_version=record.version,
+        gate_status=record.meta["gate_status"],
+        previous_version=previous_latest_version,
+        content_sha256=record.content_sha256,
+        artifact_sha256=record.artifact_sha256,
+        size_bytes=record.size_bytes,
+        data_date=record.data_date,
+        public_updated=public_updated,
+        latest_updated=latest_updated,
+        latest_recreated=not latest_existed,
+        alias_requested=alias_requested,
+        alias_updated=alias_updated,
+        alias_error=alias_error,
+        versioned_artifact_path=artifact_rel,
+        versioned_meta_path=meta_rel,
+        public_artifact_path=public_rel,
+        latest_path=latest_rel,
+    )
+
+
 # --- Fail-soft orchestration -----------------------------------------------
 def _utc_now() -> str:
     return (
@@ -1302,11 +1647,21 @@ def _decision_timestamp(now: Callable[[], str] | None) -> str:
 def _safe_reason(exc: BaseException, stage: str) -> str:
     module = type(exc).__module__ or ""
     if module.startswith("cv_recommender.") and isinstance(exc, ValueError):
-        detail = " ".join(str(exc).split())
+        detail = _clip_text(str(exc), 240)
         if detail:
-            if len(detail) <= 240:
+            scan_config = None
+            try:
+                base_config = contract.load_config(PACKAGE_DIR)
+            except Exception:
+                base_config = None
+            if isinstance(base_config, Mapping):
+                scan_config = copy.deepcopy(dict(base_config))
+                limits = scan_config.get("limits")
+                if not isinstance(limits, Mapping):
+                    limits = {}
+                scan_config["limits"] = {**dict(limits), "max_text_length": 240}
+            if not features.scan_forbidden_content({"reason": detail}, scan_config):
                 return detail
-            return detail[:237].rstrip() + "..."
     return f"error en {stage} ({type(exc).__name__})"
 
 
