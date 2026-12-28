@@ -304,7 +304,7 @@
 
 ## Bloque C — Producto: CLI, página local-first y LLM opcional (T-09 a T-12)
 
-- [ ] **T-09 — Core de retrieval híbrido, ranking, salarios y reporte (puro)**
+- [x] **T-09 — Core de retrieval híbrido, ranking, salarios y reporte (puro)**
   - **Objetivo:** implementar la lógica de recomendación que consumen CLI y
     página, sin red ni Spark.
   - **Qué se hace y qué aprendes:**

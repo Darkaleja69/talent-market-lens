@@ -1,0 +1,38 @@
+{
+  "rerank_version": "rerank_v1",
+  "weights": {
+    "hybrid": 0.35,
+    "skills_matched": 0.25,
+    "skills_missing": -0.1,
+    "role": 0.15,
+    "seniority": 0.08,
+    "location": 0.07,
+    "salary": 0.05,
+    "freshness": 0.05
+  },
+  "top_k": 5,
+  "neutral_component": 0.5,
+  "freshness_half_life_days": 180,
+  "seniority_bands": [
+    {
+      "label": "Junior",
+      "min_years": 0,
+      "max_years": 1.5
+    },
+    {
+      "label": "Mid-Senior",
+      "min_years": 1.5,
+      "max_years": 5
+    },
+    {
+      "label": "Senior",
+      "min_years": 5,
+      "max_years": 10
+    },
+    {
+      "label": "Executive",
+      "min_years": 10,
+      "max_years": null
+    }
+  ]
+}

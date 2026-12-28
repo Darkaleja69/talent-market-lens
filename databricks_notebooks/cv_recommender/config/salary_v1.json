@@ -1,0 +1,10 @@
+{
+  "salary_version": "salary_v1",
+  "min_offers": 3,
+  "segment_fields": [
+    "role_category",
+    "seniority",
+    "country"
+  ],
+  "round_digits": 2
+}
