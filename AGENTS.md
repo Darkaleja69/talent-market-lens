@@ -38,7 +38,9 @@ Talent Market Lens es un proyecto que busca generar una plataforma analítica de
     - Pipeline, diagnóstico y reparaciones (desde la raíz del repositorio): `python -m pytest scrapers-pipeline/tests -q`
 
 ## Estilo y convenciones
-- Solo biblioteca estándar (pytest únicamente para tests).
+- Solo biblioteca estándar (pytest únicamente para tests). Excepción aprobada:
+  `pypdf` solo para extracción del PDF del CV en `databricks_notebooks/cv_recommender`
+  (CLI local `cv-match`), con import perezoso.
 - Los datos deben estar en inglés; mensajes de usuario en español.
 
 ## Reglas

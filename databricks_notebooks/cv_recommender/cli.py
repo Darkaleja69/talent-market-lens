@@ -1,9 +1,11 @@
-"""Command line for the CV recommender contract, evaluation and convergence (offline).
+"""Command line for the CV recommender contract, recommendation, evaluation and convergence (offline).
 
 Usage:
     python databricks_notebooks/cv_recommender/cli.py validate --config-dir <dir> [--artifact <recommender.json>] [--meta <meta.json>]
     python databricks_notebooks/cv_recommender/cli.py convergence --check <convergence.md> [--require-green] [--config-dir <dir>]
     python databricks_notebooks/cv_recommender/cli.py eval --bank <dir> --artifact <recommender.json> [--thresholds <json>] [--require-thresholds] [--report <report.json>]
+    python databricks_notebooks/cv_recommender/cli.py match --cv <cv.txt|cv.pdf> --artifact <recommender.json> [--apply-urls <json>] [--top-k N] [--json]
+    python databricks_notebooks/cv_recommender/cli.py model info --artifact <recommender.json> [--meta <meta.json>] [--json]
     python databricks_notebooks/cv_recommender/cli.py rollback --version <v> --storage-root <dir> --config-dir <dir> --export-prefix <prefix> [--json]
 """
 from __future__ import annotations
@@ -15,7 +17,54 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from cv_recommender import contract, convergence, evaluate, publish, schema, taxonomy  # noqa: E402
+from cv_recommender import (  # noqa: E402
+    contract,
+    convergence,
+    evaluate,
+    extract,
+    pdf_extract,
+    publish,
+    ranking,
+    report,
+    retrieval,
+    salary,
+    schema,
+    taxonomy,
+)
+
+MATCH_TOP_K_MAX = 50
+_RECOMMENDER_CONFIG_VALIDATORS = (
+    ("retrieval_v1.json", retrieval.validate_retrieval_config),
+    ("rerank_v1.json", ranking.validate_rerank_config),
+    ("salary_v1.json", salary.validate_salary_config),
+)
+
+
+def _validate_recommender_configs(config_directory):
+    """Validate the versioned recommendation configs present in the package.
+
+    Partial config directories without any of the three files keep the T-02
+    contract-only validation behaviour; once one exists, all three are required
+    and validated.
+    """
+    names = [name for name, _validator in _RECOMMENDER_CONFIG_VALIDATORS]
+    if not any((config_directory / name).exists() for name in names):
+        return [], None
+    findings = []
+    for name, validator in _RECOMMENDER_CONFIG_VALIDATORS:
+        path = config_directory / name
+        if not path.is_file():
+            findings.append(f"{name}: fichero obligatorio ausente")
+            continue
+        try:
+            payload = contract.loads_strict(path.read_text(encoding="utf-8-sig"))
+        except (OSError, ValueError) as exc:
+            return [], f"no se pudo leer {name}: {exc}"
+        if not isinstance(payload, dict):
+            findings.append(f"{name}: debe ser un objeto JSON")
+            continue
+        findings.extend(validator(payload, name))
+    return findings, None
 
 
 def _read_json_object(path):
@@ -41,6 +90,15 @@ def _validate(args):
     if config_errors:
         findings.extend(f"config/contract_v1.json: {error}" for error in config_errors)
     if not config_errors:
+        config_directory = contract.config_path(args.config_dir).parent
+        config_findings, config_fatal = _validate_recommender_configs(config_directory)
+        if config_fatal:
+            print(
+                f"Validación imposible: no se pudo leer la configuración: {config_fatal}",
+                file=sys.stderr,
+            )
+            return 2
+        findings.extend(config_findings)
         if args.artifact:
             try:
                 artifact, raw_bytes = _read_json_object(args.artifact)
@@ -260,6 +318,300 @@ def _eval(args):
     return 0
 
 
+def _match_impossible(message):
+    print(f"Recomendación imposible: {message}", file=sys.stderr)
+    return 2
+
+
+def _read_cv_text(cv_path):
+    """Read a CV path in memory and return its text (never persisted/logged)."""
+    try:
+        data = Path(cv_path).read_bytes()
+    except OSError:
+        raise ValueError(
+            "no se pudo leer el CV (ruta no encontrada o sin permiso)"
+        ) from None
+    if not data:
+        raise ValueError("el CV está vacío")
+    suffix = Path(cv_path).suffix.lower()
+    is_pdf = suffix == ".pdf" or (
+        suffix != ".txt" and pdf_extract.looks_like_pdf(data)
+    )
+    if is_pdf:
+        text = pdf_extract.extract_pdf_text(data)
+    else:
+        try:
+            text = data.decode("utf-8-sig")
+        except UnicodeDecodeError:
+            raise ValueError("el CV no está en UTF-8 válido") from None
+    if not text.strip():
+        raise ValueError("el CV no contiene texto utilizable")
+    return text
+
+
+def _read_apply_urls(path):
+    payload, _raw = _read_json_object(path)
+    mapping = {}
+    for key, value in payload.items():
+        if not isinstance(key, str) or not key.strip():
+            raise ValueError("las claves deben ser job_id no vacíos")
+        if not isinstance(value, str) or not value.strip():
+            raise ValueError("los enlaces deben ser texto no vacío")
+        if "\n" in value or "\r" in value:
+            raise ValueError("los enlaces no pueden tener saltos de línea")
+        mapping[key] = value.strip()
+    return mapping
+
+
+def _format_value(value):
+    if value is None:
+        return "—"
+    if isinstance(value, bool):
+        return "true" if value else "false"
+    if isinstance(value, (int, float)):
+        return json.dumps(value, ensure_ascii=False, allow_nan=False)
+    return str(value)
+
+
+def _format_match_report(payload):
+    lines = [
+        "Informe cv-match",
+        (
+            f"model_version={payload['model_version']}; "
+            f"data_date={payload['data_date']}; "
+            f"report_version={payload['report_version']}; "
+            f"top_k={payload['top_k']}; "
+            f"ranking_version={_format_value(payload.get('ranking_version'))}; "
+            f"retrieval_version={payload['retrieval_version']}; "
+            f"rerank_version={payload['rerank_version']}; "
+            f"salary_version={payload['salary_version']}"
+        ),
+        (
+            f"estado: {'abstención' if payload['abstained'] else 'recomendaciones'}; "
+            f"recomendaciones={len(payload['recommendations'])}; "
+            f"motivo={_format_value(payload.get('reason'))}"
+        ),
+    ]
+    spans = payload.get("skill_spans") or []
+    if spans:
+        reference_text = "; ".join(
+            f"{item['skill']}@cv[{item['start']}:{item['end']}]" for item in spans
+        )
+        lines.append(f"skills del CV (referencias): {reference_text}")
+    else:
+        lines.append("skills del CV (referencias): ninguna")
+    if payload["abstained"]:
+        lines.append(f"Abstención: {_format_value(payload.get('reason'))}")
+        return "\n".join(lines)
+    for item in payload["recommendations"]:
+        lines.append(
+            f"#{item['rank']} job_id={item['job_id']} score={_format_value(item['score'])}"
+        )
+        matched_parts = []
+        for entry in item.get("matched_skills") or []:
+            detail = [entry.get("offer_field", "—")]
+            reference = entry.get("cv_evidence_redacted")
+            if reference:
+                detail.append(reference)
+            matched_parts.append(f"{entry['skill']} ({', '.join(detail)})")
+        lines.append(
+            "  skills coincidentes: "
+            + ("; ".join(matched_parts) if matched_parts else "ninguna")
+        )
+        missing = item.get("missing_skills") or []
+        lines.append(
+            "  skills ausentes: " + ("; ".join(missing) if missing else "ninguna")
+        )
+        breakdown = item.get("score_breakdown") or {}
+        lines.append(
+            "  desglose: "
+            + "; ".join(
+                f"{key}={_format_value(value)}"
+                for key, value in sorted(breakdown.items())
+            )
+        )
+        salary = item.get("salary_range")
+        if salary is None:
+            lines.append("  salario: no disponible")
+        elif salary.get("status") == "ok":
+            lines.append(
+                f"  salario: {_format_value(salary['min_eur'])}-"
+                f"{_format_value(salary['max_eur'])} EUR "
+                f"(mediana={_format_value(salary['median_eur'])}, "
+                f"n={salary['n']}, cobertura={_format_value(salary['coverage'])})"
+            )
+        else:
+            lines.append(
+                "  salario: abstención "
+                f"(motivo={_format_value(salary.get('reason'))}, n={salary['n']}, "
+                f"cobertura={_format_value(salary['coverage'])})"
+            )
+        lines.append(
+            f"  enlace: {item.get('apply_url') or 'no disponible'}"
+        )
+    return "\n".join(lines)
+
+
+def _match(args):
+    cv_path = args.cv_option if getattr(args, "cv_option", None) else getattr(
+        args, "cv_path", None
+    )
+    if not cv_path:
+        return _match_impossible("falta la ruta del CV (--cv)")
+    if args.top_k is not None and (
+        args.top_k < 1 or args.top_k > MATCH_TOP_K_MAX
+    ):
+        return _match_impossible(
+            f"--top-k debe estar entre 1 y {MATCH_TOP_K_MAX}"
+        )
+    try:
+        contract_config = contract.load_config(contract.PACKAGE_DIR)
+    except (OSError, ValueError) as exc:
+        return _match_impossible(
+            f"no se pudo leer la configuración del contrato: {exc}"
+        )
+    contract_errors = contract.validate_config(contract_config)
+    if contract_errors:
+        print(
+            "Recomendación imposible: configuración del contrato inválida "
+            f"({len(contract_errors)} hallazgo(s)).",
+            file=sys.stderr,
+        )
+        for error in contract_errors:
+            print(f"  - {error}", file=sys.stderr)
+        return 2
+    try:
+        cv_text = _read_cv_text(cv_path)
+    except (OSError, ValueError) as exc:
+        return _match_impossible(str(exc))
+    redacted_text = extract.redact_pii(cv_text)
+    del cv_text
+    try:
+        artifact, raw_bytes = _read_json_object(args.artifact)
+    except (OSError, ValueError) as exc:
+        return _match_impossible(f"no se pudo leer el artefacto: {exc}")
+    artifact_errors = contract.validate_artifact(
+        artifact, contract_config, raw_bytes=raw_bytes, today=None
+    )
+    if artifact_errors:
+        print(
+            "Artefacto inválido contra el contrato "
+            f"({len(artifact_errors)} hallazgo(s)).",
+            file=sys.stderr,
+        )
+        for error in artifact_errors:
+            print(f"  - {error}", file=sys.stderr)
+        return 1
+    apply_urls = None
+    if args.apply_urls:
+        try:
+            apply_urls = _read_apply_urls(args.apply_urls)
+        except (OSError, ValueError) as exc:
+            return _match_impossible(f"mapa de enlaces inválido: {exc}")
+    try:
+        loaded_taxonomy = taxonomy.load_taxonomy()
+    except (OSError, ValueError) as exc:
+        return _match_impossible(f"no se pudo cargar la taxonomía: {exc}")
+    try:
+        extraction = extract.extract_cv(redacted_text, loaded_taxonomy)
+        query = extraction.to_cv_query()
+        del redacted_text
+        query_errors = schema.validate_cv_query(query)
+        if query_errors:
+            return _match_impossible("consulta de CV inválida")
+        payload = report.build_report(
+            artifact,
+            query,
+            top_k=args.top_k,
+            backend="pure",
+            apply_urls=apply_urls,
+        )
+    except report.ReportError as exc:
+        return _match_impossible(str(exc))
+    except (TypeError, ValueError):
+        return _match_impossible("no se pudo construir el informe")
+    if args.json:
+        print(report.report_to_json(payload))
+    else:
+        print(_format_match_report(payload))
+    return 0
+
+
+def _model_info(args):
+    def impossible(message):
+        print(f"Información de modelo imposible: {message}", file=sys.stderr)
+        return 2
+
+    try:
+        contract_config = contract.load_config(contract.PACKAGE_DIR)
+    except (OSError, ValueError) as exc:
+        return impossible(f"no se pudo leer la configuración del contrato: {exc}")
+    config_errors = contract.validate_config(contract_config)
+    if config_errors:
+        print(
+            "Información de modelo imposible: configuración del contrato inválida "
+            f"({len(config_errors)} hallazgo(s)).",
+            file=sys.stderr,
+        )
+        for error in config_errors:
+            print(f"  - {error}", file=sys.stderr)
+        return 2
+    try:
+        artifact, raw_bytes = _read_json_object(args.artifact)
+    except (OSError, ValueError) as exc:
+        return impossible(f"no se pudo leer el artefacto: {exc}")
+    meta = None
+    if args.meta:
+        try:
+            meta, _meta_raw = _read_json_object(args.meta)
+        except (OSError, ValueError) as exc:
+            return impossible(f"no se pudo leer meta.json: {exc}")
+    if meta is not None:
+        errors = contract.validate_pair(
+            artifact, meta, raw_bytes, contract_config, today=None
+        )
+    else:
+        errors = contract.validate_artifact(
+            artifact, contract_config, raw_bytes=raw_bytes, today=None
+        )
+    if errors:
+        print(
+            f"Modelo inválido contra el contrato ({len(errors)} hallazgo(s)).",
+            file=sys.stderr,
+        )
+        for error in errors:
+            print(f"  - {error}", file=sys.stderr)
+        return 1
+    model = artifact.get("model") if isinstance(artifact.get("model"), dict) else {}
+    skill_vocab = model.get("skill_vocab")
+    role_vocab = model.get("role_vocab")
+    offer_index = model.get("offer_index")
+    info = {
+        "model_version": artifact["model_version"],
+        "data_date": artifact["data_date"],
+        "gate_status": artifact["gate_status"],
+        "taxonomy_version": artifact["taxonomy_version"],
+        "ranking_version": artifact["ranking_version"],
+        "thresholds_version": artifact["thresholds_version"],
+        "embedding_dim": artifact["embedding_dim"],
+        "seed": artifact["seed"],
+        "git_commit": artifact["git_commit"],
+        "trained_at": artifact["trained_at"],
+        "content_sha256": artifact["content_sha256"],
+        "skill_vocab_size": len(skill_vocab) if isinstance(skill_vocab, list) else 0,
+        "role_vocab_size": len(role_vocab) if isinstance(role_vocab, list) else 0,
+        "offers_indexed": len(offer_index) if isinstance(offer_index, list) else None,
+        "meta_validated": meta is not None,
+    }
+    if args.json:
+        print(contract.canonical_json_bytes(info).decode("utf-8"))
+    else:
+        print("Información del modelo:")
+        for key in sorted(info):
+            print(f"  {key}={_format_value(info[key])}")
+    return 0
+
+
 def _rollback(args):
     try:
         config = contract.load_config(args.config_dir)
@@ -385,6 +737,57 @@ def build_parser():
     )
     eval_parser.set_defaults(func=_eval)
 
+    match_parser = subparsers.add_parser(
+        "match",
+        help="recomienda ofertas para un CV local de texto o PDF (determinista, sin red)",
+    )
+    match_parser.add_argument(
+        "cv_path",
+        nargs="?",
+        help="ruta local del CV en texto o PDF (alternativa a --cv)",
+    )
+    match_parser.add_argument(
+        "--cv", dest="cv_option", help="ruta local del CV en texto o PDF"
+    )
+    match_parser.add_argument(
+        "--artifact", required=True, help="recommender.json que cumple el contrato"
+    )
+    match_parser.add_argument(
+        "--apply-urls",
+        help="JSON opcional con el mapa job_id -> URL de aplicación",
+    )
+    match_parser.add_argument(
+        "--top-k",
+        type=int,
+        help="número de recomendaciones (por defecto top_k de rerank_v1.json = 5)",
+    )
+    match_parser.add_argument(
+        "--json",
+        action="store_true",
+        help="emite el informe como JSON canónico determinista",
+    )
+    match_parser.set_defaults(func=_match)
+
+    model_parser = subparsers.add_parser(
+        "model", help="consulta los metadatos del artefacto del recomendador"
+    )
+    model_subparsers = model_parser.add_subparsers(
+        dest="model_command", required=True
+    )
+    model_info_parser = model_subparsers.add_parser(
+        "info", help="muestra versión, fecha y resumen del artefacto"
+    )
+    model_info_parser.add_argument(
+        "--artifact", required=True, help="recommender.json que cumple el contrato"
+    )
+    model_info_parser.add_argument(
+        "--meta", help="meta.json opcional para validar el par artefacto/meta"
+    )
+    model_info_parser.add_argument(
+        "--json", action="store_true", help="emite la información como JSON canónico"
+    )
+    model_info_parser.set_defaults(func=_model_info)
+
     rollback_parser = subparsers.add_parser(
         "rollback",
         help="republica una versión versionada como campeón (copia pública y latest)",
@@ -416,7 +819,20 @@ def build_parser():
     return parser
 
 
+def _configure_utf8_streams():
+    """Force UTF-8 output so redirected streams never emit locale-encoded bytes."""
+    for stream in (sys.stdout, sys.stderr):
+        reconfigure = getattr(stream, "reconfigure", None)
+        if reconfigure is None:
+            continue
+        try:
+            reconfigure(encoding="utf-8", errors="backslashreplace")
+        except (AttributeError, OSError, ValueError):
+            pass
+
+
 def main(argv=None):
+    _configure_utf8_streams()
     args = build_parser().parse_args(argv)
     return args.func(args)
 

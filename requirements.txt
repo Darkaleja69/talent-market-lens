@@ -15,5 +15,10 @@ pyspark>=3.5
 # Tests unitarios de las funciones puras y de integracion Spark
 pytest>=8.0
 
+# Excepcion aprobada a "solo biblioteca estandar" (como numpy en T-01):
+# extraccion de texto del PDF del CV en la CLI local cv-match (spec 017, T-10);
+# import perezoso en pdf_extract.py, no requerido por el job de Databricks
+pypdf>=6.0
+
 # Solo si ejecutas Delta Lake en local (no necesario en Databricks)
 # delta-spark>=3.2,<4.0

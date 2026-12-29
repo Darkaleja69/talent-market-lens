@@ -327,7 +327,7 @@
   - **Evidencia:** `evidence/t09-retrieval.md`. **Coste: 0 €.** **Estimación:**
     4–5 h.
 
-- [ ] **T-10 — CLI local `cv-match`, privacidad, determinismo y eval**
+- [x] **T-10 — CLI local `cv-match`, privacidad, determinismo y eval**
   - **Objetivo:** exponer el core en una CLI local usable y auditable.
   - **Qué se hace y qué aprendes:**
     - `cli.py` con subcomandos `match`, `eval`, `model info` (nombres finales
