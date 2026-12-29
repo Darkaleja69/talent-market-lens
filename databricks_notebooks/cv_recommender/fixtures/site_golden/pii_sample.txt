@@ -1,0 +1,9 @@
+Nombre: Alex Sample
+Email: alex.sample@example.invalid
+Teléfono: +34 600 000 000
+Web: https://example.invalid/profile
+DNI: 12345678Z
+
+Perfil profesional
+Experiencia en Python, SQL, Spark y Azure con Docker y ETL.
+UNIQUE-CV-SENTENCE-MARKER

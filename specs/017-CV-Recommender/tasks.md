@@ -361,7 +361,7 @@
     `python -m pytest databricks_notebooks/tests/test_cv_recommender_cli.py -q -k "privacy or no_network or determinism or report or cli or pdf"`.
   - **Evidencia:** `evidence/t10-cli.md`. **Coste: 0 €.** **Estimación:** 3–4 h.
 
-- [ ] **T-11 — Página pública local-first, PDF en navegador y contrato del workflow**
+- [x] **T-11 — Página pública local-first, PDF en navegador y contrato del workflow**
   - **Objetivo:** que cualquier persona pueda usar el recomendador desde el
     sitio público sin que el CV salga de su navegador.
   - **Qué se hace y qué aprendes:**

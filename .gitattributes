@@ -1,2 +1,19 @@
 # PDFs (fixtures sinteticos del recomendador): binarios, nunca convertir fin de linea
 *.pdf binary
+
+# pdf.js vendorizado (T-11): los tests verifican SHA-256 y tamaño exactos de
+# pdf.min.mjs, pdf.worker.min.mjs y LICENSE; sin conversion EOL en checkouts
+# Windows (core.autocrlf=true). -text no oculta el diff de LICENSE/README.md.
+docs/recommender/vendor/pdfjs/* -text
+
+# Fixtures dorados de T-11: golden.json se compara byte a byte contra el
+# generador y el .b64, pii_sample.txt y el generador se leen/hashean en crudo.
+databricks_notebooks/cv_recommender/fixtures/site_golden/* -text
+
+# CVs sinteticos (T-10/T-11): los tests JS leen bytes crudos y comparan
+# sha256(text) con los hashes generados por Python (read_text normaliza EOL).
+databricks_notebooks/cv_recommender/fixtures/synthetic_cvs/*.txt -text
+
+# Fixtures JSON del banco sintetico: T-11 guarda y verifica el sha256 de los
+# bytes crudos de artifact_fixture.json y apply_urls_fixture.json (y manifest).
+databricks_notebooks/cv_recommender/fixtures/synthetic_cvs/*.json -text

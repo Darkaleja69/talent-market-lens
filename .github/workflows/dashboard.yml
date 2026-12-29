@@ -3,12 +3,15 @@ name: Dashboard (GitHub Pages)
 # =============================================================================
 # Public web dashboard: download the ADLS export and publish to GitHub Pages.
 #
-# Flow: checkout -> assemble _site/ (copy of docs/ + empty data/) -> download
-# the five fixed export files under gold/web_export with curl + WEB_EXPORT_SAS
+# Flow: checkout -> assemble _site/ (copy of docs/ without recommender/tests +
+# empty data/) -> download
+# the six fixed export files under gold/web_export with curl + WEB_EXPORT_SAS
 # -> validate (non-empty files, meta.json is valid JSON and its data_date is at
-# most 8 days old) -> configure-pages -> upload-pages-artifact -> deploy-pages.
-# Any failure while downloading or validating fails the build and the deploy
-# never runs, so the previous site stays intact (no partial deploy).
+# most 8 days old, recommender.json is valid against the versioned contract,
+# fresh, allowlisted and <= 2 MiB) -> configure-pages -> upload-pages-artifact
+# -> deploy-pages. Any failure while downloading or validating fails the build
+# and the deploy never runs, so the previous site stays intact (no partial
+# deploy).
 #
 # The SAS is a secret and is never printed: no curl -v, no set -x, and curl
 # errors are masked as <SAS oculta>.
@@ -68,8 +71,9 @@ env:
   # Export location (account + container + prefix from the T-16 contract).
   # Not a credential: the read-only SAS lives in the WEB_EXPORT_SAS secret.
   EXPORT_BASE_URL: https://joboffershns.blob.core.windows.net/landing/gold/web_export
-  # Fixed file contract: one Parquet per table plus meta.json.
-  EXPORT_FILES: fact_offers.parquet fact_offer_skills.parquet dim_skill_list.parquet dim_calendar.parquet meta.json
+  # Fixed file contract: one Parquet per table plus meta.json and the public
+  # recommender artifact (see docs/dashboard/README.md).
+  EXPORT_FILES: fact_offers.parquet fact_offer_skills.parquet dim_skill_list.parquet dim_calendar.parquet meta.json recommender.json
 
 jobs:
   build:
@@ -85,11 +89,14 @@ jobs:
           rm -rf _site
           mkdir -p _site
           cp -R docs/. _site/
+          # Tests are repo-only: never publish the JS test suite to Pages.
+          rm -rf _site/recommender/tests
           # The export is the only data source: drop any local snapshot.
           rm -rf _site/data
           mkdir -p _site/data
           test -f _site/index.html
           test -f _site/dashboard/index.html
+          test -f _site/recommender/index.html
 
       - name: Descargar el export (curl + WEB_EXPORT_SAS)
         env:
@@ -169,6 +176,12 @@ jobs:
               f"({age_days} dias de antiguedad)",
           )
           PY
+          # Public recommender artifact contract: valid JSON, expected
+          # schema_version/model_version, allowlist/denylist, recomputed
+          # content_sha256, <= 2 MiB and data_date at most 8 days old
+          # (see docs/dashboard/README.md). A non-zero exit aborts the build
+          # (set -e) and the deploy (needs: build) never runs.
+          python3 databricks_notebooks/cv_recommender/public_artifact_check.py "_site/data/recommender.json"
 
       - name: Configurar Pages
         uses: actions/configure-pages@v5

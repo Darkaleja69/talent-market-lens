@@ -38,11 +38,17 @@ redistributing these files outside the project.
 
 ## Data contract
 
-The site expects the five export files, with fixed names, next to the dashboard
-in a `data/` folder:
+The site expects the export files with fixed names in a `data/` folder next to
+the dashboard (`fact_offers.parquet`, `fact_offer_skills.parquet`,
+`dim_skill_list.parquet`, `dim_calendar.parquet`, `meta.json`) plus the public
+recommender artifact `recommender.json` (read by the `docs/recommender/` view):
 
 - **Deploy (GitHub Pages):** `_site/` = `docs/` + the export copied into
-  `_site/data/`; the dashboard page references `../data/<file>`.
+  `_site/data/`; the dashboard page references `../data/<file>` and the
+  recommender page references `../data/recommender.json`, `../data/meta.json`
+  and `../data/fact_offers.parquet`. The workflow downloads all six files in
+  `EXPORT_FILES` and validates `meta.json` and `recommender.json` before
+  deploying; any failure aborts `build` and `deploy` never runs.
 - **Local:** the snapshot lives in `docs/data/` (gitignored) and `docs/` is
   served statically, so the same relative paths work.
 
@@ -103,6 +109,57 @@ Freshness and export metadata, written after the Parquet files:
 | `previous_files` | `files` of the **previous** run, copied once and never nested; the site ignores it. |
 | `previous_generated_at` | `generated_at` of the previous run, so the A/B fingerprints are compared from a single read. |
 
+### `recommender.json`
+
+Public recommender artifact consumed by `docs/recommender/` (spec 017). It is
+written by the weekly Databricks job (`Build_CV_Recommender`) into
+`${var.export_prefix}/recommender.json`, byte-identical to the promoted
+versioned copy, and is included in `EXPORT_FILES` by
+`.github/workflows/dashboard.yml`. The versioned contract lives in
+`databricks_notebooks/cv_recommender/config/contract_v1.json`; the validator is
+`databricks_notebooks/cv_recommender/public_artifact_check.py`.
+
+- **Top-level allowlist (all required):** `schema_version` (must be `1`),
+  `model_version` (`vYYYYMMDD-xxxxxxxx`), `data_date` (`YYYY-MM-DD`),
+  `trained_at`, `git_commit`, `taxonomy_version`, `ranking_version`,
+  `thresholds_version`, `embedding_dim`, `seed`, `gate_status`
+  (`promoted`/`challenger`/`rejected`), `gate_metrics`, `content_sha256` and
+  `model`.
+- **`model` allowlist:** `skill_vocab`, `skill_aliases`, `role_vocab`,
+  `country_vocab`, `work_mode_vocab`, `seniority_vocab`, `embeddings`, `bm25`,
+  `ranking_weights` and optional `offer_index` (one structured profile per
+  offer: `job_id`, `role_category`, `seniority`, `country`, `work_mode`,
+  `employment_type`, `salary_min_eur`, `salary_max_eur`, `posted_date`,
+  `skill_ids`). No presentation fields are stored in the artifact.
+- **Denylist:** `description_clean`, free offer text (`title`, `company_name`,
+  `job_url`), raw evidence/prompts, PII, URLs, secrets, local paths and the
+  rest of the denylist in `contract_v1.json` are rejected at any depth, both
+  by key and by value pattern.
+- **Integrity:** `content_sha256` is the SHA-256 of the canonical JSON
+  (sorted keys, no spaces, UTF-8) excluding `content_sha256` and `trained_at`;
+  the validator recomputes it. `data_date` cannot be in the future.
+- **Size:** at most **2 MiB (2 097 152 bytes)**; larger artifacts fail.
+- **Freshness:** `data_date` at most **8 days** old (UTC), the same criterion
+  as `meta.json`. Missing, empty, stale or invalid artifacts fail the workflow
+  before `configure-pages`/`upload-pages-artifact`, so nothing is deployed.
+- **Validation command (offline, stdlib):**
+  `python3 databricks_notebooks/cv_recommender/public_artifact_check.py _site/data/recommender.json`
+  (exit 0 valid, 1 invalid artifact, 2 usage/IO; tests can pass
+  `--today YYYY-MM-DD`).
+- **Presentation enrichment:** the recommender page reads
+  `fact_offers.parquet` (same fixed export file) only for presentation fields
+  (`title`, `company_name`, `job_url` and location/date hints) and
+  `meta.json` for the export date; if these files are absent or unreadable the
+  engine still works with the artifact alone and shows a visible warning.
+  `fact_offer_skills.parquet`/`dim_skill_list.parquet` are not needed at
+  runtime because the artifact already carries canonical skills and categories
+  (`skill_vocab`, `offer_index[].skill_ids`); no export column or file contract
+  changed.
+- **Browser engine config:** the page embeds the versioned `retrieval_v1`,
+  `rerank_v1` and `salary_v1` parameters (mirrored from `config/` and asserted
+  equal by the Node parity test); BM25 statistics and fusion weights come from
+  the artifact (`model.bm25`, `model.ranking_weights`).
+
 ### Degradation behavior
 
 The app never invents figures and never leaves a blank page: each failure
@@ -119,6 +176,8 @@ export never renders figures (views stay off).
 | CDN down | "No se pudieron cargar las librerías" error, status "Datos no disponibles"; freshness still visible. | n/a (client-side; pinned versions above). |
 | `mode: "aggregated"` | "Modo de datos no soportado" warning with the last data date; nothing loads (does not apply today: ~3 MB < 25 MB, `mode: "full"`). | Not enforced in CI; the app refuses to load anything but `full` (site contract). |
 | SAS without permission | n/a (no visitor). | `curl --fail` fails `build`; `deploy` (`needs: build`) skipped: no partial deploy. |
+| `recommender.json` missing/stale/invalid | Recommender page shows a load error with no recommendations (the dashboard keeps working). | Download + `public_artifact_check.py` fail `build`; `deploy` skipped. |
+| `fact_offers.parquet` missing/unreadable for the recommender | Recommender shows artifact-only results with a visible "sin export de presentación" warning (title/company/link absent). | `curl --fail` + non-empty check fail `build`; the recommender degrades gracefully if the browser cannot decode it. |
 
 **Local verification:** the app has no test framework (simple stack, by design);
 `filters.js` is a pure module that can also run under Node, and every view is

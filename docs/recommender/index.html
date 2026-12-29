@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light">
+  <title>Recomendador de CV · Talent Market Lens</title>
+  <meta name="description" content="Recomendador público de ofertas de empleo a partir de un CV: el CV se procesa solo en tu navegador y no se envía a ningún servidor.">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="styles.css">
+  <script type="module" src="app.js"></script>
+</head>
+<body>
+  <a class="skip-link" href="#main">Saltar al contenido</a>
+
+  <header class="hero">
+    <div class="wrap">
+      <nav class="hero__nav" aria-label="Navegación">
+        <span class="brand">Talent Market Lens</span>
+        <span class="hero__links">
+          <a href="../index.html">Inicio</a>
+          <a href="../dashboard/">Dashboard</a>
+        </span>
+      </nav>
+      <p class="kicker">Recomendador local-first</p>
+      <h1>Recomendador de CV</h1>
+      <p class="lead">Descubre las ofertas del mercado que mejor encajan con tu perfil. Tu CV se analiza <strong>solo en este navegador</strong>, en memoria: no se envía a ningún servidor, no se guarda y no se incluye en la URL ni en ninguna petición de red.</p>
+      <p class="hero__meta" id="model-meta">Cargando modelo y datos públicos…</p>
+    </div>
+  </header>
+
+  <main id="main" class="wrap">
+    <noscript>
+      <p class="notice notice--error">Este recomendador necesita JavaScript para procesar el CV en tu navegador.</p>
+    </noscript>
+
+    <section class="card" aria-labelledby="input-title">
+      <h2 id="input-title">Tu CV</h2>
+      <p class="privacy-note">Privacidad por diseño: la extracción, recuperación y puntuación se ejecutan en tu dispositivo con el artefacto público del modelo. No hay analítica de terceros ni almacenamiento del CV.</p>
+
+      <div class="field">
+        <label for="cv-text">Pega el texto de tu CV (español o inglés)</label>
+        <textarea id="cv-text" rows="10" spellcheck="false" autocomplete="off" placeholder="Perfil profesional&#10;Experiencia en Python, SQL, Spark…"></textarea>
+      </div>
+
+      <div class="field">
+        <label for="cv-file">O elige un fichero de texto (.txt) o PDF</label>
+        <input id="cv-file" type="file" accept=".txt,.pdf,text/plain,application/pdf">
+        <p class="hint">El fichero se lee en memoria en tu navegador. Límites del PDF: 5 MiB y 50 páginas; los PDF escaneados sin texto (OCR) no están soportados.</p>
+      </div>
+
+      <div class="actions">
+        <button id="analyze" type="button" class="btn btn--primary" disabled>Analizar CV</button>
+        <button id="clear" type="button" class="btn btn--ghost">Limpiar</button>
+      </div>
+      <p id="status" class="status" role="status" aria-live="polite"></p>
+      <div id="notices" class="notices"></div>
+    </section>
+
+    <section id="results" class="results" hidden aria-labelledby="results-title">
+      <h2 id="results-title">Resultado</h2>
+      <div id="summary" class="card"></div>
+      <div id="skills" class="card"></div>
+      <div id="recommendations" class="recommendations"></div>
+    </section>
+
+    <section class="card" aria-labelledby="about-title">
+      <h2 id="about-title">Cómo funciona</h2>
+      <p>El recomendador usa el artefacto público versionado del modelo (<code>recommender.json</code>, con versión y fecha de datos) y los datos públicos del export del dashboard (metadatos y presentación de ofertas). El CV se redacta (correo, teléfono, URL e identificadores) antes de extraer las skills; después se recuperan y ordenan las ofertas con BM25 + similitud vectorial, se aplica un reranking trazable y se estima un rango salarial por segmento con abstención explícita si la muestra es insuficiente.</p>
+      <p>El motor JavaScript replica el core Python (mismos redondeos, orden y desempates) y se contrasta con fixtures dorados. Más detalle en el <a href="README.md">README de la vista</a>.</p>
+    </section>
+  </main>
+
+  <footer class="footer">
+    <div class="wrap">
+      <p>Datos públicos de ofertas de empleo; sin datos personales ni credenciales. Proyecto con fines educativos y de portfolio.</p>
+      <p><a href="../index.html">Talent Market Lens</a> · <a href="../dashboard/">Dashboard público</a></p>
+    </div>
+  </footer>
+</body>
+</html>
