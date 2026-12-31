@@ -47,8 +47,19 @@
 >   (dependencia JS justificada, fijada por versión y con licencia; sin CDN
 >   para el CV).
 > - **Umbrales y demo:** los umbrales de evaluación (`recall@10`,
->   `precision@5`, cobertura y abstención) se fijan en T-05 tras medir la línea
->   base; vídeo/demo se decide en T-13/T-15.
+>   `precision@5`, cobertura y abstención) se fijan inicialmente en T-05 tras
+>   medir la línea base y se calibran con datos reales en T-17 (ampliación
+>   2026-12-31) sin rebajarlos cosméticamente; vídeo/demo se decide en T-18/T-20.
+> - **Ampliación de alcance confirmada por la persona el 2026-12-31:** la spec
+>   017 incluye, antes del primer lanzamiento, la **mejora y calibración del
+>   modelo** (evaluación realista sin fuga, corpus/banco alineados, mejora de
+>   retrieval/ranking con configs versionadas, paridad de la página y gate en
+>   verde en dev con umbrales calibrados); no se crea otra spec para la primera
+>   mejora. Bloque nuevo **T-13 a T-17** (RF-17) y cierre renumerado **T-18 a
+>   T-20**; presupuesto global se mantiene en **≤ 2 €** (estimado ~1,1–1,5 €).
+>   Los runs de dev del bloque C2 (T-13 y T-17) se ejecutan con petición
+>   explícita de la persona y su coste se anota en `docs/costs.md` (factura real
+>   `[NO VERIFICADO]`).
 > - **Presupuesto operativo:** techo **≤ 2 €** para toda la spec (DBU de runs
 >   de dev/prod; 0 € de tokens por defecto; 0 € de serving). **Máximo 0
 >   ventanas de SQL warehouse**; warehouse `STOPPED` antes y después de
@@ -306,7 +317,7 @@ actualiza `convergence.md` manteniendo la prueba equivalente.
   con:* `python -m pytest databricks_notebooks/tests -q`,
   `python -m pytest databricks_notebooks/tests/test_cv_recommender_docs.py -q -k "docs or costs or agen"`,
   `databricks bundle validate -t dev --profile vs_code` y evidencia
-  `evidence/t13-docs-ci.md`.
+  `evidence/t18-docs-ci.md`.
 
 - **RF-16 — Presupuesto, producción y convergencia.** El coste operativo total
   de la spec no deberá superar **2 €**; el warehouse deberá permanecer
@@ -319,7 +330,26 @@ actualiza `convergence.md` manteniendo la prueba equivalente.
   `databricks warehouses list --profile vs_code -o json`,
   `python -m pytest databricks_notebooks/tests/test_cv_recommender_docs.py -q -k "costs or convergence"`,
   `python databricks_notebooks/cv_recommender/cli.py convergence --check specs/017-CV-Recommender/convergence.md --require-green`
-  y revisión de `docs/costs.md` y `evidence/t15-close.md`.
+  y revisión de `docs/costs.md` y `evidence/t20-close.md`.
+
+- **RF-17 — Calidad realista y calibración antes del primer lanzamiento.** Cuando
+  se evalúe el recomendador con datos reales de `dev`, el sistema deberá hacerlo
+  con un banco alineado con el corpus real, sin fuga entre entrenamiento y
+  evaluación (separación o exclusión de la oferta origen en el holdout), por el
+  camino real de retrieval+ranking y con diagnóstico por consulta; deberá
+  mejorar retrieval/ranking/embeddings con configuraciones versionadas
+  validadas en un split de desarrollo/validación (sin ajustar contra test) y
+  mantener la paridad exacta del core con la página pública y sus fixtures
+  dorados; y no deberá promover ni publicar una versión cuyo gate no se cumpla
+  con umbrales calibrados, versionados y justificados frente a la línea base de
+  dev, sin rebajarlos cosméticamente. *Verificable con:*
+  `python -m pytest databricks_notebooks/tests/test_cv_recommender_eval.py -q -k "real or diagnostics or split or leakage"`,
+  `python -m pytest databricks_notebooks/tests/test_cv_recommender_retrieval.py -q -k "hybrid or filter or ranking or evidence"`,
+  `python -m pytest databricks_notebooks/tests/test_cv_recommender_site.py -q -k "golden or parity or workflow or privacy or pdf"`,
+  `databricks warehouses list --profile vs_code -o json` (STOPPED) y evidencias
+  `evidence/t13-quality-eval.md`, `evidence/t14-corpus-bank.md`,
+  `evidence/t15-ranking-improvement.md`, `evidence/t16-parity.md` y
+  `evidence/t17-gate-dev.md` (gate `promoted` en dev con umbrales v2 y fila ops).
 
 ## Criterios de aceptación
 
@@ -343,7 +373,12 @@ actualiza `convergence.md` manteniendo la prueba equivalente.
    obligatorias a ofertas recuperadas, abstención, cap ≤ 0,05 €/llamada y
    ≤ 1 €/mes compartido con la 013, y tests offline; factura real
    `[NO VERIFICADO]`.
-6. Coste total ≤ 2 €, warehouse `STOPPED` fuera de comprobaciones, 0 servicios
+6. El modelo del primer lanzamiento se evalúa con datos reales de forma
+   realista (sin fuga, banco alineado, diagnóstico), mejora con configs
+   versionadas validadas en split dev/validación, mantiene paridad exacta con la
+   página pública y supera el gate en dev con umbrales v2 calibrados y
+   justificados (RF-17).
+7. Coste total ≤ 2 €, warehouse `STOPPED` fuera de comprobaciones, 0 servicios
    de pago, coste real/estimado documentado en `docs/costs.md`, convergencia
    `--require-green` en verde y evidencia sin PII/secretos.
 
@@ -357,8 +392,11 @@ actualiza `convergence.md` manteniendo la prueba equivalente.
   fijar presupuesto de tamaño del artefacto y de tiempo de entrenamiento
   (línea base documental en T-01 con export/paridad existentes; mediciones
   exactas offline en T-04/T-05 sin SQL warehouse y en T-07).
-- Métricas alcanzables en el banco sintético y umbrales definitivos (la línea
-  base se mide en T-05; no se inventan cifras).
+- Métricas alcanzables con el corpus real de `dev` y umbrales definitivos (la
+  línea base inicial se mide en T-05 sobre el banco sintético; los runs reales
+  #1/#2 de T-07/T-08 quedaron por debajo en 4/8 métricas, por lo que la
+  evaluación realista, la mejora del modelo y la calibración de umbrales se
+  abordan en el bloque T-13–T-17 / RF-17; no se inventan cifras).
 - Comportamiento/permisos de escritura de `ops.recommender_runs` desde el
   clúster del job y del registry con exclusión de carreras del job semanal.
 - Compatibilidad de `pdf.js` (versión, licencia y tamaño) con la CSP/import map

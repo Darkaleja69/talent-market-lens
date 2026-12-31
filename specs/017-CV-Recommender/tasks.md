@@ -20,8 +20,27 @@
 > puro y `numpy` aprobado (camino puro de respaldo); PDF: prueba por CLI en v1
 > para preparar el entorno y objetivo final en navegador con `pdf.js`
 > vendorizado; umbrales definitivos en T-05 tras medir la línea base;
-> vídeo/demo en T-13/T-15. Presupuesto confirmado: ≤ 2 € y 0 ventanas SQL
+> vídeo/demo en T-18/T-20. Presupuesto confirmado: ≤ 2 € y 0 ventanas SQL
 > warehouse.
+>
+> **Ampliación de alcance confirmada por la persona el 2026-12-31 (cierre de
+> T-12):** el primer lanzamiento debe salir con buenos resultados, así que la
+> mejora y calibración del modelo se hace **dentro de la 017** y no en otra
+> spec. Bloque nuevo **C2 (T-13 a T-17, RF-17):** evaluación realista sin fuga
+> y auditoría del corpus real, corpus/taxonomía/banco v2, calibración
+> versionada de retrieval/ranking/embeddings, paridad exacta JS y gate en verde
+> en dev con umbrales v2 justificados (sin rebajarlos cosméticamente). El
+> cierre se renumera **T-18 (docs/CI, antes T-13), T-19 (prod, antes T-14) y
+> T-20 (convergencia, antes T-15)**; las menciones históricas en evidencias
+> anteriores a esta fecha a T-13/T-14/T-15 se refieren a T-18/T-19/T-20 (y sus
+> evidencias previstas pasan a `t18-docs-ci.md`/`t19-prod.md`/`t20-close.md`).
+> Presupuesto global sin cambio: techo **≤ 2 €** (estimado ~1,1–1,5 €); los
+> runs de dev del bloque C2 se ejecutan con petición explícita de la persona y
+> se anotan en `docs/costs.md`.
+>
+> **Consumido al cierre de T-12 (2026-12-31):** ~0,443 € estimados (T-07/T-08;
+> factura real `[NO VERIFICADO]`), 0 ventanas SQL, 0 € en T-09–T-12; quedan
+> ~1,557 € del techo para T-13–T-20.
 
 ## Convención de commits y evidencia
 
@@ -40,13 +59,14 @@
   revisa el diff contra `spec.md`/`plan.md`/`tasks.md`, ejecuta tests locales
   sin red y materializa `verifier-T-XX.md`. El orquestador actualiza
   `convergence.md` tras el informe y solo commitea sin `BLOQUEANTE` abierto.
-- **Puntos de parada:** tras **T-04**, **T-08**, **T-12** y **T-15**, para que
-  la persona revise `git log -p` del grupo. No continuar sin petición explícita.
+- **Puntos de parada:** tras **T-04**, **T-08**, **T-12**, **T-17** y **T-20**,
+  para que la persona revise `git log -p` del grupo. No continuar sin petición
+  explícita.
 - **Push** de la rama según `AGENTS.md` (sin consentimiento previo salvo duda
   que resolver con la persona); **merge a `main`, tag y borrado de rama** solo
   con petición explícita de la persona.
 - **Prod:** deploy/run de prod y cambios de permisos solo con **aprobación
-  explícita** (T-14). En dev: `bundle validate/deploy/run -t dev --profile
+  explícita** (T-19). En dev: `bundle validate/deploy/run -t dev --profile
   vs_code`; antes/después `databricks warehouses list --profile vs_code -o json`
   debe mostrar `STOPPED`.
 - **Coste:** anotar cada run/gasto en `docs/costs.md` con motivo, identificador
@@ -68,9 +88,14 @@
 | T-10 | RF-1,7,12,15 | CLI `cv-match`, informe, privacidad, determinismo, sin red, eval | `pytest .../test_cv_recommender_cli.py` |
 | T-11 | RF-2,13 | Página cliente texto/PDF, paridad con core, workflow descarga/valida artefacto | `pytest .../test_cv_recommender_site.py` + test JS |
 | T-12 | RF-14,16 | LLM opcional gobernado: redacción, citas, groundedness, cap, opt-in | `pytest .../test_cv_recommender_llm.py` |
-| T-13 | RF-15,16 | CI/docs/runbook/costs/AGENTS propuesto; tests de docs y CI | `pytest .../test_cv_recommender_docs.py` + workflows |
-| T-14 | RF-9,10,11,13,16 | Promoción/validación prod con aprobación y comprobación real | `bundle deploy/run -t prod` + evidencia |
-| T-15 | RF-15,16 | Convergencia `--require-green`, cierre y revisión final | CLI `convergence --check --require-green` |
+| T-13 | RF-7,17 | Auditoría del corpus real, evaluación realista sin fuga, diagnóstico por consulta, registro de RF-17 | `pytest .../test_cv_recommender_eval.py` + `convergence --check` + 1 run dev de auditoría |
+| T-14 | RF-3,4,7,17 | Escáner `job_id`, política de corpus ≤2 MiB, taxonomía/alias y banco v2 alineado con datos reales | `pytest .../test_cv_recommender_features.py` + `extraction` + `contract` + `eval` |
+| T-15 | RF-5,6,17 | Mejora de retrieval/ranking/embeddings con configs v2 y split dev/validación | `pytest .../test_cv_recommender_retrieval.py` + calibración reproducible |
+| T-16 | RF-2,13,17 | Paridad exacta JS/configs v2, fixtures dorados y artefactos regenerados | `pytest .../test_cv_recommender_site.py` + `node --test` |
+| T-17 | RF-7,9,11,17 | Umbrales v2 justificados, gate `promoted` y publicación/monitorización en dev | `pytest .../test_cv_recommender_publish.py`/`monitor.py` + `bundle run -t dev` |
+| T-18 | RF-15,16 | CI/docs/runbook/costs/AGENTS propuesto; tests de docs y CI | `pytest .../test_cv_recommender_docs.py` + workflows |
+| T-19 | RF-9,10,11,13,16 | Promoción/validación prod con aprobación y comprobación real | `bundle deploy/run -t prod` + evidencia |
+| T-20 | RF-15,16 | Convergencia `--require-green`, cierre y revisión final | CLI `convergence --check --require-green` |
 
 ## Bloque A — Fundaciones: decidir, modelar y preparar datos (T-01 a T-04)
 
@@ -99,7 +124,7 @@
     - **Decisiones:** las 6 decisiones de `plan.md` §7 (página + CLI, LLM
       opcional incluida, embeddings con `numpy` aprobado + Python puro, PDF CLI
       en v1 y navegador con `pdf.js`, umbrales en T-05, vídeo/demo en
-      T-13/T-15) y el presupuesto ≤ 2 € / 0 ventanas SQL quedan confirmadas con
+      T-18/T-20) y el presupuesto ≤ 2 € / 0 ventanas SQL quedan confirmadas con
       la persona y alineadas en `spec.md`/`plan.md`/`tasks.md`.
     - **Línea base de evaluación:** porcentaje de ofertas con skills/salario,
       idiomas de CV soportados (ES/EN), tamaño estimado del vocabulario de
@@ -427,9 +452,185 @@
     aprueba prueba real, ≤0,05 € (techo parcial). **Estimación:** 3–4 h.
     **Punto de parada: revisar `git log -p` del grupo T-09..T-12.**
 
-## Bloque D — Cierre: CI/docs, producción y convergencia (T-13 a T-15)
+## Bloque C2 — Calidad, evaluación y primer lanzamiento (T-13 a T-17)
 
-- [ ] **T-13 — CI, documentación, runbook, costes y propuesta de `AGENTS.md`**
+> Ampliación confirmada por la persona el 2026-12-31 tras los runs reales de
+> dev #1/#2 (gate rechazado en 4/8 métricas con el banco/umbrales de T-05).
+> Objetivo: que el primer lanzamiento salga con resultados defendibles sin
+> maquillar umbrales. RF nuevo: RF-17. Techo parcial del bloque: **0,85 €**
+> (T-13 ≤0,30 €; T-17 ≤0,55 €; T-14–T-16 a 0 €). **Punto de parada tras T-17.**
+
+- [ ] **T-13 — Diagnóstico de calidad, evaluación realista y auditoría del corpus real**
+  - **Objetivo:** explicar el fallo del gate en dev y corregir el diseño de
+    evaluación antes de tocar el modelo (sin fuga ni autoengaño).
+  - **Qué se hace y qué aprendes:**
+    - **Auditoría del corpus real (1 run dev acotado):** extender el wrapper o
+      notebook de construcción para emitir un informe saneado (agregados y
+      diagnóstico; nunca `description_clean`, texto libre, PII ni secretos) con
+      distribución real de `role_category`/país/seniority/modalidad, cobertura
+      de skills y salario, tasa de skills desconocidas, ofertas descartadas
+      (incluidas las 23/2000 por el falso positivo de `job_id` de 9 dígitos) y
+      métricas por consulta de los runs #1/#2; guardar en el repo solo agregados
+      y un fixture muestreado, determinista y **pseudonimizado** de perfiles
+      estructurados (`fixtures/real_corpus/`: `job_id` sintético; sin título,
+      empresa, URL ni descripción) para calibrar offline. **Ejecución acotada
+      (petición explícita de la persona):** `databricks warehouses list
+      --profile vs_code -o json` (debe estar `STOPPED`), `databricks bundle
+      validate -t dev --profile vs_code`, `databricks bundle deploy -t dev
+      --profile vs_code` y `databricks jobs run-now --profile vs_code -o json
+      --json @<json>` con el `job_id` del job desplegado (`databricks bundle
+      summary -t dev --profile vs_code`) y `only: ["Build_CV_Recommender"]`
+      (1 run, ≤0,30 €);
+      salida saneada en `evidence/t13-quality-eval.md` (agregados y diagnóstico,
+      sin PII/texto libre/`description_clean`) y fixture en
+      `fixtures/real_corpus/`; `warehouses list` `STOPPED` antes/después y 0
+      ventanas SQL.
+    - **Evaluación realista (`evaluate.py`, versión nueva de reporte):** quitar
+      la fuga del holdout (la oferta origen no puede estar indexada en el corpus
+      de evaluación o se usa separación train/eval explícita); evaluar banco y
+      holdout por el camino real `retrieval.retrieve`+`ranking.rerank` con las
+      configs versionadas (hoy se evalúa con un ranker simplificado);
+      diagnóstico por consulta (relevantes por rol/país, rank del primer
+      relevante, cobertura, abstención, fallo por caso); soportar
+      `years_experience`/preferencias en el banco; métricas y reporte
+      versionados compatibles con lo existente.
+    - **Registro de RF-17:** actualizar `convergence.py`
+      (`DEFAULT_REQUIRED_RFS` a RF-1..RF-17), `config/contract_v1.json`
+      (`required_rfs`), tests/fixtures de convergencia y la fila RF-17 de
+      `convergence.md`; `cli.py convergence --check` debe informar 17 RF.
+    - *Aprendes por qué un banco/holdout mal diseñado engaña y cómo se detecta
+      una fuga train/eval antes de optimizar métricas.*
+  - **Comprobación:**
+    `python -m pytest databricks_notebooks/tests/test_cv_recommender_eval.py -q -k "real or diagnostics or split or leakage"`,
+    `python -m pytest databricks_notebooks/tests/test_cv_recommender_contract.py -q`,
+    `python databricks_notebooks/cv_recommender/cli.py convergence --check specs/017-CV-Recommender/convergence.md`
+    (17 RF), `databricks warehouses list --profile vs_code -o json`
+    (`STOPPED` antes/después) y evidencia `evidence/t13-quality-eval.md` con la
+    auditoría real.
+  - **Evidencia:** `evidence/t13-quality-eval.md` (saneada). **Coste:** ≤0,30 €
+    (1 run dev de auditoría; estimado ~0,15–0,25 €; factura real
+    `[NO VERIFICADO]`; anotado en `docs/costs.md`). **Estimación:** 3–4 h.
+
+- [ ] **T-14 — Corpus, taxonomía, banco sintético v2 y escáner de `job_id`**
+  - **Objetivo:** preparar datos, taxonomía y banco alineados con el corpus real
+    antes de tocar retrieval/ranking.
+  - **Qué se hace y qué aprendes:**
+    - **Escáner `job_id`:** corregir el falso positivo de `job_id` de 9 dígitos
+      que descartó 23/2000 ofertas sin debilitar el escáner de PII (exención
+      acotada al campo estructurado `job_id` con patrón validado, tests de
+      contrato y de privacidad que sigan rechazando teléfonos reales).
+    - **Política de corpus:** definir y versionar la selección de ofertas
+      (ventana de recencia/estratificación por rol/país/seniority y
+      `max_offers`) para cubrir el corpus real sin superar el techo del
+      artefacto **≤ 2 MiB**; implementar selección determinista e idempotente en
+      el wrapper/notebook y medir el tamaño con el snapshot real o fixture.
+    - **Taxonomía/alias v2 (si el diagnóstico lo justifica):** ampliar alias o
+      catálogo canónico para reducir `unknown_skill_rate`/mejorar cobertura con
+      tests, manteniendo versionado (`taxonomy_version`) y resolución
+      determinista ES/EN.
+    - **Banco sintético v2:** `bank_version=synthetic_cvs_v2` en ES/EN, sin PII,
+      con roles/países alineados con los valores reales de `role_category` y
+      país, casos con años/seniority/preferencias, OOD y sin señal, y
+      `expected_skills`; generador determinista y manifiesto versionados.
+    - *Aprendes a alinear el banco de evaluación con la distribución real y a
+      separar problemas de datos de problemas de ranking.*
+  - **Comprobación:**
+    `python -m pytest databricks_notebooks/tests/test_cv_recommender_extraction.py -q`,
+    `python -m pytest databricks_notebooks/tests/test_cv_recommender_features.py -q`,
+    `python -m pytest databricks_notebooks/tests/test_cv_recommender_contract.py -q`,
+    `python -m pytest databricks_notebooks/tests/test_cv_recommender_eval.py -q`
+    y `python databricks_notebooks/cv_recommender/cli.py validate --config-dir databricks_notebooks/cv_recommender`.
+  - **Evidencia:** `evidence/t14-corpus-bank.md`. **Coste: 0 €** (offline, sin
+    red). **Estimación:** 3–4 h.
+
+- [ ] **T-15 — Mejora de retrieval, ranking y embeddings con split dev/validación**
+  - **Objetivo:** subir precision/recall/MRR/nDCG y calidad del ranking con
+    configuraciones versionadas, sin cajas negras ni sobreajuste al test.
+  - **Qué se hace y qué aprende:**
+    - **Banco de calibración reproducible:** harness offline (`calibrate` o
+      equivalente en `evaluate.py`) sobre el fixture real de T-13 y el banco v2
+      con split explícito dev/validación/test; las decisiones se toman en
+      validación y el test se reserva para la medición final.
+    - **Candidatos versionados (`v2`):** fusión híbrida (`weighted_sum` con pesos
+      calibrados frente a `rrf`), pesos BM25/vector, `skill_weighting`
+      (`uniform`/IDF u otro documentado), parámetros BM25 (`k1`/`b`), dimensión/
+      iteraciones de embeddings SVD (`features_v2` si aplica), pesos de reranking
+      (skills/rol/seniority/ubicación/salario/frescura), bandas de seniority y
+      trato de `years_experience`/preferencias; mantener configs `v1` para
+      comparación/rollback y no usar servicios de pago ni cajas negras.
+    - **Selección justificada:** documentar ganancia en validación y test,
+      robustez y trade-offs (tamaño del artefacto, tiempo de entrenamiento,
+      complejidad); si una mejora no generaliza, se descarta; determinismo
+      byte a byte y paridad pure/numpy.
+    - *Aprendes a calibrar hiperparámetros de retrieval/ranking sin mirar el
+      test ni convertir el proyecto en una caja negra.*
+  - **Comprobación:**
+    `python -m pytest databricks_notebooks/tests/test_cv_recommender_retrieval.py -q -k "hybrid or filter or ranking or salary or abstain or coverage"`,
+    `python -m pytest databricks_notebooks/tests/test_cv_recommender_features.py -q -k "profile or bm25 or embedding or reproducible"`,
+    `python -m pytest databricks_notebooks/tests/test_cv_recommender_eval.py -q`
+    y regeneración reproducible del informe de calibración.
+  - **Evidencia:** `evidence/t15-ranking-improvement.md`. **Coste: 0 €**
+    (offline). **Estimación:** 4–6 h.
+
+- [ ] **T-16 — Paridad exacta de la página pública, fixtures dorados y artefactos**
+  - **Objetivo:** propagar las configs/lógica `v2` al motor JS y mantener la
+    paridad exacta y el contrato público.
+  - **Qué se hace y qué aprende:**
+    - Actualizar `docs/recommender/engine.js`/`engine_config.js` (y módulos JS
+      afectados) si cambian configs/fórmulas; regenerar `fixtures/site_golden/`
+      y `golden.json` con el generador determinista; actualizar/ampliar
+      `docs/recommender/tests/engine.test.mjs` y `test_cv_recommender_site.py`
+      (paridad, workflow, privacidad, integridad EOL).
+    - Regenerar `fixtures/synthetic_cvs/artifact_fixture.json`/`fixtures/valid`
+      y cualquier fixture con el modelo/configs `v2`; validar con
+      `public_artifact_check.py`, `cli.py validate` y el límite ≤2 MiB; ajustar
+      `.github/workflows/dashboard.yml` solo si cambia el contrato.
+    - *Aprendes a mantener paridad Python/JS y contratos versionados cuando
+      evoluciona el modelo.*
+  - **Comprobación:**
+    `python -m pytest databricks_notebooks/tests/test_cv_recommender_site.py -q -k "golden or parity or workflow or privacy or pdf"`,
+    `node --test docs/recommender/tests/engine.test.mjs`,
+    `python -m pytest databricks_notebooks/tests/test_cv_recommender_contract.py -q`
+    y `python databricks_notebooks/cv_recommender/cli.py validate --config-dir databricks_notebooks/cv_recommender`.
+  - **Evidencia:** `evidence/t16-parity.md`. **Coste: 0 €** (offline; sin red ni
+    despliegue). **Estimación:** 3–4 h.
+
+- [ ] **T-17 — Umbrales v2, gate en verde y publicación/monitorización en dev**
+  - **Objetivo:** calibrar umbrales defendibles con la evaluación realista y
+    conseguir un candidato promovido y publicado en dev antes del cierre.
+  - **Qué se hace y qué aprende:**
+    - **Umbrales v2:** `config/thresholds_v2.json` (y `publish_v2`/referencias si
+      aplica) con límites, tolerancias y baseline justificados sobre el banco v2
+      y las métricas realistas de T-13–T-15; no se rebajan cotas para pasar el
+      gate sin justificación documentada; tests de validación de umbrales y
+      gate; actualizar configuración/versiones que referencien `thresholds_v1`.
+    - **Runs dev acotados (con petición explícita de la persona):**
+      `bundle validate/deploy -t dev --profile vs_code` y hasta 3 ejecuciones
+      parciales `only: ["Build_CV_Recommender"]` (cap ≤0,55 €); `warehouses list`
+      `STOPPED` antes/después, 0 ventanas SQL; verificar gate `promoted`,
+      artefacto versionado + `meta.json` + copia pública, fila en
+      `ops.recommender_runs`, alertas/monitorización, idempotencia y tamaño
+      ≤2 MiB; si el gate falla, diagnosticar y corregir dentro del bloque sin
+      rebajar umbrales cosméticamente; si se amenaza el techo de coste, parar y
+      pedir aprobación.
+    - Anotar coste estimado en `docs/costs.md` (factura real `[NO VERIFICADO]`)
+      y *aprender a distinguir un gate calibrado de un umbral maquillado.*
+  - **Comprobación:**
+    `databricks bundle validate -t dev --profile vs_code`,
+    `python -m pytest databricks_notebooks/tests/test_cv_recommender_publish.py -q`,
+    `python -m pytest databricks_notebooks/tests/test_cv_recommender_monitor.py -q`,
+    `python -m pytest databricks_notebooks/tests/test_cv_recommender_eval.py -q`,
+    `databricks warehouses list --profile vs_code -o json` (`STOPPED`) y evidencia
+    `evidence/t17-gate-dev.md` con gate `promoted` y fila ops.
+  - **Evidencia:** `evidence/t17-gate-dev.md`. **Coste:** ≤0,55 € (hasta 3 runs
+    dev acotados; estimado ~0,25–0,45 €; factura real `[NO VERIFICADO]`).
+    **Estimación:** 4–6 h.
+  - **Punto de parada:** revisar `git log -p` del grupo T-13..T-17 y esperar
+    petición explícita antes de T-18.
+
+## Bloque D — Cierre: CI/docs, producción y convergencia (T-18 a T-20)
+
+- [ ] **T-18 — CI, documentación, runbook, costes y propuesta de `AGENTS.md`**
   - **Objetivo:** dejar la spec reproducible, operable y documentada; añadir la
     comprobación continua offline.
   - **Qué se hace y qué aprende:**
@@ -453,10 +654,10 @@
     `python -m pytest databricks_notebooks/tests -q`,
     `databricks bundle validate -t dev --profile vs_code` y CI en verde si se
     añade workflow.
-  - **Evidencia:** `evidence/t13-docs-ci.md`. **Coste: 0 €.** **Estimación:**
+  - **Evidencia:** `evidence/t18-docs-ci.md`. **Coste: 0 €.** **Estimación:**
     3–4 h.
 
-- [ ] **T-14 — Promoción/validación en prod y comprobación real (aprobación explícita)**
+- [ ] **T-19 — Promoción/validación en prod y comprobación real (aprobación explícita)**
   - **Objetivo:** verificar el flujo completo en producción solo cuando la
     persona lo apruebe: artifact publicado, página sirviendo recomendaciones y
     monitorización/rollback demostrables.
@@ -474,12 +675,12 @@
     - *Aprendes qué significa "en producción": no solo tests, sino un run real,
       artefacto servido, métrica registrada y coste conocido.*
   - **Comprobación:** run prod con aprobación, `bundle validate -t prod`,
-    `warehouses list`, evidencia `evidence/t14-prod.md` y revisión de la
+    `warehouses list`, evidencia `evidence/t19-prod.md` y revisión de la
     persona; si no hay aprobación, tarea bloqueada y anotada (sin forzar).
-  - **Evidencia:** `evidence/t14-prod.md`. **Coste:** ≤ 0,40 € (run prod;
+  - **Evidencia:** `evidence/t19-prod.md`. **Coste:** ≤ 0,40 € (run prod;
     estimado ~0,25–0,35 €). **Estimación:** 1–2 h.
 
-- [ ] **T-15 — Convergencia, cierre y revisión final**
+- [ ] **T-20 — Convergencia, cierre y revisión final**
   - **Objetivo:** cerrar la spec solo cuando todos los RF estén en verde o con
     desviación aprobada y la comprobación real registrada.
   - **Qué se hace y qué aprende:**
@@ -487,20 +688,20 @@
       con `test_cv_recommender_docs.py -k convergence`, ejecutar
       `python databricks_notebooks/cv_recommender/cli.py convergence --check specs/017-CV-Recommender/convergence.md --require-green`,
       revisar `evidence.md`, coste real/estimado y documentos; dejar el resumen
-      de cierre en `evidence/t15-close.md`.
+      de cierre en `evidence/t20-close.md`.
     - Revisión final de la persona; merge/tag/borrado de rama solo con petición
       explícita.
     - *Aprendes a cerrar con evidencia y a distinguir "los tests pasan" de "el
       objetivo funciona y se puede auditar".*
   - **Comprobación:** convergencia `--require-green` rc=0, suite completa,
     evidencia revisada, `git status` limpio en el worktree.
-  - **Evidencia:** `evidence/t15-close.md`. **Coste: 0 €.** **Estimación:**
+  - **Evidencia:** `evidence/t20-close.md`. **Coste: 0 €.** **Estimación:**
     1–2 h. **Punto de parada: revisión final del grupo.**
 
 ## Dependencias y orden
 
 ```text
-T-01 → T-02 → T-03 → T-04 → T-05 → T-06 → T-07 → T-08 → T-09 → T-10 → T-11 → T-12 → T-13 → T-14 → T-15
+T-01 → T-02 → T-03 → T-04 → T-05 → T-06 → T-07 → T-08 → T-09 → T-10 → T-11 → T-12 → T-13 → T-14 → T-15 → T-16 → T-17 → T-18 → T-19 → T-20
 ```
 
 - T-02 fija nombres definitivos de módulos, CLI y tests y actualiza
@@ -508,24 +709,31 @@ T-01 → T-02 → T-03 → T-04 → T-05 → T-06 → T-07 → T-08 → T-09 →
   T-06 depende de T-04/T-05; T-07 depende de T-06; T-08 depende de T-07; T-09
   depende de T-04/T-05 (puede solaparse con T-07/T-08 en diseño, pero no se
   implementa antes del punto de parada sin petición); T-10 depende de T-09;
-  T-11 depende de T-09/T-10; T-12 depende de T-10; T-13 depende de todo lo
-  funcional; T-14 requiere aprobación explícita de la persona; T-15 de todo.
-- Puntos de parada obligatorios: tras T-04, T-08, T-12 y T-15, revisar
+  T-11 depende de T-09/T-10; T-12 depende de T-10; T-13 depende de T-12 (y de
+  las evidencias de los runs reales #1/#2); T-14 depende de T-13; T-15 depende
+  de T-14; T-16 depende de T-15 (y de T-14 si cambian contratos/fixtures);
+  T-17 depende de T-13–T-16 y de petición explícita de la persona para los
+  runs dev; T-18 depende de todo lo funcional (T-01–T-17); T-19 requiere
+  aprobación explícita de la persona; T-20 de todo.
+- Puntos de parada obligatorios: tras T-04, T-08, T-12, T-17 y T-20, revisar
   `git log -p` del grupo contra `spec.md` antes de continuar.
 - Cambios en `AGENTS.md` y despliegues/ejecuciones de prod: aprobación previa
-  de la persona. Merge a `main`, tag y borrado de rama: solo con petición
-  explícita.
+  de la persona. Los runs de dev del bloque C2 (T-13 y T-17) se ejecutan con
+  petición explícita de la persona y se anotan en `docs/costs.md`. Merge a
+  `main`, tag y borrado de rama: solo con petición explícita.
 
 ## Presupuesto acumulado
 
 | Fase | Coste esperado | Techo |
 |---|---|---|
 | T-01–T-06 (desarrollo local, tests offline) | 0 € | 0 € |
-| T-07–T-08 (2 runs de dev acotados) | ~0,50–0,60 € | 0,70 € |
-| T-09–T-13 (CLI, web, LLM opcional, docs/CI) | 0 € (LLM opcional ≤ 0,05 €) | 0,05 € |
-| T-14 (run prod con aprobación) | ~0,25–0,35 € | 0,40 € |
-| T-15 (cierre) | 0 € | 0 € |
-| **Total** | **~0,5–0,9 €** | **≤ 2 €** (suma de techos parciales 1,15 €) |
+| T-07–T-08 (2 runs de dev acotados) | ~0,443 € medidos (estimado) | 0,70 € |
+| T-09–T-12 (CLI, web, LLM opcional) | 0 € (LLM opcional ≤ 0,05 €) | 0,05 € |
+| T-13–T-17 (calidad y calibración: 1 run auditoría + hasta 3 runs gate dev) | ~0,40–0,70 € | 0,85 € |
+| T-18 (docs/CI) | 0 € | 0 € |
+| T-19 (run prod con aprobación) | ~0,25–0,35 € | 0,40 € |
+| T-20 (cierre) | 0 € | 0 € |
+| **Total** | **~1,1–1,5 €** | **≤ 2 €** (suma de techos parciales 2,00 €) |
 
 El techo operativo de esta spec es **2 €** para el conjunto; **0 ventanas de SQL
 warehouse** (warehouse `STOPPED`); 0 € de Vector Search, Model Serving o

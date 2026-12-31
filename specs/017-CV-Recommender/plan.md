@@ -163,6 +163,23 @@ usa como única copia); el rollback republica una versión anterior.
   tolerancia declarada) métricas del champion; si falla, no se publica y se
   registra `gate_status`. El job no se rompe por un fallo de calidad (fail-soft
   controlado).
+- **Evaluación realista y calibración (ampliación 2026-12-31, RF-17):** los runs
+  reales de dev #1/#2 (T-07/T-08) rechazaron el gate en 4/8 métricas
+  (`recall_at_10=0,771`, `precision_at_5=0,178`, `mrr=0,625`,
+  `ndcg_at_10=0,636`) con umbrales calibrados sobre el fixture de 16 ofertas.
+  Antes del primer lanzamiento se corrige el diseño de evaluación (holdout sin
+  fuga: la oferta origen no se autoevalúa dentro del índice; banco v2 alineado
+  con `role_category`/país/seniority reales y con años/preferencias; evaluación
+  por el camino real `retrieval`+`ranking` con diagnóstico por consulta), se
+  prepara corpus/taxonomía/banco (corrección del falso positivo de `job_id` de
+  9 dígitos que descartó 23/2000 ofertas, política de corpus dentro de ≤ 2 MiB,
+  snapshot real saneado y pseudonimizado solo con perfiles estructurados), se
+  calibra retrieval/ranking/embeddings con configs `v2` versionadas y split
+  dev/validación/test (sin ajustar contra test, sin cajas negras), se propaga
+  la paridad exacta a la página pública (`engine.js`, `site_golden`) y se
+  calibran umbrales `v2` justificados con un run de dev que debe promover y
+  publicar (fila ops, monitorización). Presupuesto del bloque dentro del techo
+  global ≤ 2 €.
 
 ### 2.5 MLOps: MLflow, registry, publicación, monitorización, rollback
 
@@ -189,7 +206,7 @@ usa como única copia); el rollback republica una versión anterior.
   anterior desde la copia versionada y actualiza el puntero; probado offline
   con fixtures y documentado en `docs/RUNBOOK.md`.
 - **CI:** tests offline en `databricks_notebooks/tests`, `bundle validate` y
-  (si se acepta en T-13) workflow de tests; deploy dev/prod y run prod solo con
+  (si se acepta en T-18) workflow de tests; deploy dev/prod y run prod solo con
   el procedimiento y aprobación vigentes.
 
 ### 2.6 Interfaz pública y CLI
@@ -224,11 +241,12 @@ usa como única copia); el rollback republica una versión anterior.
 | **A. Fundaciones** | T-01–T-04 | Decisiones de gobierno/contrato, taxonomía y extracción determinista, perfiles y representaciones | Diseño de contratos y privacidad antes de código; corpus/perfil/chunking; taxonomía y evaluación de cobertura; BM25 vs embeddings; reproducibilidad |
 | **B. MLOps** | T-05–T-08 | Banco sintético, métricas, entrenamiento, MLflow/registry, gate, publicación, monitorización, rollback | Evaluación de retrieval sin etiquetas humanas; experiment tracking; model registry y aliases; promoción y fail-soft; drift y operación |
 | **C. Producto** | T-09–T-12 | Core de retrieval/ranking/salarios, CLI local, página pública local-first, explicación LLM opcional | RAG aplicado a recomendación; inferencia en cliente; privacidad por diseño; paridad Python/JS; LLMOps con citas/cap |
-| **D. Cierre** | T-13–T-15 | CI/docs/runbook/costs, prod con aprobación, comprobación real y convergencia | Entrega reproducible; coste real; operación; cierre verificable |
+| **C2. Calidad y calibración** | T-13–T-17 | Evaluación realista con corpus real, corpus/banco/taxonomía v2, calibración de retrieval/ranking, paridad JS y gate en verde en dev | Evaluar sin fuga ni autoengaño; calibrar con split dev/validación; mejorar precisión/MRR/nDCG con configs versionadas; no maquillar umbrales |
+| **D. Cierre** | T-18–T-20 | CI/docs/runbook/costs, prod con aprobación, comprobación real y convergencia | Entrega reproducible; coste real; operación; cierre verificable |
 
 Cada tarea de `tasks.md` incluye una explicación didáctica ("qué haces y por
 qué") y su evidencia; el orden de bloques tiene puntos de parada para revisar
-`git log -p` (tras T-04, T-08, T-12 y T-15).
+`git log -p` (tras T-04, T-08, T-12, T-17 y T-20).
 
 ## 4. Alternativas consideradas y descartadas
 
@@ -259,7 +277,8 @@ qué") y su evidencia; el orden de bloques tiene puntos de parada para revisar
 | Fuga de PII del CV (logs, repo, navegador, evidencia) | Media / Crítico | Local-first por diseño; redacción antes de cualquier salida; tests de no persistencia/red; revisión de `verifier` centrada en privacidad; CV sintéticos en fixtures |
 | Fuga de `description_clean` o texto interno en artefacto público | Media / Alto | `OfferProfile` sin ese campo; validación de claves denylist; test que escanea artefacto/JSON; export público existente como contrato |
 | Catálogo de skills parcial / cobertura baja | Alta / Medio | Mostrar cobertura y tasa de desconocidas; abstención; documentar límites; normalización de alias; no inventar skills |
-| Evaluación sintética sobreajustada o poco representativa | Media / Medio | Banco ES/EN con casos negativos y OOD; holdout de skills; reportar métricas y limitaciones; no usar test para tunear |
+| Evaluación sintética sobreajustada o poco representativa / desalineada del corpus real | Alta / Alto | Banco ES/EN con casos negativos y OOD; holdout de skills sin fuga (oferta origen fuera del índice de evaluación); banco v2 alineado con roles/países/seniority/preferencias reales; diagnóstico por consulta; métricas reales de dev en lugar de solo fixture; split dev/validación/test y no ajustar contra test (bloque T-13–T-17) |
+| Gate real rechazado o métricas por debajo del umbral / tentación de rebajar umbrales | Alta / Alto | Diagnóstico primero (T-13), mejora de corpus/banco (T-14) y de ranking/embeddings (T-15) con configs versionadas, paridad JS (T-16), y calibración de umbrales v2 justificada en T-17; nunca rebajar umbrales sin justificación ni maquillar tests; si el techo de coste se amenaza, parar y pedir aprobación |
 | `numpy`/`mlflow` no disponibles en DBR o tests locales | Media / Medio | T-01 aprobó `numpy` y documentó justificación; camino puro en stdlib de respaldo; spike real en T-06/T-07; adaptador MLflow inyectable; alternativa versionada documentada si registry no está |
 | Tamaño del artefacto degrada la página pública | Media / Medio | Presupuesto de tamaño (1–2 MB, techo 2 MiB) en T-01/T-04; cuantización/recorte de vocabulario si hace falta; medir en T-11; validación en workflow |
 | PDF en navegador (rendimiento/licencia) y PDF en CLI v1 | Baja / Medio | `pdf.js` vendorizado con versión/licencia; fallback pegar texto; medir en T-11; la CLI prueba PDF en v1 para preparar el entorno (dependencia Python justificada/aprobada si hace falta); objetivo final: navegador |
@@ -277,11 +296,12 @@ mensual de suscripción 15 €/mes. La 017 no necesita SQL warehouse.
 | Escenario | Coste |
 |---|---|
 | Desarrollo offline (tests, fixtures, edición) | **0 €** (sin runs ni red) |
-| Runs de dev del job/bundle (entrenamiento + publicación + monitorización) | 1–2 runs acotados: ~0,24–0,55 € (medir; techo parcial 0,80 €) |
-| Run de prod con aprobación explícita (si se aprueba) | ~0,25–0,35 € (medir; techo parcial 0,40 €) |
+| Runs de dev bloque B (T-07–T-08; ya ejecutados) | ~0,443 € medidos (estimado; techo parcial 0,70 €; factura real `[NO VERIFICADO]`) |
+| Calidad y calibración (T-13–T-17: 1 run de auditoría + hasta 3 runs de gate dev acotados, solo con petición de la persona) | ~0,40–0,70 € esperados (techo parcial 0,85 € = T-13 ≤0,30 € + T-17 ≤0,55 €; factura real `[NO VERIFICADO]`) |
+| Run de prod con aprobación explícita (T-19) | ~0,25–0,35 € (medir; techo parcial 0,40 €) |
 | Serving (página pública estática + CLI local) | **0 €** (sin Vector Search, sin Model Serving, sin endpoint) |
 | LLM opcional (incluido en T-12, off por defecto) | 0 € por defecto; ≤ cap por llamada (**confirmado ≤ 0,05 €**) y cap mensual compartido **≤ 1 €/mes** con la 013; factura real `[NO VERIFICADO]` |
-| **Total** | **~0,5–0,9 € esperados; techo ≤ 2 €** |
+| **Total** | **~1,1–1,5 € esperados; techo ≤ 2 €** (suma de techos parciales = 2,00 €) |
 
 Reglas: 0 ventanas de SQL warehouse; warehouse `STOPPED` antes y después de
 cualquier comprobación; todo gasto se anota en `docs/costs.md` con motivo,
@@ -314,7 +334,15 @@ Registradas en `evidence/t01-gobierno.md` §1. Presupuesto confirmado: techo
    inventan al abrir); la persona revisa la propuesta en el punto de parada del
    bloque B.
 6. **Fecha de demo/vídeo:** si se quiere vídeo de demo para portfolio, se
-   decide en T-13/T-15; no bloquea la implementación.
+   decide en T-18/T-20; no bloquea la implementación.
+7. **Ampliación de alcance (confirmada por la persona el 2026-12-31):** la
+   mejora y calibración del modelo para el primer lanzamiento se hace **dentro
+   de la 017**, no en otra spec: nuevo bloque **T-13–T-17** (RF-17) con
+   evaluación realista sin fuga, corpus/banco/taxonomía v2, calibración
+   versionada de retrieval/ranking, paridad JS y gate en verde en dev con
+   umbrales `v2` justificados; el cierre se renumera a **T-18–T-20**; el techo
+   global sigue en **≤ 2 €** y cada run de dev de este bloque se registra en
+   `docs/costs.md` y se ejecuta con petición explícita de la persona.
 
 ## 8. `[NO VERIFICADO]` técnico al abrir
 
