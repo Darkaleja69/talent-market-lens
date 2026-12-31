@@ -4,7 +4,7 @@ Usage:
     python databricks_notebooks/cv_recommender/cli.py validate --config-dir <dir> [--artifact <recommender.json>] [--meta <meta.json>]
     python databricks_notebooks/cv_recommender/cli.py convergence --check <convergence.md> [--require-green] [--config-dir <dir>]
     python databricks_notebooks/cv_recommender/cli.py eval --bank <dir> --artifact <recommender.json> [--thresholds <json>] [--require-thresholds] [--report <report.json>]
-    python databricks_notebooks/cv_recommender/cli.py match --cv <cv.txt|cv.pdf> --artifact <recommender.json> [--apply-urls <json>] [--top-k N] [--json]
+    python databricks_notebooks/cv_recommender/cli.py match --cv <cv.txt|cv.pdf> --artifact <recommender.json> [--apply-urls <json>] [--top-k N] [--json] [--explain-llm]
     python databricks_notebooks/cv_recommender/cli.py model info --artifact <recommender.json> [--meta <meta.json>] [--json]
     python databricks_notebooks/cv_recommender/cli.py rollback --version <v> --storage-root <dir> --config-dir <dir> --export-prefix <prefix> [--json]
 """
@@ -47,10 +47,18 @@ def _validate_recommender_configs(config_directory):
     contract-only validation behaviour; once one exists, all three are required
     and validated.
     """
+    findings = []
+    llm_names = ("llm_contract_v1.json", "llm_prompt_v1.md", "llm_schema_v1.json")
+    if any((config_directory / name).exists() for name in llm_names):
+        from cv_recommender import llm_explain
+
+        try:
+            findings.extend(llm_explain.validate_llm_contract(config_directory))
+        except llm_explain.LlmContractError as exc:
+            return [], str(exc)
     names = [name for name, _validator in _RECOMMENDER_CONFIG_VALIDATORS]
     if not any((config_directory / name).exists() for name in names):
-        return [], None
-    findings = []
+        return findings, None
     for name, validator in _RECOMMENDER_CONFIG_VALIDATORS:
         path = config_directory / name
         if not path.is_file():
@@ -464,6 +472,18 @@ def _match(args):
         return _match_impossible(
             f"--top-k debe estar entre 1 y {MATCH_TOP_K_MAX}"
         )
+    explain_llm = bool(getattr(args, "explain_llm", False))
+    llm_module = None
+    llm_transport = None
+    llm_ledger_path = None
+    if explain_llm:
+        from cv_recommender import llm_explain as llm_module
+
+        try:
+            llm_transport = llm_module.resolve_transport()
+            llm_ledger_path = llm_module.resolve_ledger_path()
+        except llm_module.LlmError as exc:
+            return _match_impossible(f"explicación LLM: {exc}")
     try:
         contract_config = contract.load_config(contract.PACKAGE_DIR)
     except (OSError, ValueError) as exc:
@@ -530,10 +550,32 @@ def _match(args):
         return _match_impossible(str(exc))
     except (TypeError, ValueError):
         return _match_impossible("no se pudo construir el informe")
+    explanation = None
+    if explain_llm:
+        try:
+            explanation = llm_module.explain_report(
+                payload,
+                query,
+                artifact=artifact,
+                transport=llm_transport,
+                ledger_path=llm_ledger_path,
+            )
+        except llm_module.LlmError as exc:
+            return _match_impossible(f"explicación LLM: {exc}")
     if args.json:
+        if explanation is not None:
+            payload = dict(payload)
+            payload["explanation"] = explanation
+            payload["explanation_version"] = llm_module.EXPLANATION_VERSION
         print(report.report_to_json(payload))
     else:
         print(_format_match_report(payload))
+        if explanation is not None:
+            print(llm_module.format_explanation_text(explanation))
+    if explanation is not None:
+        warning = llm_module.ledger_warning_text(explanation)
+        if warning:
+            print(warning, file=sys.stderr)
     return 0
 
 
@@ -739,7 +781,10 @@ def build_parser():
 
     match_parser = subparsers.add_parser(
         "match",
-        help="recomienda ofertas para un CV local de texto o PDF (determinista, sin red)",
+        help=(
+            "recomienda ofertas para un CV local de texto o PDF "
+            "(determinista y sin red salvo --explain-llm explícito)"
+        ),
     )
     match_parser.add_argument(
         "cv_path",
@@ -765,6 +810,11 @@ def build_parser():
         "--json",
         action="store_true",
         help="emite el informe como JSON canónico determinista",
+    )
+    match_parser.add_argument(
+        "--explain-llm",
+        action="store_true",
+        help="añade una explicación opcional con LLM gobernado (desactivada por defecto)",
     )
     match_parser.set_defaults(func=_match)
 

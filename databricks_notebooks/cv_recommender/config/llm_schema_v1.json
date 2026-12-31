@@ -1,0 +1,58 @@
+{
+  "schema_version": "v1",
+  "output_schema": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": ["status", "reason", "claims"],
+    "properties": {
+      "status": {
+        "type": "string",
+        "enum": ["ok", "abstained"]
+      },
+      "reason": {
+        "type": ["string", "null"],
+        "minLength": 1,
+        "maxLength": 120,
+        "pattern": "^[^\\r\\n]+$"
+      },
+      "claims": {
+        "type": "array",
+        "minItems": 0,
+        "maxItems": 3,
+        "items": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["job_id", "field", "quote"],
+          "properties": {
+            "job_id": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 80,
+              "pattern": "^\\S+$"
+            },
+            "field": {
+              "type": "string",
+              "enum": [
+                "matched_skills",
+                "missing_skills",
+                "salary_range",
+                "score",
+                "role_category",
+                "seniority",
+                "country",
+                "work_mode",
+                "employment_type"
+              ]
+            },
+            "quote": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 120,
+              "pattern": "^[^\\r\\n]+$"
+            }
+          }
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,20 @@
+{
+  "contract_version": "llm_explain_v1",
+  "prompt_version": "llm_prompt_v1",
+  "schema_version": "v1",
+  "prompt_file": "llm_prompt_v1.md",
+  "schema_file": "llm_schema_v1.json",
+  "model": "llama-3.3-70b",
+  "max_tokens": 400,
+  "timeout_s": 20,
+  "max_claims": 3,
+  "cap_call_eur": 0.05,
+  "cap_month_eur": 1.0,
+  "usd_per_eur": 1.08,
+  "ledger_source": "cv_recommender",
+  "endpoint_env": "CV_RECOMMENDER_LLM_ENDPOINT",
+  "api_key_env": "CV_RECOMMENDER_LLM_API_KEY",
+  "ledger_env": "CV_RECOMMENDER_LLM_LEDGER",
+  "prompt_hash": "9652058455d59b8bdc293cab1417f58e6b7680e2438d111a8a2952cc0fbaf826",
+  "schema_hash": "aa82c120c93bd7b75057d30a23e3c842c78ea0bb38a0ac7e4f7a65a84790e4ae"
+}

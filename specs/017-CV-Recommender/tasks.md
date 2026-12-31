@@ -400,7 +400,7 @@
   - **Evidencia:** `evidence/t11-site.md` (captura/descripción saneada).
     **Coste: 0 €.** **Estimación:** 5–6 h.
 
-- [ ] **T-12 — Explicación LLM opcional y gobernada (aprobada en T-01)**
+- [x] **T-12 — Explicación LLM opcional y gobernada (aprobada en T-01)**
   - **Objetivo:** demostrar LLMOps básico sin comprometer privacidad ni coste.
     Capa aprobada con `spec.md` RF-14 (2026-12-26): incluida, desactivada por
     defecto y solo CLI.
