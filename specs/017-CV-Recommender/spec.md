@@ -55,11 +55,12 @@
 >   modelo** (evaluación realista sin fuga, corpus/banco alineados, mejora de
 >   retrieval/ranking con configs versionadas, paridad de la página y gate en
 >   verde en dev con umbrales calibrados); no se crea otra spec para la primera
->   mejora. Bloque nuevo **T-13 a T-17** (RF-17) y cierre renumerado **T-18 a
->   T-20**; presupuesto global se mantiene en **≤ 2 €** (estimado ~1,1–1,5 €).
->   Los runs de dev del bloque C2 (T-13 y T-17) se ejecutan con petición
->   explícita de la persona y su coste se anota en `docs/costs.md` (factura real
->   `[NO VERIFICADO]`).
+>   mejora. Bloque nuevo **T-13 a T-17** (RF-17), con **banco sintético amplio
+>   de ≥300 CVs variados y split calibración/validación/test**, y cierre
+>   renumerado **T-18 a T-20**; presupuesto global se mantiene en **≤ 2 €**
+>   (estimado ~1,1–1,5 €). Los runs de dev del bloque C2 (T-13 y T-17) se
+>   ejecutan con petición explícita de la persona y su coste se anota en
+>   `docs/costs.md` (factura real `[NO VERIFICADO]`).
 > - **Presupuesto operativo:** techo **≤ 2 €** para toda la spec (DBU de runs
 >   de dev/prod; 0 € de tokens por defecto; 0 € de serving). **Máximo 0
 >   ventanas de SQL warehouse**; warehouse `STOPPED` antes y después de
@@ -333,17 +334,27 @@ actualiza `convergence.md` manteniendo la prueba equivalente.
   y revisión de `docs/costs.md` y `evidence/t20-close.md`.
 
 - **RF-17 — Calidad realista y calibración antes del primer lanzamiento.** Cuando
-  se evalúe el recomendador con datos reales de `dev`, el sistema deberá hacerlo
-  con un banco alineado con el corpus real, sin fuga entre entrenamiento y
-  evaluación (separación o exclusión de la oferta origen en el holdout), por el
-  camino real de retrieval+ranking y con diagnóstico por consulta; deberá
-  mejorar retrieval/ranking/embeddings con configuraciones versionadas
-  validadas en un split de desarrollo/validación (sin ajustar contra test) y
-  mantener la paridad exacta del core con la página pública y sus fixtures
-  dorados; y no deberá promover ni publicar una versión cuyo gate no se cumpla
-  con umbrales calibrados, versionados y justificados frente a la línea base de
-  dev, sin rebajarlos cosméticamente. *Verificable con:*
-  `python -m pytest databricks_notebooks/tests/test_cv_recommender_eval.py -q -k "real or diagnostics or split or leakage"`,
+  se evalúe el recomendador, el sistema deberá hacerlo con un **banco sintético
+  amplio** (al menos **300 CVs**, objetivo ~400; determinista, sin PII y derivado
+  de la distribución real de las ~40 000 ofertas de `gold`: roles, países,
+  seniority, skills y cobertura salarial), con idiomas ES/EN/bilingües, **estilos
+  de redacción variados** (prosa, viñetas, ATS compacto, longitudes, ruido y
+  erratas, abreviaturas, negaciones, cambios de carrera/multirrol), años y
+  preferencias, casos OOD y sin señal, y **split estratificado
+  calibración/validación/test sin solapamiento** (el test se reserva para la
+  medición final y no se usa para ajustar); alineado con el corpus real (muestra
+  real pseudonimizada de perfiles estructurados) y sin fuga entre entrenamiento
+  y evaluación (separación o exclusión de la oferta origen en el holdout), por
+  el camino real de retrieval+ranking, con diagnóstico por consulta y **métricas
+  por segmento** (idioma, rol, seniority, estilo) e incertidumbre determinista.
+  Deberá mejorar retrieval/ranking/embeddings con configuraciones versionadas
+  validadas en calibración/validación (el job/gate usa solo calibración/validación;
+  el split `test` se evalúa una sola vez en T-17 con el artefacto promovido, sin
+  sobreajuste) y mantener la paridad exacta del core con la página pública y sus
+  fixtures dorados; y no deberá promover ni publicar una versión cuyo gate no se
+  cumpla con umbrales calibrados, versionados y justificados frente a la línea
+  base de dev, sin rebajarlos cosméticamente. *Verificable con:*
+  `python -m pytest databricks_notebooks/tests/test_cv_recommender_eval.py -q -k "real or diagnostics or split or leakage or bank"`,
   `python -m pytest databricks_notebooks/tests/test_cv_recommender_retrieval.py -q -k "hybrid or filter or ranking or evidence"`,
   `python -m pytest databricks_notebooks/tests/test_cv_recommender_site.py -q -k "golden or parity or workflow or privacy or pdf"`,
   `databricks warehouses list --profile vs_code -o json` (STOPPED) y evidencias
@@ -374,10 +385,11 @@ actualiza `convergence.md` manteniendo la prueba equivalente.
    ≤ 1 €/mes compartido con la 013, y tests offline; factura real
    `[NO VERIFICADO]`.
 6. El modelo del primer lanzamiento se evalúa con datos reales de forma
-   realista (sin fuga, banco alineado, diagnóstico), mejora con configs
-   versionadas validadas en split dev/validación, mantiene paridad exacta con la
-   página pública y supera el gate en dev con umbrales v2 calibrados y
-   justificados (RF-17).
+   realista (sin fuga, diagnóstico y banco amplio de ≥300 CVs variados y
+   estratificados con split calibración/validación/test, sin sobreajuste),
+   mejora con configs versionadas validadas en calibración/validación,
+   mantiene paridad exacta con la página pública y supera el gate en dev con
+   umbrales v2 calibrados y justificados (RF-17).
 7. Coste total ≤ 2 €, warehouse `STOPPED` fuera de comprobaciones, 0 servicios
    de pago, coste real/estimado documentado en `docs/costs.md`, convergencia
    `--require-green` en verde y evidencia sin PII/secretos.

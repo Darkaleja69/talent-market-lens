@@ -89,10 +89,10 @@
 | T-11 | RF-2,13 | Página cliente texto/PDF, paridad con core, workflow descarga/valida artefacto | `pytest .../test_cv_recommender_site.py` + test JS |
 | T-12 | RF-14,16 | LLM opcional gobernado: redacción, citas, groundedness, cap, opt-in | `pytest .../test_cv_recommender_llm.py` |
 | T-13 | RF-7,17 | Auditoría del corpus real, evaluación realista sin fuga, diagnóstico por consulta, registro de RF-17 | `pytest .../test_cv_recommender_eval.py` + `convergence --check` + 1 run dev de auditoría |
-| T-14 | RF-3,4,7,17 | Escáner `job_id`, política de corpus ≤2 MiB, taxonomía/alias y banco v2 alineado con datos reales | `pytest .../test_cv_recommender_features.py` + `extraction` + `contract` + `eval` |
-| T-15 | RF-5,6,17 | Mejora de retrieval/ranking/embeddings con configs v2 y split dev/validación | `pytest .../test_cv_recommender_retrieval.py` + calibración reproducible |
+| T-14 | RF-3,4,7,17 | Escáner `job_id`, política de corpus ≤2 MiB, taxonomía/alias y banco v2 amplio (≥300 CVs variados, estilos ES/EN/bilingües, split calibración/validación/test) | `pytest .../test_cv_recommender_features.py` + `extraction` + `contract` + `eval` |
+| T-15 | RF-5,6,17 | Mejora de retrieval/ranking/embeddings con configs v2 y split calibración/validación/test | `pytest .../test_cv_recommender_retrieval.py` + calibración reproducible |
 | T-16 | RF-2,13,17 | Paridad exacta JS/configs v2, fixtures dorados y artefactos regenerados | `pytest .../test_cv_recommender_site.py` + `node --test` |
-| T-17 | RF-7,9,11,17 | Umbrales v2 justificados, gate `promoted` y publicación/monitorización en dev | `pytest .../test_cv_recommender_publish.py`/`monitor.py` + `bundle run -t dev` |
+| T-17 | RF-7,9,11,17 | Umbrales v2 justificados, medición final con test reservado (métricas por segmento), gate `promoted` y publicación/monitorización en dev | `pytest .../test_cv_recommender_publish.py`/`monitor.py` + `bundle run -t dev` |
 | T-18 | RF-15,16 | CI/docs/runbook/costs/AGENTS propuesto; tests de docs y CI | `pytest .../test_cv_recommender_docs.py` + workflows |
 | T-19 | RF-9,10,11,13,16 | Promoción/validación prod con aprobación y comprobación real | `bundle deploy/run -t prod` + evidencia |
 | T-20 | RF-15,16 | Convergencia `--require-green`, cierre y revisión final | CLI `convergence --check --require-green` |
@@ -459,6 +459,11 @@
 > Objetivo: que el primer lanzamiento salga con resultados defendibles sin
 > maquillar umbrales. RF nuevo: RF-17. Techo parcial del bloque: **0,85 €**
 > (T-13 ≤0,30 €; T-17 ≤0,55 €; T-14–T-16 a 0 €). **Punto de parada tras T-17.**
+> **Refinamiento (2026-12-31, petición de la persona):** la evaluación no se
+> limita al banco de 19 CVs; T-14 construye un banco sintético **amplio (≥300
+> CVs, objetivo ~400)** derivado de la distribución real de las ~40 000 ofertas
+> de `gold`, con perfiles, idiomas y estilos de redacción variados y split
+> estratificado calibración/validación/test para evitar sobreajuste.
 
 - [ ] **T-13 — Diagnóstico de calidad, evaluación realista y auditoría del corpus real**
   - **Objetivo:** explicar el fallo del gate en dev y corregir el diseño de
@@ -470,10 +475,14 @@
       distribución real de `role_category`/país/seniority/modalidad, cobertura
       de skills y salario, tasa de skills desconocidas, ofertas descartadas
       (incluidas las 23/2000 por el falso positivo de `job_id` de 9 dígitos) y
-      métricas por consulta de los runs #1/#2; guardar en el repo solo agregados
+      métricas por consulta de los runs #1/#2; los agregados se calculan sobre
+      el **`fact_offers` completo (~40 000 ofertas del snapshot)**, no solo
+      sobre la muestra de 1000/2000 que indexa el wrapper; guardar en el repo solo agregados
       y un fixture muestreado, determinista y **pseudonimizado** de perfiles
-      estructurados (`fixtures/real_corpus/`: `job_id` sintético; sin título,
-      empresa, URL ni descripción) para calibrar offline. **Ejecución acotada
+      estructurados (`fixtures/real_corpus/`: ~500–1000 perfiles reales
+      estratificados por rol/país/seniority si el corpus lo permite, `job_id`
+      sintético; sin título, empresa, URL ni descripción; tamaño acotado) para
+      calibrar offline. **Ejecución acotada
       (petición explícita de la persona):** `databricks warehouses list
       --profile vs_code -o json` (debe estar `STOPPED`), `databricks bundle
       validate -t dev --profile vs_code`, `databricks bundle deploy -t dev
@@ -487,13 +496,20 @@
       ventanas SQL.
     - **Evaluación realista (`evaluate.py`, versión nueva de reporte):** quitar
       la fuga del holdout (la oferta origen no puede estar indexada en el corpus
-      de evaluación o se usa separación train/eval explícita); evaluar banco y
-      holdout por el camino real `retrieval.retrieve`+`ranking.rerank` con las
-      configs versionadas (hoy se evalúa con un ranker simplificado);
+      de evaluación o se usa separación train/eval explícita; separar ofertas
+      de entrenamiento/evaluación si aplica); evaluar banco y holdout por el
+      camino real `retrieval.retrieve`+`ranking.rerank` con las configs
+      versionadas (hoy se evalúa con un ranker simplificado); soportar
+      **fracciones/splits del banco** (calibración/validación/test), filtrado
+      por segmento y **métricas por segmento** (idioma, rol, seniority, estilo)
+      con `n` e **incertidumbre determinista** (bootstrap con semilla fija);
       diagnóstico por consulta (relevantes por rol/país, rank del primer
       relevante, cobertura, abstención, fallo por caso); soportar
       `years_experience`/preferencias en el banco; métricas y reporte
-      versionados compatibles con lo existente.
+      versionados compatibles con lo existente y exponer en `cli.py eval` las
+      opciones `--split {calibration,validation,test}` (repetible) y
+      `--diagnostics` (diagnóstico por consulta/segmento), manteniendo
+      `--bank/--artifact/--require-thresholds`.
     - **Registro de RF-17:** actualizar `convergence.py`
       (`DEFAULT_REQUIRED_RFS` a RF-1..RF-17), `config/contract_v1.json`
       (`required_rfs`), tests/fixtures de convergencia y la fila RF-17 de
@@ -501,7 +517,7 @@
     - *Aprendes por qué un banco/holdout mal diseñado engaña y cómo se detecta
       una fuga train/eval antes de optimizar métricas.*
   - **Comprobación:**
-    `python -m pytest databricks_notebooks/tests/test_cv_recommender_eval.py -q -k "real or diagnostics or split or leakage"`,
+    `python -m pytest databricks_notebooks/tests/test_cv_recommender_eval.py -q -k "real or diagnostics or split or leakage or bank"`,
     `python -m pytest databricks_notebooks/tests/test_cv_recommender_contract.py -q`,
     `python databricks_notebooks/cv_recommender/cli.py convergence --check specs/017-CV-Recommender/convergence.md`
     (17 RF), `databricks warehouses list --profile vs_code -o json`
@@ -528,29 +544,74 @@
       catálogo canónico para reducir `unknown_skill_rate`/mejorar cobertura con
       tests, manteniendo versionado (`taxonomy_version`) y resolución
       determinista ES/EN.
-    - **Banco sintético v2:** `bank_version=synthetic_cvs_v2` en ES/EN, sin PII,
-      con roles/países alineados con los valores reales de `role_category` y
-      país, casos con años/seniority/preferencias, OOD y sin señal, y
-      `expected_skills`; generador determinista y manifiesto versionados.
-    - *Aprendes a alinear el banco de evaluación con la distribución real y a
-      separar problemas de datos de problemas de ranking.*
+    - **Banco sintético v2 amplio:** ruta definitiva
+      `fixtures/synthetic_cvs_v2/` (generador determinista `generate_bank.py`,
+      manifiesto `manifest.json` y CVs en JSONL/texto compacto; v1 se conserva
+      como histórico), `bank_version=synthetic_cvs_v2` con **al menos 300 CVs
+      (objetivo ~400)**, determinista y sin PII, derivado de la distribución
+      real de las ~40 000 ofertas de `gold` (roles, países, seniority, skills y
+      cobertura salarial del snapshot real de T-13). **Campos del manifiesto:**
+      `id`, `split`, `language` (`es`/`en`/`bilingual`), `style`,
+      `expected_role`, `expected_seniority`, `expected_country`,
+      `expected_skills`, `expected_abstention`, `years_experience` y
+      `preferences`; ampliar el validador/esquema versionado de `evaluate.py`
+      para aceptar `bilingual`, `style`, splits, años/preferencias y todas las
+      categorías reales de rol (si el banco usa JSONL, adaptar `load_bank`,
+      `_BANK_FILE_RE` y la validación de casos tipo `BankCase`). Cubrir:
+      - **Idiomas:** ES, EN y bilingües.
+      - **Perfiles:** todas las categorías de rol y países observados, seniority
+        Junior/Mid/Senior/Executive, años 0–15, preferencias (país, modalidad,
+        salario), cambios de carrera y perfiles multirrol, perfiles con skills
+        raras/desconocidas y **OOD** y **sin señal**.
+      - **Estilos de redacción:** prosa, viñetas, ATS compacto con
+        cabeceras/fechas, CV corto y largo, ruido/erratas/abreviaturas, skills
+        en contexto negativo o no demostrado, orden y formato variables.
+      - **Splits estratificados** calibración/validación/test (p. ej. 50/25/25)
+        sin solapamiento de casos (IDs y semillas únicos), equilibrados por
+        idioma/rol/seniority/estilo; el split `test` queda reservado e
+        inalterable hasta T-17 (no se inspecciona para elegir configs).
+      - Generador determinista y manifiesto versionados; tamaño del fixture
+        acotado (p. ej. JSONL compacto) y medido; sin `description_clean`, texto
+        libre de oferta, PII ni secretos; añadir `fixtures/synthetic_cvs_v2/*`
+        (o `*.jsonl`) a `.gitattributes` con `-text` para integridad EOL.
+    - **Conexión con el job/CLI (`bank_dir` y `eval_splits`):** actualizar
+      `cv_recommender_build.ipynb`, `evaluate.py` y `training.py` para que el
+      `bank_dir` por defecto sea `fixtures/synthetic_cvs_v2` y el job/gate
+      evalúe solo `calibration`+`validation` (`eval_splits` configurable, por
+      defecto sin `test`); `cli.py eval` mantiene `--bank` obligatorio, acepta
+      `fixtures/synthetic_cvs_v2` y los splits `calibration`/`validation`/`test`
+      (T-13), y el split `test` solo se evalúa explícitamente con
+      `cli.py eval ... --split test` en T-17. Actualizar referencias, fixtures
+      y tests afectados (p. ej. `artifact_fixture.json`, `test_cv_recommender_eval.py`,
+      `test_cv_recommender_publish.py`/`monitor.py` si cambian defaults/rutas).
+    - **Rendimiento:** medir generación/evaluación con el corpus indexado
+      (objetivo: la evaluación del banco amplio no compromete el timeout de
+      300 s del job; documentar tiempo y si hace falta vectorizar/cachear sin
+      cambiar resultados).
+    - *Aprendes a alinear el banco de evaluación con la distribución real, a
+      cubrir muchos estilos de CV y a separar problemas de datos de problemas
+      de ranking sin sobreajustar.*
   - **Comprobación:**
     `python -m pytest databricks_notebooks/tests/test_cv_recommender_extraction.py -q`,
     `python -m pytest databricks_notebooks/tests/test_cv_recommender_features.py -q`,
     `python -m pytest databricks_notebooks/tests/test_cv_recommender_contract.py -q`,
-    `python -m pytest databricks_notebooks/tests/test_cv_recommender_eval.py -q`
-    y `python databricks_notebooks/cv_recommender/cli.py validate --config-dir databricks_notebooks/cv_recommender`.
+    `python -m pytest databricks_notebooks/tests/test_cv_recommender_eval.py -q`,
+    tests de `publish`/`monitor` afectados si cambian defaults/rutas, y
+    `python databricks_notebooks/cv_recommender/cli.py validate --config-dir databricks_notebooks/cv_recommender`.
   - **Evidencia:** `evidence/t14-corpus-bank.md`. **Coste: 0 €** (offline, sin
-    red). **Estimación:** 3–4 h.
+    red). **Estimación:** 4–6 h.
 
-- [ ] **T-15 — Mejora de retrieval, ranking y embeddings con split dev/validación**
+- [ ] **T-15 — Mejora de retrieval, ranking y embeddings con split calibración/validación/test**
   - **Objetivo:** subir precision/recall/MRR/nDCG y calidad del ranking con
     configuraciones versionadas, sin cajas negras ni sobreajuste al test.
   - **Qué se hace y qué aprende:**
     - **Banco de calibración reproducible:** harness offline (`calibrate` o
       equivalente en `evaluate.py`) sobre el fixture real de T-13 y el banco v2
-      con split explícito dev/validación/test; las decisiones se toman en
-      validación y el test se reserva para la medición final.
+      amplio (≥300 CVs) con split explícito calibración/validación/test; las
+      decisiones se toman en calibración/validación (con métricas por segmento
+      e incertidumbre, sin mirar casos individuales del test) y el test se
+      reserva para la medición final en T-17; rejilla de candidatos acotada y
+      pre-registrada para limitar el sobreajuste.
     - **Candidatos versionados (`v2`):** fusión híbrida (`weighted_sum` con pesos
       calibrados frente a `rrf`), pesos BM25/vector, `skill_weighting`
       (`uniform`/IDF u otro documentado), parámetros BM25 (`k1`/`b`), dimensión/
@@ -558,10 +619,13 @@
       (skills/rol/seniority/ubicación/salario/frescura), bandas de seniority y
       trato de `years_experience`/preferencias; mantener configs `v1` para
       comparación/rollback y no usar servicios de pago ni cajas negras.
-    - **Selección justificada:** documentar ganancia en validación y test,
-      robustez y trade-offs (tamaño del artefacto, tiempo de entrenamiento,
-      complejidad); si una mejora no generaliza, se descarta; determinismo
-      byte a byte y paridad pure/numpy.
+    - **Selección justificada:** documentar ganancia en calibración/validación
+      (el split `test` se mide una sola vez en T-17 y no se usa aquí),
+      robustez por segmento (idioma/rol/seniority/estilo; no empeorar segmentos
+      clave), y trade-offs (tamaño del artefacto, tiempo de
+      entrenamiento/evaluación, complejidad); si una mejora no generaliza o
+      solo mejora en calibración, se descarta; determinismo byte a byte y
+      paridad pure/numpy.
     - *Aprendes a calibrar hiperparámetros de retrieval/ranking sin mirar el
       test ni convertir el proyecto en una caja negra.*
   - **Comprobación:**
@@ -578,7 +642,9 @@
   - **Qué se hace y qué aprende:**
     - Actualizar `docs/recommender/engine.js`/`engine_config.js` (y módulos JS
       afectados) si cambian configs/fórmulas; regenerar `fixtures/site_golden/`
-      y `golden.json` con el generador determinista; actualizar/ampliar
+      y `golden.json` con el generador determinista, ampliando los casos
+      dorados con una muestra variada del banco v2 (idiomas, estilos y
+      seniority de calibración/validación; nunca casos `test`); actualizar/ampliar
       `docs/recommender/tests/engine.test.mjs` y `test_cv_recommender_site.py`
       (paridad, workflow, privacidad, integridad EOL).
     - Regenerar `fixtures/synthetic_cvs/artifact_fixture.json`/`fixtures/valid`
@@ -601,18 +667,30 @@
   - **Qué se hace y qué aprende:**
     - **Umbrales v2:** `config/thresholds_v2.json` (y `publish_v2`/referencias si
       aplica) con límites, tolerancias y baseline justificados sobre el banco v2
-      y las métricas realistas de T-13–T-15; no se rebajan cotas para pasar el
-      gate sin justificación documentada; tests de validación de umbrales y
-      gate; actualizar configuración/versiones que referencien `thresholds_v1`.
+      amplio y las métricas realistas de T-13–T-15 (calibración/validación),
+      incluyendo métricas por segmento e incertidumbre; el **split `test` se
+      evalúa una sola vez** en la medición final de T-17 (sin usarlo para
+      ajustar) y se reporta en la evidencia con `n`, métricas globales y por
+      segmento; no se rebajan cotas para pasar el gate sin justificación
+      documentada; tests de validación de umbrales y gate; actualizar
+      configuración/versiones que referencien `thresholds_v1`.
     - **Runs dev acotados (con petición explícita de la persona):**
       `bundle validate/deploy -t dev --profile vs_code` y hasta 3 ejecuciones
       parciales `only: ["Build_CV_Recommender"]` (cap ≤0,55 €); `warehouses list`
       `STOPPED` antes/después, 0 ventanas SQL; verificar gate `promoted`,
       artefacto versionado + `meta.json` + copia pública, fila en
       `ops.recommender_runs`, alertas/monitorización, idempotencia y tamaño
-      ≤2 MiB; si el gate falla, diagnosticar y corregir dentro del bloque sin
+      ≤2 MiB; los runs usan `eval_splits=["calibration","validation"]` (nunca
+      `test`); si el gate falla, diagnosticar y corregir dentro del bloque sin
       rebajar umbrales cosméticamente; si se amenaza el techo de coste, parar y
       pedir aprobación.
+    - **Medición final única del `test` (offline):** con el artefacto promovido,
+      ejecutar una sola vez
+      `python databricks_notebooks/cv_recommender/cli.py eval --bank databricks_notebooks/cv_recommender/fixtures/synthetic_cvs_v2 --artifact <artefacto promovido> --thresholds databricks_notebooks/cv_recommender/config/thresholds_v2.json --split test --diagnostics`
+      y registrar en `evidence/t17-gate-dev.md` métricas globales y por segmento
+      con `n` e incertidumbre determinista; no usar ese resultado para reajustar
+      configs/umbrales (si el test revelase un problema, documentarlo y decidir
+      el siguiente paso sin re-tuning sobre `test`).
     - Anotar coste estimado en `docs/costs.md` (factura real `[NO VERIFICADO]`)
       y *aprender a distinguir un gate calibrado de un umbral maquillado.*
   - **Comprobación:**

@@ -36,8 +36,10 @@
 >
 > **Ampliación de alcance confirmada por la persona el 2026-12-31:** antes del
 > primer lanzamiento se incluye el bloque **C2 (T-13–T-17, RF-17)** de
-> evaluación realista, corpus/banco v2, calibración de retrieval/ranking,
-> paridad JS y gate en verde en dev con umbrales v2 justificados; el cierre se
+> evaluación realista, **banco sintético amplio (≥300 CVs variados con split
+> calibración/validación/test)**, corpus/banco v2, calibración de
+> retrieval/ranking, paridad JS y gate en verde en dev con umbrales v2
+> justificados; el cierre se
 > renumera **T-18–T-20** (antes T-13–T-15) y las evidencias previstas pasan a
 > `t18-docs-ci.md`/`t19-prod.md`/`t20-close.md`. Techo global ≤ 2 € (estimado
 > ~1,1–1,5 €); los runs dev de C2 requieren petición explícita de la persona.
@@ -62,7 +64,7 @@
 | RF-14 LLM opcional gobernado | `python -m pytest databricks_notebooks/tests/test_cv_recommender_llm.py -q -k "llm or redaction or citation or groundedness or cap or opt_in"` | `evidence/t12-llm.md`, `verifier-T-12.md` | En curso (`evidence/t12-llm.md`: `llm_explain.py` con flag CLI `--explain-llm` desactivado por defecto (sin flag la salida de `match` es byte a byte idéntica a T-10 y no se importa la capa LLM), transporte inyectable y `_HttpTransport` con `urllib` perezoso solo si hay endpoint/clave por entorno (sin transporte/config → rc=2 en español sin red), redacción previa (solo `CvQuery` redactada y campos concretos de ofertas recuperadas; sin CV bruto, `description_clean`, URLs, PII ni secretos), contrato/prompt/schema propios versionados (`llm_contract_v1.json`/`llm_prompt_v1.md`/`llm_schema_v1.json`, `version_id=9a8400873f9838d0`), salida cerrada `{status, reason, claims[{job_id, field, quote}]}` con citas grounded verificadas contra ofertas recuperadas (rechazo controlado si la cita/oferta no se soporta o el schema/salida es malformado), abstención explícita con motivo (retrieval abstencido, respuesta vacía/error/abstención del modelo), cap por llamada ≤ 0,05 € y mensual ≤ 1 €/mes compartido con la 013 vía `month_to_date_eur` sobre ledger JSON local fuera del repo (`source=cv_recommender`/`ai_extraction`, mes UTC) con denegación previa al transporte, registro con `version_id`/coste/citas/estado/`ledger_status` (`write_failed` conserva explicación y coste con aviso), `explanation_version=llm_explain_v1` en `--explain-llm --json`; 18 tests offline en `test_cv_recommender_llm.py` (filtro oficial 18/18; 321 en los 11 `test_cv_recommender_*.py`) y `verifier-T-12.md` PASA en ronda fresca + 2 deltas (2 `MENOR` de código y 4 `INFO` corregidos); `[NO VERIFICADO]` llamada real/HTTP y factura real, calidad con modelo real y sincronización automática con `ops.ai_extraction_runs` (traspaso T-18/T-19/T-20)) |
 | RF-15 Calidad/documentación/compatibilidad | `python -m pytest databricks_notebooks/tests/test_cv_recommender_docs.py -q -k "docs or costs or agen"` + `python -m pytest databricks_notebooks/tests -q` + `databricks bundle validate -t dev --profile vs_code` | `evidence/t18-docs-ci.md` | Pendiente |
 | RF-16 Presupuesto/prod/convergencia | `databricks warehouses list --profile vs_code -o json` + `python -m pytest databricks_notebooks/tests/test_cv_recommender_docs.py -q -k "costs or convergence"` + `python databricks_notebooks/cv_recommender/cli.py convergence --check specs/017-CV-Recommender/convergence.md --require-green` | `docs/costs.md`, `evidence/t08-monitor.md`, `evidence/t19-prod.md`, `evidence/t20-close.md` | En curso (`docs/costs.md`, `evidence/t07-publish.md` y `evidence/t08-monitor.md`: T-07 ~0,315 € + T-08 ~0,128 € estimados = acumulado bloque B ~0,443 € ≤ 0,70 € (techos parciales 0,35 € no superados), 0 ventanas SQL warehouse, `warehouses list` `STOPPED` antes/después en ambos runs, sin prod, deploy dev y experimento/modelo 0 €; factura real `[NO VERIFICADO]`; `cli.py convergence --check` rc=0; T-10: coste 0 € (sin red/Spark/SQL/warehouse ni prod, 0 ventanas SQL; `pytest ...test_cv_recommender_cli.py` 26 passed y 285 en `cv_recommender`; `verifier-T-10.md` PASA); T-11: coste 0 € (sin Spark/SQL/warehouse ni prod, 0 ventanas SQL; solo descarga de `pdfjs-dist@6.5.438` para vendorizar en `docs/recommender/vendor/pdfjs/`; 18 tests en `test_cv_recommender_site.py` y 303 en los 10 `cv_recommender`; 12 tests JS con `node --test`; `verifier-T-11.md` PASA); T-09: coste 0 € (sin red/Spark/SQL/warehouse, sin prod, 0 ventanas SQL warehouse; `convergence --check` rc=0; 36 tests nuevos, 259 total en verde); T-12: coste 0 € (sin red/Spark/SQL/warehouse ni prod, 0 ventanas SQL; 18 tests en `test_cv_recommender_llm.py` y 321 en los 11 `test_cv_recommender_*.py`; `verifier-T-12.md` PASA); bloque C2 ampliado 2026-12-31 (RF-17) con techos parciales de 0,85 € (T-13 ≤0,30 € + T-17 ≤0,55 €) y techo global ≤2 €; techo global ≤2 €, prod, factura real y cierre con `--require-green` `[NO VERIFICADO]` → T-17/T-19/T-20) |
-| RF-17 Calidad realista y calibración | `python -m pytest databricks_notebooks/tests/test_cv_recommender_eval.py -q -k "real or diagnostics or split or leakage"` + `python -m pytest databricks_notebooks/tests/test_cv_recommender_retrieval.py -q -k "hybrid or filter or ranking or evidence"` + `python -m pytest databricks_notebooks/tests/test_cv_recommender_site.py -q -k "golden or parity or workflow or privacy or pdf"` | `evidence/t13-quality-eval.md`, `evidence/t14-corpus-bank.md`, `evidence/t15-ranking-improvement.md`, `evidence/t16-parity.md`, `evidence/t17-gate-dev.md` | Pendiente (ampliación 2026-12-31: evaluación realista sin fuga y auditoría del corpus real, corpus/banco v2, calibración versionada de retrieval/ranking, paridad JS y gate `promoted` en dev con umbrales v2 justificados; registro en el validador de convergencia en T-13) |
+| RF-17 Calidad realista y calibración | `python -m pytest databricks_notebooks/tests/test_cv_recommender_eval.py -q -k "real or diagnostics or split or leakage or bank"` + `python -m pytest databricks_notebooks/tests/test_cv_recommender_retrieval.py -q -k "hybrid or filter or ranking or evidence"` + `python -m pytest databricks_notebooks/tests/test_cv_recommender_site.py -q -k "golden or parity or workflow or privacy or pdf"` | `evidence/t13-quality-eval.md`, `evidence/t14-corpus-bank.md`, `evidence/t15-ranking-improvement.md`, `evidence/t16-parity.md`, `evidence/t17-gate-dev.md` | Pendiente (ampliación 2026-12-31: evaluación realista sin fuga y auditoría del corpus real, corpus/taxonomía v2, banco sintético amplio ≥300 CVs variados con split calibración/validación/test sin sobreajuste, calibración versionada de retrieval/ranking, paridad JS y gate `promoted` en dev con umbrales v2 justificados y test evaluado una sola vez; registro en el validador de convergencia en T-13) |
 
 ## Historial
 
@@ -479,7 +481,7 @@
   T-17, RF-17)**: T-13 diagnóstico/evaluación realista sin fuga y auditoría del
   corpus real (1 run dev ≤0,30 €), T-14 escáner `job_id`/corpus/taxonomía/banco
   v2, T-15 mejora de retrieval/ranking/embeddings con configs v2 y split
-  dev/validación/test, T-16 paridad exacta JS/fixtures dorados/artefactos,
+  calibración/validación/test, T-16 paridad exacta JS/fixtures dorados/artefactos,
   T-17 umbrales v2 justificados y gate `promoted`/publicación/monitorización en
   dev (hasta 3 runs, ≤0,55 €, con petición explícita). Cierre renumerado:
   **T-18** (docs/CI, antes T-13), **T-19** (prod con aprobación, antes T-14) y
@@ -495,3 +497,28 @@
   cambio. El
   validador `convergence.py`/`contract_v1.json` pasa a exigir RF-17 en T-13.
   Sin coste (0 €, sin red, sin runs).
+- **2026-12-31 — refinamiento de la ampliación (petición explícita de la
+  persona):** la evaluación no se limita al banco de 19 CVs sintéticos. La spec
+  exige ahora un **banco sintético v2 amplio (≥300 CVs, objetivo ~400)**,
+  determinista y sin PII, derivado de la distribución real de las ~40 000
+  ofertas de `gold`, con idiomas ES/EN/bilingües, perfiles y estilos de
+  redacción variados (prosa, viñetas, ATS compacto, longitudes, ruido/erratas,
+  abreviaturas, negaciones, multirrol, cambio de carrera), años/preferencias,
+  casos OOD y sin señal, y **split estratificado calibración/validación/test
+  sin solapamiento** (test reservado e inalterable hasta T-17, medido una sola
+  vez; sin sobreajuste). Actualizados `spec.md` (RF-17, criterio 6 de
+  aceptación), `plan.md` (§2.4, §3, §5, §7 decisión 7), `tasks.md` (T-13
+  soporta splits/segmentos/incertidumbre y fixture real ~500–1000 perfiles;
+  T-14 genera el banco amplio y mide rendimiento; T-15 calibra en
+  calibración/validación con rejilla acotada y robustez por segmento; T-16
+  amplía dorados con muestra variada sin `test`; T-17 evalúa `test` una vez vía
+  CLI con el artefacto promovido y reporta métricas por segmento) y esta fila
+  RF-17 (comando con `or bank`). Actualizados también el mapa tarea→test/RF de
+  `tasks.md` (filas T-14, T-15 y T-17; cierre T-18–T-20), la nota del bloque C2
+  y las notas de alcance de cabecera de `spec.md`/`convergence.md`, y la ruta
+  definitiva `fixtures/synthetic_cvs_v2/` con `eval_splits` por defecto
+  `calibration`/`validation` en notebook/entrenamiento (test fuera del job;
+  `cli.py eval` exige `--bank`). La regla de que el job/gate nunca evalúa
+  `test` y de que el test se mide una única vez en T-17 está en `spec.md`,
+  `plan.md` y T-14/T-17. Presupuesto sin cambio (0 € offline; techos parciales
+  = 2,00 €). Sin coste (sin red, sin runs).

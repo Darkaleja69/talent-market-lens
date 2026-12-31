@@ -150,15 +150,31 @@ usa como única copia); el rollback republica una versión anterior.
 
 ### 2.4 Evaluación offline y gate
 
-- **Banco sintético:** CVs generados deterministamente desde perfiles de rol
-  (ES/EN, con etiquetas esperadas y casos sin señal), sin PII. Se versiona en
-  `fixtures/synthetic_cvs/`.
+- **Banco sintético:** v1 de 19 casos en `fixtures/synthetic_cvs/` como
+  fixture histórico; **v2 amplio (≥300 CVs, objetivo ~400)** en
+  `fixtures/synthetic_cvs_v2/` determinista y sin PII, generado desde la
+  distribución real de perfiles de `gold` (roles, países, seniority, skills,
+  cobertura salarial del snapshot real de T-13), con etiquetas esperadas
+  (`role`, `seniority`, `country`, `skills`, `abstention`), `language`
+  (`es`/`en`/`bilingual`), `style`, `split`, años/preferencias, idiomas
+  ES/EN/bilingües y estilos variados (prosa, viñetas, ATS compacto, longitudes,
+  ruido/erratas, abreviaturas, negaciones, multirrol, cambio de carrera), casos
+  OOD y sin señal; manifiesto y generador versionados con **split estratificado
+  calibración/validación/test sin solapamiento**; el job/gate usa solo
+  `calibration`/`validation` (`eval_splits` por defecto) y el test queda
+  reservado e inalterable hasta medirlo una sola vez en T-17 (CLI `eval
+  --split test`). El generador y los tests miden el tamaño del fixture y el
+  tiempo de evaluación para no superar el timeout del job.
 - **Holdout de skills:** se ocultan skills de una oferta y se comprueba si el
   modelo las recupera; útil sin etiquetas humanas.
 - **Métricas:** `recall@k`, `precision@k`, `MRR`/`nDCG@k`, cobertura de skills,
   tasa de abstención correcta, determinismo. Umbrales en
   `config/thresholds_v1.json`: se proponen valores iniciales en T-05 tras
-  medir la línea base; no se fijan a ciegas ahora.
+  medir la línea base; no se fijan a ciegas ahora. En T-13–T-17 se reportan
+  además **métricas por segmento** (idioma, rol, seniority, estilo) con `n` e
+  **incertidumbre determinista** (p. ej. bootstrap con semilla fija), y la
+  selección de modelo/umbrales se hace en calibración/validación con el test
+  reservado para la medición final (sin ajustar contra test).
 - **Gate:** candidato debe cumplir los umbrales y no empeorar (dentro de
   tolerancia declarada) métricas del champion; si falla, no se publica y se
   registra `gate_status`. El job no se rompe por un fallo de calidad (fail-soft
@@ -175,7 +191,8 @@ usa como única copia); el rollback republica una versión anterior.
   9 dígitos que descartó 23/2000 ofertas, política de corpus dentro de ≤ 2 MiB,
   snapshot real saneado y pseudonimizado solo con perfiles estructurados), se
   calibra retrieval/ranking/embeddings con configs `v2` versionadas y split
-  dev/validación/test (sin ajustar contra test, sin cajas negras), se propaga
+  calibración/validación/test (el job/gate usa solo calibración/validación; el
+  `test` se mide una vez en T-17, sin ajustar contra test, sin cajas negras), se propaga
   la paridad exacta a la página pública (`engine.js`, `site_golden`) y se
   calibran umbrales `v2` justificados con un run de dev que debe promover y
   publicar (fila ops, monitorización). Presupuesto del bloque dentro del techo
@@ -241,7 +258,7 @@ usa como única copia); el rollback republica una versión anterior.
 | **A. Fundaciones** | T-01–T-04 | Decisiones de gobierno/contrato, taxonomía y extracción determinista, perfiles y representaciones | Diseño de contratos y privacidad antes de código; corpus/perfil/chunking; taxonomía y evaluación de cobertura; BM25 vs embeddings; reproducibilidad |
 | **B. MLOps** | T-05–T-08 | Banco sintético, métricas, entrenamiento, MLflow/registry, gate, publicación, monitorización, rollback | Evaluación de retrieval sin etiquetas humanas; experiment tracking; model registry y aliases; promoción y fail-soft; drift y operación |
 | **C. Producto** | T-09–T-12 | Core de retrieval/ranking/salarios, CLI local, página pública local-first, explicación LLM opcional | RAG aplicado a recomendación; inferencia en cliente; privacidad por diseño; paridad Python/JS; LLMOps con citas/cap |
-| **C2. Calidad y calibración** | T-13–T-17 | Evaluación realista con corpus real, corpus/banco/taxonomía v2, calibración de retrieval/ranking, paridad JS y gate en verde en dev | Evaluar sin fuga ni autoengaño; calibrar con split dev/validación; mejorar precisión/MRR/nDCG con configs versionadas; no maquillar umbrales |
+| **C2. Calidad y calibración** | T-13–T-17 | Evaluación realista con corpus real y banco sintético amplio (≥300 CVs variados, split calibración/validación/test), corpus/taxonomía v2, calibración de retrieval/ranking, paridad JS y gate en verde en dev | Evaluar sin fuga ni autoengaño; calibrar con split calibración/validación/test; mejorar precisión/MRR/nDCG con configs versionadas; no maquillar umbrales |
 | **D. Cierre** | T-18–T-20 | CI/docs/runbook/costs, prod con aprobación, comprobación real y convergencia | Entrega reproducible; coste real; operación; cierre verificable |
 
 Cada tarea de `tasks.md` incluye una explicación didáctica ("qué haces y por
@@ -277,7 +294,7 @@ qué") y su evidencia; el orden de bloques tiene puntos de parada para revisar
 | Fuga de PII del CV (logs, repo, navegador, evidencia) | Media / Crítico | Local-first por diseño; redacción antes de cualquier salida; tests de no persistencia/red; revisión de `verifier` centrada en privacidad; CV sintéticos en fixtures |
 | Fuga de `description_clean` o texto interno en artefacto público | Media / Alto | `OfferProfile` sin ese campo; validación de claves denylist; test que escanea artefacto/JSON; export público existente como contrato |
 | Catálogo de skills parcial / cobertura baja | Alta / Medio | Mostrar cobertura y tasa de desconocidas; abstención; documentar límites; normalización de alias; no inventar skills |
-| Evaluación sintética sobreajustada o poco representativa / desalineada del corpus real | Alta / Alto | Banco ES/EN con casos negativos y OOD; holdout de skills sin fuga (oferta origen fuera del índice de evaluación); banco v2 alineado con roles/países/seniority/preferencias reales; diagnóstico por consulta; métricas reales de dev en lugar de solo fixture; split dev/validación/test y no ajustar contra test (bloque T-13–T-17) |
+| Evaluación sintética sobreajustada o poco representativa / desalineada del corpus real | Alta / Alto | Banco amplio ≥300 CVs (objetivo ~400) ES/EN/bilingües, estilos y perfiles variados, casos negativos/OOD, derivado de la distribución real de `gold`; holdout de skills sin fuga (oferta origen fuera del índice de evaluación); banco v2 alineado con roles/países/seniority/preferencias reales; diagnóstico por consulta y métricas por segmento con incertidumbre; métricas reales de dev en lugar de solo fixture; split calibración/validación/test estratificado y no ajustar contra test (bloque T-13–T-17) |
 | Gate real rechazado o métricas por debajo del umbral / tentación de rebajar umbrales | Alta / Alto | Diagnóstico primero (T-13), mejora de corpus/banco (T-14) y de ranking/embeddings (T-15) con configs versionadas, paridad JS (T-16), y calibración de umbrales v2 justificada en T-17; nunca rebajar umbrales sin justificación ni maquillar tests; si el techo de coste se amenaza, parar y pedir aprobación |
 | `numpy`/`mlflow` no disponibles en DBR o tests locales | Media / Medio | T-01 aprobó `numpy` y documentó justificación; camino puro en stdlib de respaldo; spike real en T-06/T-07; adaptador MLflow inyectable; alternativa versionada documentada si registry no está |
 | Tamaño del artefacto degrada la página pública | Media / Medio | Presupuesto de tamaño (1–2 MB, techo 2 MiB) en T-01/T-04; cuantización/recorte de vocabulario si hace falta; medir en T-11; validación en workflow |
@@ -338,7 +355,8 @@ Registradas en `evidence/t01-gobierno.md` §1. Presupuesto confirmado: techo
 7. **Ampliación de alcance (confirmada por la persona el 2026-12-31):** la
    mejora y calibración del modelo para el primer lanzamiento se hace **dentro
    de la 017**, no en otra spec: nuevo bloque **T-13–T-17** (RF-17) con
-   evaluación realista sin fuga, corpus/banco/taxonomía v2, calibración
+   evaluación realista sin fuga, banco sintético amplio (≥300 CVs variados con
+   split calibración/validación/test), corpus/taxonomía v2, calibración
    versionada de retrieval/ranking, paridad JS y gate en verde en dev con
    umbrales `v2` justificados; el cierre se renumera a **T-18–T-20**; el techo
    global sigue en **≤ 2 €** y cada run de dev de este bloque se registra en
