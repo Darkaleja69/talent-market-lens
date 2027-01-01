@@ -97,7 +97,7 @@ def _matrix(states=None, evidences=None, commands=None, missing=(), duplicate=No
         "| RF | Criterio resumido | Comando / prueba | Evidencia | Estado |",
         "|---|---|---|---|---|",
     ]
-    for number in range(1, 17):
+    for number in range(1, 18):
         rf = f"RF-{number}"
         if rf in missing:
             continue
@@ -142,7 +142,7 @@ def test_config_declares_fixed_t02_decisions(config):
     assert config["limits"]["meta_max_bytes"] == 65_536
     assert config["model_version_pattern"] == r"^v\d{8}-[0-9a-f]{8}$"
     assert config["gate_statuses"] == ["promoted", "challenger", "rejected"]
-    assert config["required_rfs"] == [f"RF-{number}" for number in range(1, 17)]
+    assert config["required_rfs"] == [f"RF-{number}" for number in range(1, 18)]
     assert "offer_index" not in config["model_required"]
     assert "offer_index" in config["model_allowlist"]
     assert FORBIDDEN_KEY in config["forbidden_keys"]
@@ -857,10 +857,10 @@ def test_meta_schema_matches_contract_fields(config):
 def test_convergence_real_spec_matrix_is_valid_without_require_green():
     result = convergence.check_convergence(SPEC_CONVERGENCE)
     assert result["ok"] is True
-    assert result["rows"] == 16
+    assert result["rows"] == 17
     assert result["missing"] == []
     assert result["invalid"] == []
-    assert sum(result["by_status"].values()) == 16
+    assert sum(result["by_status"].values()) == 17
     assert set(result["by_status"]) <= {
         "Pendiente",
         "En curso",
@@ -886,14 +886,14 @@ def test_convergence_real_spec_matrix_is_valid_without_require_green():
 def test_convergence_pending_and_green_fixtures():
     pending = convergence.check_convergence(PENDING_CONVERGENCE)
     assert pending["ok"] is True
-    assert pending["rows"] == 16
-    assert pending["by_status"] == {"Pendiente": 16}
+    assert pending["rows"] == 17
+    assert pending["by_status"] == {"Pendiente": 17}
     not_green = convergence.check_convergence(PENDING_CONVERGENCE, require_green=True)
     assert not_green["ok"] is False
     green = convergence.check_convergence(GREEN_CONVERGENCE, require_green=True)
     assert green["ok"] is True
-    assert green["rows"] == 16
-    assert green["by_status"] == {"Verde": 14, "Desviación aprobada": 2}
+    assert green["rows"] == 17
+    assert green["by_status"] == {"Verde": 15, "Desviación aprobada": 2}
 
 
 def test_convergence_detects_duplicate_missing_invalid_and_placeholders(tmp_path):
@@ -906,6 +906,14 @@ def test_convergence_detects_duplicate_missing_invalid_and_placeholders(tmp_path
     result = convergence.check_convergence(missing)
     assert result["ok"] is False
     assert result["missing"] == ["RF-16"]
+
+    missing_rf17 = _write_matrix(tmp_path, "missing_rf17.md", missing=("RF-17",))
+    result = convergence.check_convergence(missing_rf17)
+    assert result["ok"] is False
+    assert result["missing"] == ["RF-17"]
+    assert convergence.check_convergence(
+        missing_rf17, required_rfs=[f"RF-{n}" for n in range(1, 17)]
+    )["ok"] is True
 
     invalid_state = _write_matrix(tmp_path, "invalid_state.md", states={"RF-3": "Done"})
     result = convergence.check_convergence(invalid_state)
@@ -930,6 +938,27 @@ def test_convergence_detects_duplicate_missing_invalid_and_placeholders(tmp_path
     assert not any(problem.startswith("RF-6:") and "sin evidencia" in problem for problem in result["invalid"])
 
 
+def test_convergence_requires_rf17_and_detects_missing_rf17(tmp_path):
+    assert convergence.DEFAULT_REQUIRED_RFS == tuple(
+        f"RF-{number}" for number in range(1, 18)
+    )
+    assert convergence.DEFAULT_REQUIRED_RFS[-1] == "RF-17"
+    matrix = _write_matrix(tmp_path, "all17.md")
+    result = convergence.check_convergence(matrix)
+    assert result["ok"] is True
+    assert result["rows"] == 17
+    assert "RF-17" not in result["missing"]
+    without_rf17 = _write_matrix(tmp_path, "without17.md", missing=("RF-17",))
+    result = convergence.check_convergence(without_rf17)
+    assert result["ok"] is False
+    assert result["missing"] == ["RF-17"]
+    assert result["rows"] == 16
+    without_rf17_green = convergence.check_convergence(
+        without_rf17, require_green=True
+    )
+    assert "RF-17" in without_rf17_green["missing"]
+
+
 def test_convergence_accepts_state_with_note_and_custom_required_rfs(tmp_path):
     path = _write_matrix(
         tmp_path,
@@ -939,11 +968,11 @@ def test_convergence_accepts_state_with_note_and_custom_required_rfs(tmp_path):
     result = convergence.check_convergence(path)
     assert result["ok"] is True
     assert result["by_status"]["En curso"] == 1
-    assert result["by_status"]["Pendiente"] == 15
+    assert result["by_status"]["Pendiente"] == 16
     custom = convergence.check_convergence(path, required_rfs=[f"RF-{n}" for n in range(1, 15)])
     assert custom["rows"] == 14
-    missing = convergence.check_convergence(path, required_rfs=[f"RF-{n}" for n in range(1, 18)])
-    assert missing["missing"] == ["RF-17"]
+    missing = convergence.check_convergence(path, required_rfs=[f"RF-{n}" for n in range(1, 19)])
+    assert missing["missing"] == ["RF-18"]
 
 
 # --- CLI -------------------------------------------------------------------

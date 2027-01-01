@@ -46,12 +46,14 @@ TRAIN_COMMIT = "1a2b3c4"
 TRAINED_AT = "2026-12-16T02:30:00Z"
 TODAY = datetime.date(2026, 12, 27)
 
-BASELINE_METRICS = {
-    "recall_at_10": 0.983333,
-    "precision_at_5": 0.293333,
+# Deterministic metrics of the real retrieval+ranking evaluation (eval_v2) on
+# the v1 fixture bank + fixture artifact (T-13).
+EVAL_V2_METRICS = {
+    "recall_at_10": 0.966667,
+    "precision_at_5": 0.413333,
     "mrr": 1.0,
-    "ndcg_at_10": 0.944933,
-    "skill_coverage": 0.880952,
+    "ndcg_at_10": 0.896947,
+    "skill_coverage": 0.827586,
     "unknown_skill_rate": 0.036364,
     "abstention_accuracy": 1.0,
     "determinism_ok": True,
@@ -242,7 +244,12 @@ def test_train_candidate_logs_valid_versioned_artifact_and_report(
     )
     assert features.scan_forbidden_content(artifact, contract_config) == []
     assert schema.validate_eval_report(result.report) == []
-    assert set(result.report) == set(schema.EVAL_REPORT_REQUIRED)
+    assert set(schema.EVAL_REPORT_REQUIRED) <= set(result.report)
+    assert set(result.report) <= set(schema.EVAL_REPORT_REQUIRED) | set(
+        schema.EVAL_REPORT_OPTIONAL
+    )
+    assert result.report["evaluation_version"] == "eval_v2"
+    assert "diagnostics" not in result.report
     assert "details" not in result.report
     assert result.report["passed"] is True
     assert result.report["failures"] == []
@@ -279,7 +286,7 @@ def test_train_candidate_logs_valid_versioned_artifact_and_report(
     }
     assert artifact["gate_metrics"] == expected_gate
     assert all(schema.is_number(value) for value in artifact["gate_metrics"].values())
-    for key, value in BASELINE_METRICS.items():
+    for key, value in EVAL_V2_METRICS.items():
         if key == "determinism_ok":
             assert result.report["metrics"][key] is True
         else:

@@ -1,0 +1,188 @@
+{
+  "candidates": 11078,
+  "corpus_version": "real_corpus_v1",
+  "data_date": "2026-12-16",
+  "distribution": {
+    "country": {
+      "distinct": 7,
+      "other_count": 0,
+      "top": [
+        {
+          "count": 131,
+          "share": 0.218333,
+          "value": "Netherlands"
+        },
+        {
+          "count": 126,
+          "share": 0.21,
+          "value": "Spain"
+        },
+        {
+          "count": 111,
+          "share": 0.185,
+          "value": "Ireland"
+        },
+        {
+          "count": 108,
+          "share": 0.18,
+          "value": "United States"
+        },
+        {
+          "count": 88,
+          "share": 0.146667,
+          "value": "Switzerland"
+        },
+        {
+          "count": 25,
+          "share": 0.041667,
+          "value": "Europe"
+        },
+        {
+          "count": 11,
+          "share": 0.018333,
+          "value": "(Not specified)"
+        }
+      ],
+      "total": 600
+    },
+    "role_category": {
+      "distinct": 7,
+      "other_count": 0,
+      "top": [
+        {
+          "count": 110,
+          "share": 0.183333,
+          "value": "Data (Other)"
+        },
+        {
+          "count": 110,
+          "share": 0.183333,
+          "value": "Data Analyst & BI"
+        },
+        {
+          "count": 97,
+          "share": 0.161667,
+          "value": "Other"
+        },
+        {
+          "count": 86,
+          "share": 0.143333,
+          "value": "Data Engineer"
+        },
+        {
+          "count": 84,
+          "share": 0.14,
+          "value": "Machine Learning & AI"
+        },
+        {
+          "count": 71,
+          "share": 0.118333,
+          "value": "Data Scientist"
+        },
+        {
+          "count": 42,
+          "share": 0.07,
+          "value": "Analytics Engineer"
+        }
+      ],
+      "total": 600
+    },
+    "seniority": {
+      "distinct": 6,
+      "other_count": 0,
+      "top": [
+        {
+          "count": 137,
+          "share": 0.228333,
+          "value": "Unknown"
+        },
+        {
+          "count": 115,
+          "share": 0.191667,
+          "value": "Senior"
+        },
+        {
+          "count": 108,
+          "share": 0.18,
+          "value": "Mid-Senior"
+        },
+        {
+          "count": 93,
+          "share": 0.155,
+          "value": "Junior"
+        },
+        {
+          "count": 82,
+          "share": 0.136667,
+          "value": "Executive"
+        },
+        {
+          "count": 65,
+          "share": 0.108333,
+          "value": "Intern"
+        }
+      ],
+      "total": 600
+    },
+    "work_mode": {
+      "distinct": 4,
+      "other_count": 0,
+      "top": [
+        {
+          "count": 271,
+          "share": 0.451667,
+          "value": "(Not specified)"
+        },
+        {
+          "count": 153,
+          "share": 0.255,
+          "value": "Hybrid"
+        },
+        {
+          "count": 120,
+          "share": 0.2,
+          "value": "Remote"
+        },
+        {
+          "count": 56,
+          "share": 0.093333,
+          "value": "On-site"
+        }
+      ],
+      "total": 600
+    }
+  },
+  "fields": [
+    "job_id",
+    "role_category",
+    "skills",
+    "seniority",
+    "country",
+    "work_mode",
+    "salary_min_eur",
+    "salary_max_eur"
+  ],
+  "generated_at": "2027-01-01T12:45:05Z",
+  "license": "internal fixture from public job-posting metadata",
+  "max_bytes": 500000,
+  "max_profiles": 600,
+  "privacy": "pseudonymized: synthetic job_id, structured fields only; no title, company, URL, description or free text",
+  "profiles": 600,
+  "profiles_bytes": 131991,
+  "profiles_file": "profiles.jsonl",
+  "profiles_sha256": "0a4149dc7b16b11e019c429f2d1885318c7504910d4ceec48b5b040df1d47aa2",
+  "provenance": "sampled from structured gold fact_offers/fact_offer_skills of this environment",
+  "salary": {
+    "coverage": 0.351667,
+    "profiles_with_salary": 211
+  },
+  "skipped_duplicate_ids": 0,
+  "skipped_no_catalogued_skills": 27785,
+  "strata": 204,
+  "strata_fields": [
+    "role_category",
+    "country",
+    "seniority"
+  ],
+  "trimmed_by_size": 0
+}

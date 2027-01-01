@@ -3,7 +3,7 @@
 Usage:
     python databricks_notebooks/cv_recommender/cli.py validate --config-dir <dir> [--artifact <recommender.json>] [--meta <meta.json>]
     python databricks_notebooks/cv_recommender/cli.py convergence --check <convergence.md> [--require-green] [--config-dir <dir>]
-    python databricks_notebooks/cv_recommender/cli.py eval --bank <dir> --artifact <recommender.json> [--thresholds <json>] [--require-thresholds] [--report <report.json>]
+    python databricks_notebooks/cv_recommender/cli.py eval --bank <dir> --artifact <recommender.json> [--thresholds <json>] [--require-thresholds] [--report <report.json>] [--split <calibration|validation|test>]... [--segment <field=value>]... [--diagnostics]
     python databricks_notebooks/cv_recommender/cli.py match --cv <cv.txt|cv.pdf> --artifact <recommender.json> [--apply-urls <json>] [--top-k N] [--json] [--explain-llm]
     python databricks_notebooks/cv_recommender/cli.py model info --artifact <recommender.json> [--meta <meta.json>] [--json]
     python databricks_notebooks/cv_recommender/cli.py rollback --version <v> --storage-root <dir> --config-dir <dir> --export-prefix <prefix> [--json]
@@ -214,11 +214,57 @@ def _convergence(args):
     return 1
 
 
+def _parse_segment_options(values):
+    """Parse repeatable ``--segment field=value`` options (bank segment filters)."""
+    segments = {}
+    for raw in values or []:
+        if not isinstance(raw, str) or "=" not in raw:
+            raise ValueError(
+                "cada --segment debe tener la forma campo=valor "
+                f"(campos: {', '.join(evaluate.SEGMENT_FIELDS)})"
+            )
+        key, _separator, value = raw.partition("=")
+        key = key.strip()
+        value = value.strip()
+        if key not in evaluate.SEGMENT_FIELDS:
+            raise ValueError(
+                f"segmento no permitido: {key or '(vacío)'} "
+                f"(usa {', '.join(evaluate.SEGMENT_FIELDS)})"
+            )
+        if not value:
+            raise ValueError(f"segmento {key} inválido: el valor no puede estar vacío")
+        segments[key] = value
+    return segments
+
+
+def _format_segment_metrics(segment_metrics):
+    lines = []
+    for field in ("language", "role", "seniority", "style"):
+        buckets = segment_metrics.get(field) or {}
+        parts = []
+        for label in sorted(buckets):
+            entry = buckets[label]
+            metric_parts = []
+            for name in sorted(entry["metrics"]):
+                stats = entry["metrics"][name]
+                metric_parts.append(
+                    f"{name}={stats['value']:.6f} "
+                    f"[{stats['ci_low']:.6f},{stats['ci_high']:.6f}]"
+                )
+            parts.append(f"{label}(n={entry['n']}): " + ", ".join(metric_parts))
+        lines.append(f"Segmento {field}: " + ("; ".join(parts) if parts else "sin datos"))
+    return lines
+
+
 def _eval(args):
     def impossible(message):
         print(f"Evaluación imposible: {message}", file=sys.stderr)
         return 2
 
+    try:
+        segment_filters = _parse_segment_options(getattr(args, "segment", None))
+    except ValueError as exc:
+        return impossible(str(exc))
     try:
         contract_config = contract.load_config(contract.PACKAGE_DIR)
     except (OSError, ValueError) as exc:
@@ -277,7 +323,15 @@ def _eval(args):
     except (OSError, ValueError) as exc:
         return impossible(f"no se pudo cargar la taxonomía: {exc}")
     try:
-        outcome = evaluate.evaluate_bank(bank, artifact, loaded_taxonomy, thresholds)
+        outcome = evaluate.evaluate_bank(
+            bank,
+            artifact,
+            loaded_taxonomy,
+            thresholds,
+            splits=getattr(args, "split", None) or None,
+            segments=segment_filters or None,
+            diagnostics=bool(getattr(args, "diagnostics", False)),
+        )
     except (ValueError, TypeError) as exc:
         return impossible(str(exc))
     report = outcome.report
@@ -304,7 +358,8 @@ def _eval(args):
     header = (
         f"model_version={report['model_version']}, data_date={report['data_date']}, "
         f"bank_version={report['bank_version']}, "
-        f"thresholds_version={report['thresholds_version']}"
+        f"thresholds_version={report['thresholds_version']}, "
+        f"evaluation_version={report.get('evaluation_version', 'eval_v1')}"
     )
     if report["passed"]:
         print(
@@ -321,6 +376,54 @@ def _eval(args):
         for failure in report["failures"]:
             print(f"  - {failure}")
     print(f"Métricas: {metrics_text}")
+    selection_parts = []
+    if getattr(args, "split", None):
+        selection_parts.append("splits=" + ",".join(details["splits"]["selected"]))
+    if segment_filters:
+        selection_parts.append(
+            "segmentos="
+            + ",".join(f"{key}={value}" for key, value in sorted(segment_filters.items()))
+        )
+    if selection_parts:
+        print("Selección: " + "; ".join(selection_parts))
+    holdout = report.get("holdout_metrics")
+    if isinstance(holdout, dict):
+        print(
+            "Holdout sin fuga (leave-one-out): "
+            f"consultas={holdout['queries']}/{holdout['queries_total']}, "
+            f"descartadas_sin_relevantes={holdout['queries_skipped_no_relevant']}, "
+            f"abstenciones={holdout['abstained_queries']}, "
+            f"recall_at_10={holdout['recall_at_10']}, "
+            f"precision_at_5={holdout['precision_at_5']}, "
+            f"mrr={holdout['mrr']}, ndcg_at_10={holdout['ndcg_at_10']}, "
+            f"hidden_skill_recovery_at_5={holdout['hidden_skill_recovery_at_5']}"
+        )
+    if getattr(args, "diagnostics", False):
+        diagnostics = report.get("diagnostics") or details["diagnostics"]
+        failure_text = ", ".join(
+            f"{reason}={count}"
+            for reason, count in diagnostics["failure_counts"].items()
+        )
+        print(
+            f"Diagnóstico: consultas={diagnostics['queries_total']}, "
+            f"banco={diagnostics['bank_queries']}, "
+            f"holdout={diagnostics['holdout_queries']}, "
+            f"fallidas={diagnostics['failed_queries']}"
+            + (f"; motivos={failure_text}" if failure_text else "")
+        )
+        for line in _format_segment_metrics(report.get("segment_metrics") or {}):
+            print(line)
+        for record in diagnostics["queries"]:
+            reason = record.get("failure_reason")
+            if reason is None:
+                continue
+            print(
+                f"  fallo {record['query_id']}: {reason} "
+                f"(split={record['split']}, "
+                f"primera_relevante={record['first_relevant_rank']}, "
+                f"relevantes={record['relevant_total']}, "
+                f"cobertura={record['query_skill_coverage']['rate']})"
+            )
     if args.require_thresholds and not report["passed"]:
         return 1
     return 0
@@ -776,6 +879,32 @@ def build_parser():
     )
     eval_parser.add_argument(
         "--report", help="ruta donde escribir el informe de evaluación JSON"
+    )
+    eval_parser.add_argument(
+        "--split",
+        action="append",
+        metavar="SPLIT",
+        help=(
+            "split del banco a evaluar (calibration, validation o test; "
+            "repetible; por defecto todos)"
+        ),
+    )
+    eval_parser.add_argument(
+        "--segment",
+        action="append",
+        metavar="CAMPO=VALOR",
+        help=(
+            "filtra los casos del banco por segmento (language, role, seniority, "
+            "style, country o kind; repetible)"
+        ),
+    )
+    eval_parser.add_argument(
+        "--diagnostics",
+        action="store_true",
+        help=(
+            "añade diagnóstico por consulta, métricas por segmento con intervalo "
+            "bootstrap y resumen de fallos al informe"
+        ),
     )
     eval_parser.set_defaults(func=_eval)
 

@@ -1,9 +1,10 @@
-"""Offline tests for the synthetic bank, offline evaluation and thresholds (spec 017, T-05).
+"""Offline tests for the synthetic bank, offline evaluation and thresholds (spec 017, T-05/T-13).
 
 Standard library + pytest only; no Spark, no network and no numpy requirement
 (the core path is also exercised with numpy imports blocked). Every test name
-includes one of the official ``-k`` keywords: metrics, threshold, synthetic or
-holdout.
+includes one of the official ``-k`` keywords of the phase-1 filter (metrics,
+threshold, synthetic, holdout) or of the T-13/RF-17 filter (real, diagnostics,
+split, leakage, bank).
 """
 import ast
 import builtins
@@ -25,7 +26,18 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from cv_recommender import cli, contract, embedding, evaluate, features, schema, taxonomy  # noqa: E402
+from cv_recommender import (  # noqa: E402
+    cli,
+    contract,
+    embedding,
+    evaluate,
+    features,
+    ranking,
+    retrieval,
+    salary,
+    schema,
+    taxonomy,
+)
 from cv_recommender.extract import extract_cv, redact_pii  # noqa: E402
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
@@ -63,6 +75,34 @@ BASELINE_METRICS = {
     "abstention_accuracy": 1.0,
     "determinism_ok": True,
 }
+# ``BASELINE_METRICS`` above is the frozen T-05 baseline recorded in
+# ``thresholds_v1.json`` and in the fixture artifact ``gate_metrics``. Since
+# T-13 the default evaluation uses the real retrieval+ranking path
+# (``evaluation_version="eval_v2"``), whose deterministic fixture values are:
+EVAL_V2_METRICS = {
+    "recall_at_10": 0.966667,
+    "precision_at_5": 0.413333,
+    "mrr": 1.0,
+    "ndcg_at_10": 0.896947,
+    "skill_coverage": 0.827586,
+    "unknown_skill_rate": 0.036364,
+    "abstention_accuracy": 1.0,
+    "determinism_ok": True,
+}
+EVAL_V2_HOLDOUT_METRICS = {
+    "queries": 14,
+    "queries_total": 15,
+    "queries_skipped_no_relevant": 1,
+    "abstained_queries": 0,
+    "leakage_free": True,
+    "origin_excluded": True,
+    "ranking_depth": 50,
+    "recall_at_10": 0.801832,
+    "precision_at_5": 0.514286,
+    "mrr": 0.716667,
+    "ndcg_at_10": 0.660778,
+    "hidden_skill_recovery_at_5": 0.857143,
+}
 HOLDOUT_SEED = 20261227
 HOLDOUT_DIGEST = "5cbe05ccdf9c6e68c37870d5c14cbd144e99bd0b2e8debbebdb5bf407113b3e1"
 REPORT_KEYS = {
@@ -74,6 +114,11 @@ REPORT_KEYS = {
     "metrics",
     "passed",
     "failures",
+}
+REPORT_KEYS_V2 = REPORT_KEYS | {
+    "evaluation_version",
+    "holdout_metrics",
+    "segment_metrics",
 }
 EVAL_METRIC_KEYS = set(schema.EVAL_REQUIRED_METRICS) | {
     "abstention_accuracy",
@@ -920,41 +965,58 @@ def test_holdout_queries_are_aggregated_with_bank_queries(
     assert len(bank_queries) == details["signal_queries"] == 15
     assert len(holdout_queries) == details["holdout_queries"] == 15
     assert len({query["query_id"] for query in queries}) == 30
-    holdout_records = details["holdout"]["queries"]
+    holdout = details["holdout"]
+    assert holdout["seed"] == HOLDOUT_SEED
+    assert holdout["leakage_free"] is True and holdout["origin_excluded"] is True
+    assert holdout["queries_generated"] == 15
+    assert holdout["queries_selected"] == 15
+    assert holdout["queries_evaluated"] == 14
+    assert holdout["queries_skipped_no_relevant"] == 1
+    assert holdout["abstained_queries"] == 0
+    holdout_records = holdout["queries"]
     assert len(holdout_records) == 15
-    assert details["holdout"]["seed"] == HOLDOUT_SEED
-    assert details["holdout"]["origin_top_1"] == 15
-    assert details["holdout"]["origin_in_top_10"] == 15
-    assert details["holdout"]["hidden_skill_recovery_at_5"] == 1.0
     profile_by_job = {profile.job_id: profile for profile in profiles}
     for record in holdout_records:
+        assert record["origin_excluded"] is True
+        assert record["origin_in_ranking"] is False
         origin = record["job_id"]
-        ranked = next(
-            query["ranked_job_ids"]
+        diagnostic = next(
+            query
             for query in holdout_queries
             if query["query_id"] == f"holdout:{origin}"
         )
-        assert ranked.index(origin) + 1 == record["origin_rank"] == 1
         assert record["hidden_skills"] == sorted(
             record["hidden_skills"], key={name: i for i, name in enumerate(tax.skill_names)}.__getitem__
         )
-        top_skills = set()
-        for job_id in ranked[:5]:
-            top_skills.update(profile_by_job[job_id].skills)
-        assert set(record["hidden_skills"]) <= top_skills
-        assert record["hidden_skill_recovery_at_5"] == 1.0
-    for query in holdout_queries:
-        assert query["relevant_job_ids"] == [query["query_id"].split(":", 1)[1]]
-        assert query["metrics"] == {
-            "recall_at_10": 1.0,
-            "precision_at_5": 0.2,
-            "mrr": 1.0,
-            "ndcg_at_10": 1.0,
-        }
+        if record["first_relevant_rank"] is None:
+            assert diagnostic["failure_reason"] == "no_relevant_offers"
+            assert record["hidden_skill_recovery_at_5"] == 0.0
+        else:
+            assert diagnostic["relevant_total"] > 0
+            assert record["abstained"] is False
+    # Holdout metrics are reported separately (never mixed into gated metrics).
+    report_holdout = outcome.report["holdout_metrics"]
+    assert report_holdout["queries"] == 14
+    assert report_holdout["leakage_free"] is True
+    assert report_holdout["hidden_skill_recovery_at_5"] == pytest.approx(0.857143, abs=1e-6)
+    assert report_holdout["recall_at_10"] == pytest.approx(0.801832, abs=1e-6)
     for name in ("recall_at_10", "precision_at_5", "mrr", "ndcg_at_10"):
-        all_values = [query["metrics"][name] for query in queries]
-        expected = round(sum(all_values) / len(all_values), 6)
-        assert outcome.report["metrics"][name] == pytest.approx(expected, abs=2e-6)
+        values = [
+            query["metrics"][name]
+            for query in outcome.details["queries"]
+            if query["source"] == "holdout" and query["failure_reason"] != "no_relevant_offers"
+        ]
+        assert report_holdout[name] == pytest.approx(sum(values) / len(values), abs=2e-6)
+    # Gated (bank) metrics are never computed over the holdout queries.
+    bank_values = [
+        query["metrics"]["recall_at_10"] for query in bank_queries
+    ]
+    assert outcome.report["metrics"]["recall_at_10"] == pytest.approx(
+        sum(bank_values) / len(bank_values), abs=2e-6
+    )
+    # A holdout record only refers to real profile job ids (no leakage copy).
+    for record in holdout_records:
+        assert record["job_id"] in profile_by_job
 
 
 # --- Offline evaluation and report -----------------------------------------
@@ -963,29 +1025,35 @@ def test_metrics_evaluation_aggregation_matches_per_query_values(outcome):
     details = outcome.details
     assert report["metrics"]["determinism_ok"] is True
     assert details["determinism"] == {"runs": 2, "identical": True}
+    assert details["evaluation_version"] == evaluate.EVALUATION_VERSION == "eval_v2"
     assert details["cases_total"] == 19
     assert details["retrieval_queries"] == 30
-    assert details["skill_coverage"]["covered"] == 185
-    assert details["skill_coverage"]["total"] == 210
+    assert details["skill_coverage"]["covered"] == 120
+    assert details["skill_coverage"]["total"] == 145
     assert details["skill_coverage"]["indexable_skills"] == 40
-    assert report["metrics"]["skill_coverage"] == pytest.approx(185 / 210, abs=1e-6)
-    queries = details["queries"]
+    assert report["metrics"]["skill_coverage"] == pytest.approx(120 / 145, abs=1e-6)
+    bank_queries = [
+        query for query in details["queries"] if query["source"] == "bank"
+    ]
+    assert len(bank_queries) == 15
     for name in ("recall_at_10", "precision_at_5", "mrr", "ndcg_at_10"):
-        mean_value = sum(query["metrics"][name] for query in queries) / len(queries)
+        mean_value = sum(query["metrics"][name] for query in bank_queries) / len(
+            bank_queries
+        )
         assert report["metrics"][name] == pytest.approx(mean_value, abs=2e-6)
         assert 0.0 <= report["metrics"][name] <= 1.0
-    graded_queries = 0
-    for query in queries:
-        assert len(query["ranked_job_ids"]) == 16
-        assert len(set(query["ranked_job_ids"])) == 16
-        assert query["relevant_job_ids"]
-        assert set(query["relevant_job_ids"]) <= set(query["ranked_job_ids"])
-        if query["source"] == "bank":
-            assert set(query["relevance_grades"]) == set(query["relevant_job_ids"])
-            assert set(query["relevance_grades"].values()) <= {1, 2}
-            if 2 in query["relevance_grades"].values():
-                graded_queries += 1
-    assert graded_queries > 0
+    for query in bank_queries:
+        assert set(query["metrics"]) == set(evaluate.SEGMENT_METRIC_KEYS)
+        assert query["query_id"].startswith("case:")
+        assert query["relevant_total"] > 0
+        assert set(query["segment"]) == {"language", "role", "seniority", "style"}
+        assert query["query_skill_coverage"]["total"] > 0
+    graded_queries = [
+        query
+        for query in bank_queries
+        if query["relevant_by_role"]["grade2"] > 0
+    ]
+    assert graded_queries
     assert report["metrics"]["abstention_accuracy"] == 1.0
     assert report["metrics"]["unknown_skill_rate"] == pytest.approx(6 / 165, abs=1e-6)
 
@@ -994,9 +1062,11 @@ def test_metrics_evaluation_report_is_schema_valid_and_baseline_metrics(
     outcome, artifact, bank
 ):
     report = outcome.report
-    assert set(report) == REPORT_KEYS
+    assert set(report) == REPORT_KEYS_V2
+    assert "diagnostics" not in report
     assert schema.validate_eval_report(report) == []
     assert report["schema_version"] == 1
+    assert report["evaluation_version"] == "eval_v2"
     assert report["model_version"] == artifact["model_version"]
     assert report["data_date"] == artifact["data_date"]
     assert report["bank_version"] == bank.bank_version == "synthetic_cvs_v1"
@@ -1013,11 +1083,18 @@ def test_metrics_evaluation_report_is_schema_valid_and_baseline_metrics(
         else:
             assert isinstance(value, (int, float)) and math.isfinite(value)
             assert 0.0 <= value <= 1.0
-    for key, expected in BASELINE_METRICS.items():
+    for key, expected in EVAL_V2_METRICS.items():
         if key == "determinism_ok":
             assert metrics[key] is True
         else:
             assert metrics[key] == pytest.approx(expected, abs=1e-6)
+    for key, expected in EVAL_V2_HOLDOUT_METRICS.items():
+        if isinstance(expected, bool) or isinstance(expected, int):
+            assert report["holdout_metrics"][key] == expected
+        elif isinstance(expected, str):
+            assert report["holdout_metrics"][key] == expected
+        else:
+            assert report["holdout_metrics"][key] == pytest.approx(expected, abs=1e-6)
     assert _canonical(report) == _canonical(
         evaluate.evaluate_bank(
             bank, artifact, taxonomy.load_taxonomy(), evaluate.load_thresholds_config(CONFIG_DIR)
@@ -1075,36 +1152,84 @@ def test_metrics_determinism_ok_and_cross_process_hashseed(
     assert payload["details"] == first.details
 
 
-def test_metrics_ranking_is_bounded_and_tie_breaks_by_job_id(artifact, tax):
-    ranking = evaluate.rank_offers(artifact, ["Python", "SQL"], tax)
-    assert len(ranking) == 16
-    for entry in ranking:
-        assert 0.0 <= entry["score"] <= 1.0
-        assert entry["bm25_score"] >= 0.0
-        assert -1.0 <= entry["vector_similarity"] <= 1.0
-    ordered = sorted(ranking, key=lambda item: (-item["score"], item["job_id"]))
-    assert [entry["job_id"] for entry in ranking] == [
-        entry["job_id"] for entry in ordered
-    ]
-    assert evaluate.rank_offers(artifact, ["Python", "SQL"], tax) == ranking
-    empty_query = evaluate.rank_offers(artifact, [], tax)
-    assert all(entry["score"] == 0.0 for entry in empty_query)
-    assert [entry["job_id"] for entry in empty_query] == sorted(
-        entry["job_id"] for entry in empty_query
+def test_metrics_real_path_ranking_is_bounded_and_tie_breaks_by_job_id(artifact, tax):
+    query = {
+        "language": "en",
+        "skills": [
+            {"skill": name, "evidence": {"start": 0, "end": 1, "snippet_redacted": ""}}
+            for name in ("Python", "SQL")
+        ],
+        "years_experience": None,
+        "preferences": None,
+        "taxonomy_version": tax.taxonomy_version,
+    }
+    result = evaluate.rank_query(artifact, query, tax)
+    assert result["abstained"] is False
+    ranked = result["ranked_job_ids"]
+    assert len(ranked) == 16
+    assert len(set(ranked)) == 16
+    assert result["retrieval_version"] == "retrieval_v1"
+    assert result["rerank_version"] == "rerank_v1"
+    assert result["salary_version"] == "salary_v1"
+    # Deterministic and identical to calling the real retrieve+rerank path.
+    assert evaluate.rank_query(artifact, query, tax)["ranked_job_ids"] == ranked
+    retrieval_result = retrieval.retrieve(
+        artifact,
+        query,
+        offers=None,
+        config=retrieval.get_default_retrieval_config(),
+        top_n=evaluate.EVAL_RETRIEVAL_TOP_N,
+        backend="pure",
     )
+    ranking_result = ranking.rerank(
+        artifact,
+        query,
+        retrieval_result,
+        offers=None,
+        config=ranking.get_default_rerank_config(),
+        top_k=evaluate.EVAL_RERANK_TOP_K,
+        as_of=artifact["data_date"],
+        backend="pure",
+    )
+    assert ranked == [item["job_id"] for item in ranking_result.recommendations]
+    # Ties break by job_id: a byte-identical duplicate profile ranks right after
+    # the lower job_id (same scores, deterministic ordering).
     modified = copy.deepcopy(artifact)
     duplicate = copy.deepcopy(modified["model"]["offer_index"][0])
+    original_id = duplicate["job_id"]
     duplicate["job_id"] = "synth-offer-00"
     modified["model"]["offer_index"].append(duplicate)
-    tied = evaluate.rank_offers(modified, ["Python", "SQL"], tax)
-    by_id = {entry["job_id"]: entry for entry in tied}
-    assert by_id["synth-offer-00"]["score"] == by_id["synth-offer-01"]["score"]
-    ids = [entry["job_id"] for entry in tied]
-    assert ids.index("synth-offer-00") < ids.index("synth-offer-01")
+    tied = evaluate.rank_query(modified, query, tax)["ranked_job_ids"]
+    assert set(tied) == set(ranked) | {"synth-offer-00"}
+    assert tied.index("synth-offer-00") + 1 == tied.index(original_id)
+    # No signal abstains explicitly (real retrieval path).
+    empty_query = {
+        "language": None,
+        "skills": [],
+        "years_experience": None,
+        "preferences": None,
+        "taxonomy_version": tax.taxonomy_version,
+    }
+    empty = evaluate.rank_query(artifact, empty_query, tax)
+    assert empty["abstained"] is True
+    assert empty["abstention_reason"] == "no_known_skills"
+    assert empty["ranked_job_ids"] == []
     with pytest.raises(evaluate.EvaluationError):
-        evaluate.rank_offers({"model": {}}, ["Python"], tax)
+        evaluate.rank_query({"model": {}}, query, tax)
     with pytest.raises(evaluate.EvaluationError):
-        evaluate.rank_offers(artifact, ["Python", ""], tax)
+        evaluate.rank_query(
+            artifact,
+            {
+                "language": None,
+                "skills": [
+                    {"skill": "", "evidence": {"start": 0, "end": 0, "snippet_redacted": ""}}
+                ],
+                "years_experience": None,
+                "preferences": None,
+                "taxonomy_version": tax.taxonomy_version,
+            },
+            tax,
+        )
 
 
 def test_metrics_core_evaluation_is_offline_and_numpy_free(
@@ -1162,6 +1287,12 @@ def test_metrics_core_evaluation_is_offline_and_numpy_free(
 
     def blocked_io(*args, **kwargs):
         raise AssertionError("disk or network access attempted during core evaluation")
+
+    # Warm the bundled versioned configs (retrieval/rerank/salary) before the
+    # block: the evaluator itself reads no file and opens no socket while scoring.
+    retrieval.get_default_retrieval_config()
+    ranking.get_default_rerank_config()
+    salary.get_default_salary_config()
 
     with monkeypatch.context() as patch:
         patch.setattr(socket, "socket", blocked_io)
@@ -1230,7 +1361,7 @@ def test_threshold_cli_eval_returns_zero_with_fixture_artifact(tmp_path):
     assert schema.validate_eval_report(report) == []
     assert report["passed"] is True
     assert report["failures"] == []
-    for key, value in BASELINE_METRICS.items():
+    for key, value in EVAL_V2_METRICS.items():
         if key == "determinism_ok":
             assert report["metrics"][key] is True
         else:
@@ -1436,3 +1567,1116 @@ def test_threshold_cli_eval_returns_two_on_impossible_inputs(
         today=TODAY,
     ) == []
     assert evaluate.load_bank(BANK_DIR).bank_version == bank.bank_version
+
+
+# --- T-13: realistic evaluation (real path, splits, segments, leakage) ------
+def test_eval_leakage_holdout_origin_is_never_indexed(artifact, tax, profiles, bank):
+    queries = evaluate.generate_skill_holdout(profiles, tax, bank.holdout_seed)
+    assert len(queries) == 15
+    profile_by_job = {profile.job_id: profile for profile in profiles}
+    for item in queries:
+        origin = item["job_id"]
+        query = {
+            "language": None,
+            "skills": [
+                {
+                    "skill": name,
+                    "evidence": {"start": 0, "end": 0, "snippet_redacted": ""},
+                }
+                for name in item["query_skills"]
+            ],
+            "years_experience": None,
+            "preferences": None,
+            "taxonomy_version": tax.taxonomy_version,
+        }
+        # The old design scored the origin inside its own index: it always
+        # ranked first (self-leakage).
+        leaked = evaluate.rank_query(artifact, query, tax)
+        assert leaked["ranked_job_ids"].index(origin) + 1 == 1
+        # The leakage-free evaluation index excludes the origin offer.
+        index = [profile for profile in profiles if profile.job_id != origin]
+        assert all(profile.job_id != origin for profile in index)
+        assert len(index) == len(profiles) - 1
+        clean = evaluate.rank_query(artifact, query, tax, offers=index)
+        assert origin not in clean["ranked_job_ids"]
+        assert set(clean["ranked_job_ids"]) == set(profile_by_job) - {origin}
+    outcome = evaluate.evaluate_bank(bank, artifact, tax, None)
+    holdout = outcome.details["holdout"]
+    assert holdout["leakage_free"] is True
+    assert holdout["origin_excluded"] is True
+    assert holdout["queries_generated"] == 15
+    assert holdout["queries_evaluated"] == 14
+    assert len(holdout["queries"]) == 15
+    assert all(record["origin_excluded"] is True for record in holdout["queries"])
+    assert all(record["origin_in_ranking"] is False for record in holdout["queries"])
+    assert outcome.report["holdout_metrics"]["leakage_free"] is True
+    assert outcome.report["holdout_metrics"]["origin_excluded"] is True
+
+
+def test_eval_split_assignment_is_deterministic_and_stratified(bank):
+    splits = evaluate.assign_bank_splits(bank.cases)
+    assert set(splits) == {case.case_id for case in bank.cases}
+    assert splits == evaluate.assign_bank_splits(list(reversed(bank.cases)))
+    assert set(splits.values()) <= set(evaluate.EVAL_SPLITS)
+    counts = {name: 0 for name in evaluate.EVAL_SPLITS}
+    signal_counts = {name: 0 for name in evaluate.EVAL_SPLITS}
+    negative_counts = {name: 0 for name in evaluate.EVAL_SPLITS}
+    for case in bank.cases:
+        split = splits[case.case_id]
+        counts[split] += 1
+        if case.kind == "signal":
+            signal_counts[split] += 1
+        else:
+            negative_counts[split] += 1
+    assert counts == {"calibration": 7, "validation": 6, "test": 6}
+    assert signal_counts == {"calibration": 5, "validation": 5, "test": 5}
+    # Negative cases (ood + no_signal) spread across the three splits.
+    assert sorted(negative_counts.values()) == [1, 1, 2]
+    assert sum(counts.values()) == len(bank.cases)
+    # An explicit split in the manifest always wins.
+    explicit = [
+        evaluate.BankCase(
+            case_id=case.case_id,
+            file=case.file,
+            language=case.language,
+            kind=case.kind,
+            expected_role=case.expected_role,
+            expected_skills=case.expected_skills,
+            expected_country=case.expected_country,
+            expect_abstention=case.expect_abstention,
+            text=case.text,
+            split="test",
+        )
+        for case in bank.cases
+    ]
+    assert set(evaluate.assign_bank_splits(explicit).values()) == {"test"}
+    bad = [
+        evaluate.BankCase(
+            case_id="bad-split",
+            file=bank.cases[0].file,
+            language="en",
+            kind="signal",
+            expected_role="Data Engineer",
+            expected_skills=("Python",),
+            expected_country="Spain",
+            expect_abstention=False,
+            text="Python SQL",
+            split="holdout",
+        )
+    ]
+    with pytest.raises(evaluate.EvaluationError):
+        evaluate.assign_bank_splits(bad)
+    for bad_seed in (-1, True, "20261231", 1.5):
+        with pytest.raises(evaluate.EvaluationError):
+            evaluate.assign_bank_splits(bank.cases, seed=bad_seed)
+    job_ids = ["synth-offer-%02d" % index for index in range(1, 16)]
+    holdout_splits = [evaluate.assign_holdout_split(job_id) for job_id in job_ids]
+    assert set(holdout_splits) <= set(evaluate.EVAL_SPLITS)
+    assert holdout_splits == [
+        evaluate.assign_holdout_split(job_id) for job_id in job_ids
+    ]
+    assert len(set(holdout_splits)) == 3
+
+
+def test_eval_split_filter_changes_query_set_and_report(artifact, tax, bank, outcome):
+    assert outcome.details["splits"]["available"] == {
+        "calibration": 7,
+        "validation": 6,
+        "test": 6,
+    }
+    assert outcome.details["splits"]["selected"] == list(evaluate.EVAL_SPLITS)
+    validation = evaluate.evaluate_bank(bank, artifact, tax, None, splits=["validation"])
+    details = validation.details
+    assert details["splits"]["selected"] == ["validation"]
+    assert details["cases_total"] == 6
+    assert details["cases_signal"] == 5
+    assert all(record["split"] == "validation" for record in details["cases"])
+    assert all(query["split"] == "validation" for query in details["queries"])
+    assert details["signal_queries"] == 5
+    assert details["holdout_queries"] == 9
+    assert all(
+        evaluate.assign_holdout_split(record["job_id"]) == "validation"
+        for record in details["holdout"]["queries"]
+    )
+    assert validation.report["metrics"]["skill_coverage"] == pytest.approx(0.88, abs=1e-6)
+    assert validation.report["metrics"]["recall_at_10"] == pytest.approx(0.9, abs=1e-6)
+    assert schema.validate_eval_report(validation.report) == []
+    calibration = evaluate.evaluate_bank(bank, artifact, tax, None, splits=["calibration"])
+    assert calibration.details["cases_total"] == 7
+    assert calibration.details["cases_signal"] == 5
+    assert calibration.details["holdout_queries"] == 3
+    assert calibration.report["metrics"]["skill_coverage"] < 0.8
+    test_split = evaluate.evaluate_bank(bank, artifact, tax, None, splits=["test"])
+    assert test_split.details["cases_total"] == 6
+    assert test_split.details["holdout_queries"] == 3
+    union = evaluate.evaluate_bank(
+        bank, artifact, tax, None, splits=["calibration", "test"]
+    )
+    assert union.details["cases_total"] == 7 + 6
+    assert union.report["metrics"] != calibration.report["metrics"]
+    for bad in (["bogus"], [], "validation"):
+        with pytest.raises(evaluate.EvaluationError):
+            evaluate.evaluate_bank(bank, artifact, tax, None, splits=bad)
+
+
+def test_eval_segment_filter_narrows_bank_cases_and_drops_holdout(artifact, tax, bank):
+    es_only = evaluate.evaluate_bank(
+        bank, artifact, tax, None, segments={"language": "es"}
+    )
+    details = es_only.details
+    assert details["segments"] == {"language": "es"}
+    assert details["cases_total"] == 9
+    assert details["cases_signal"] == 7
+    assert all(record["language"] == "es" for record in details["cases"])
+    assert details["holdout_queries"] == 0
+    assert details["holdout"]["queries"] == []
+    assert es_only.report["holdout_metrics"]["queries"] == 0
+    assert es_only.report["holdout_metrics"]["leakage_free"] is True
+    assert sorted(es_only.report["segment_metrics"]["language"]) == ["es"]
+    assert es_only.report["segment_metrics"]["language"]["es"]["n"] == 7
+    assert schema.validate_eval_report(es_only.report) == []
+    # A selection without signal queries is rejected explicitly.
+    with pytest.raises(evaluate.EvaluationError):
+        evaluate.evaluate_bank(bank, artifact, tax, None, segments={"kind": "ood"})
+    for bad in ({"unknown": "x"}, {"language": ""}, {"language": 3}, "language=es"):
+        with pytest.raises(evaluate.EvaluationError):
+            evaluate.evaluate_bank(bank, artifact, tax, None, segments=bad)
+
+
+def test_eval_diagnostics_segment_metrics_n_and_deterministic_bootstrap(artifact, tax, bank, outcome):
+    report = outcome.report
+    segments = report["segment_metrics"]
+    assert set(segments) == {"language", "role", "seniority", "style"}
+    bank_queries = [query for query in outcome.details["queries"] if query["source"] == "bank"]
+    for field in ("language", "role", "seniority", "style"):
+        assert sum(entry["n"] for entry in segments[field].values()) == len(bank_queries)
+        for label, entry in segments[field].items():
+            assert entry["n"] >= 1
+            assert set(entry["metrics"]) == set(evaluate.SEGMENT_METRIC_KEYS)
+            for metric, stats in entry["metrics"].items():
+                assert set(stats) == {"value", "ci_low", "ci_high"}
+                assert 0.0 <= stats["ci_low"] <= stats["value"] <= stats["ci_high"] <= 1.0
+                values = [
+                    query["metrics"][metric]
+                    for query in bank_queries
+                    if query["segment"][field] == label
+                ]
+                assert stats["value"] == pytest.approx(sum(values) / len(values), abs=2e-6)
+    # The v1 bank has no style/seniority labels: they stay explicit and honest.
+    assert list(segments["style"]) == ["unspecified"]
+    assert list(segments["seniority"]) == ["unspecified"]
+    assert sorted(segments["language"]) == ["en", "es"]
+    assert schema.validate_eval_report(report) == []
+    # Bootstrap primitive: deterministic, bounded, degenerate cases handled.
+    assert evaluate.bootstrap_ci([]) == {"value": 0.0, "ci_low": 0.0, "ci_high": 0.0}
+    assert evaluate.bootstrap_ci([0.4]) == {"value": 0.4, "ci_low": 0.4, "ci_high": 0.4}
+    first = evaluate.bootstrap_ci([0.0, 1.0, 1.0, 0.5], replicas=200, seed=7, label="x")
+    second = evaluate.bootstrap_ci([0.0, 1.0, 1.0, 0.5], replicas=200, seed=7, label="x")
+    assert first == second
+    assert 0.0 <= first["ci_low"] <= first["value"] <= first["ci_high"] <= 1.0
+    assert first["value"] == pytest.approx(0.625, abs=1e-6)
+    assert evaluate.bootstrap_ci([0.0] * 4, replicas=10, seed=1, label="zero") == {
+        "value": 0.0,
+        "ci_low": 0.0,
+        "ci_high": 0.0,
+    }
+    # Same evaluation -> identical segment metrics (deterministic).
+    again = evaluate.evaluate_bank(bank, artifact, tax, None).report["segment_metrics"]
+    assert _canonical(again) == _canonical(segments)
+
+
+def test_eval_diagnostics_block_per_query_and_report(artifact, tax, bank, outcome):
+    assert "diagnostics" not in outcome.report
+    assert "diagnostics" not in evaluate.evaluate_bank(bank, artifact, tax, None).report
+    diagnosed = evaluate.evaluate_bank(bank, artifact, tax, None, diagnostics=True)
+    report = diagnosed.report
+    assert schema.validate_eval_report(report) == []
+    block = report["diagnostics"]
+    assert block["evaluation_version"] == "eval_v2"
+    assert block["queries_total"] == 30
+    assert block["bank_queries"] == 15
+    assert block["holdout_queries"] == 15
+    records = block["queries"]
+    assert len(records) == 30
+    assert len({record["query_id"] for record in records}) == 30
+    failed = [record for record in records if record["failure_reason"] is not None]
+    assert block["failed_queries"] == len(failed) > 0
+    assert sum(block["failure_counts"].values()) == block["failed_queries"]
+    for reason, count in block["failure_counts"].items():
+        assert sum(1 for record in failed if record["failure_reason"] == reason) == count
+    for record in records:
+        assert set(record) == {
+            "query_id",
+            "source",
+            "split",
+            "segment",
+            "skills",
+            "query_skill_coverage",
+            "relevant_total",
+            "relevant_by_role",
+            "relevant_by_country",
+            "first_relevant_rank",
+            "abstained",
+            "abstention_reason",
+            "metrics",
+            "failure_reason",
+        }
+        assert record["split"] in evaluate.EVAL_SPLITS
+        assert record["abstained"] is False
+        assert record["abstention_reason"] is None
+        coverage = record["query_skill_coverage"]
+        assert coverage["covered"] <= coverage["total"]
+        assert set(coverage) == {"covered", "total", "rate"}
+        assert coverage["rate"] == pytest.approx(
+            coverage["covered"] / coverage["total"], abs=1e-6
+        )
+        metrics = record["metrics"]
+        assert set(metrics) == set(evaluate.SEGMENT_METRIC_KEYS)
+        if record["failure_reason"] is None:
+            assert record["first_relevant_rank"] == 1
+            assert metrics["mrr"] == 1.0
+        elif record["failure_reason"] == "no_relevant_offers":
+            assert record["relevant_total"] == 0
+            assert record["first_relevant_rank"] is None
+            assert metrics == {name: 0.0 for name in evaluate.SEGMENT_METRIC_KEYS}
+        else:
+            assert record["failure_reason"].startswith("first_relevant_rank:")
+            rank = int(record["failure_reason"].split(":", 1)[1])
+            assert record["first_relevant_rank"] == rank > 1
+            assert metrics["mrr"] == pytest.approx(1.0 / rank, abs=1e-6)
+            assert record["relevant_total"] > 0
+    bank_records = [record for record in records if record["source"] == "bank"]
+    holdout_records = [record for record in records if record["source"] == "holdout"]
+    assert len(bank_records) == 15 and len(holdout_records) == 15
+    assert all(record["segment"] is not None for record in bank_records)
+    assert all(record["segment"] is None for record in holdout_records)
+    assert all(record["relevant_by_country"] is not None for record in bank_records)
+    assert all(record["relevant_by_country"] is None for record in holdout_records)
+    for record in bank_records:
+        totals = record["relevant_by_role"]
+        assert totals["grade1"] + totals["grade2"] == record["relevant_total"]
+        country = record["relevant_by_country"]
+        assert country["same_country"] == totals["grade2"]
+        assert country["other_countries"] == totals["grade1"]
+    assert _canonical(diagnosed.details["diagnostics"]) == _canonical(block)
+
+
+def test_eval_uses_real_retrieval_ranking_path(artifact, tax, bank, outcome):
+    assert evaluate.EVALUATION_VERSION == "eval_v2"
+    assert not hasattr(evaluate, "rank_offers")
+    case = next(case for case in bank.cases if case.case_id == "de-es")
+    extraction = extract_cv(case.text, tax)
+    query = extraction.to_cv_query()
+    retrieval_result = retrieval.retrieve(
+        artifact,
+        query,
+        offers=None,
+        config=retrieval.get_default_retrieval_config(),
+        top_n=evaluate.EVAL_RETRIEVAL_TOP_N,
+        backend="pure",
+    )
+    ranking_result = ranking.rerank(
+        artifact,
+        query,
+        retrieval_result,
+        offers=None,
+        config=ranking.get_default_rerank_config(),
+        top_k=evaluate.EVAL_RERANK_TOP_K,
+        as_of=artifact["data_date"],
+        backend="pure",
+    )
+    ranked_ids = [item["job_id"] for item in ranking_result.recommendations]
+    assert evaluate.rank_query(artifact, query, tax)["ranked_job_ids"] == ranked_ids
+    relevance = {}
+    for profile in evaluate.offer_profiles_from_artifact(artifact):
+        if profile.role_category != case.expected_role:
+            continue
+        relevance[profile.job_id] = 2 if profile.country == case.expected_country else 1
+    relevant_ids = set(relevance)
+    manual = {
+        "recall_at_10": evaluate.recall_at_k(ranked_ids, relevant_ids, evaluate.RECALL_K),
+        "precision_at_5": evaluate.precision_at_k(ranked_ids, relevant_ids, evaluate.PRECISION_K),
+        "mrr": evaluate.reciprocal_rank(ranked_ids, relevant_ids),
+        "ndcg_at_10": evaluate.ndcg_at_k(ranked_ids, relevance, evaluate.NDCG_K),
+    }
+    recorded = next(
+        record
+        for record in outcome.details["queries"]
+        if record["query_id"] == f"case:{case.case_id}"
+    )
+    for name in evaluate.SEGMENT_METRIC_KEYS:
+        assert recorded["metrics"][name] == pytest.approx(manual[name], abs=1e-6)
+    assert recorded["metrics"]["mrr"] == 1.0
+    # Preferences are hard filters plus rerank components through the real path.
+    preferences_query = dict(query)
+    preferences_query["preferences"] = {"country": "Spain"}
+    filtered = evaluate.rank_query(artifact, preferences_query, tax)
+    assert filtered["filters_applied"]["filters"] == {"country": ["Spain"]}
+    assert (
+        filtered["filters_applied"]["eligible_offers"]
+        < filtered["filters_applied"]["total_offers"]
+    )
+    by_id = {
+        profile.job_id: profile
+        for profile in evaluate.offer_profiles_from_artifact(artifact)
+    }
+    assert all(by_id[job_id].country == "Spain" for job_id in filtered["ranked_job_ids"])
+    # years_experience feeds the seniority component of the rerank config.
+    experienced_query = dict(query)
+    experienced_query["years_experience"] = 12.0
+    assert evaluate.rank_query(artifact, experienced_query, tax)["ranked_job_ids"]
+
+
+def test_eval_bank_manifest_optional_t13_fields(tmp_path, manifest_raw, artifact, tax, bank):
+    manifest = copy.deepcopy(manifest_raw)
+    signal = next(case for case in manifest["cases"] if case["kind"] == "signal")
+    signal.update(
+        {
+            "split": "test",
+            "style": "bullets",
+            "expected_seniority": "Senior",
+            "years_experience": 6.0,
+            "preferences": {"country": "Spain", "min_salary_eur": 30000},
+        }
+    )
+    assert evaluate.validate_bank_manifest(manifest) == []
+    directory = tmp_path / "bank"
+    directory.mkdir()
+    for case in manifest["cases"]:
+        shutil.copyfile(BANK_DIR / case["file"], directory / case["file"])
+    _write_json(directory / "manifest.json", manifest)
+    loaded = evaluate.load_bank(directory)
+    chosen = next(case for case in loaded.cases if case.case_id == signal["case_id"])
+    assert chosen.split == "test"
+    assert chosen.style == "bullets"
+    assert chosen.expected_seniority == "Senior"
+    assert chosen.years_experience == 6.0
+    assert chosen.preferences == {"country": "Spain", "min_salary_eur": 30000}
+    other = next(case for case in loaded.cases if case.case_id != signal["case_id"])
+    assert other.split is None and other.style is None and other.preferences is None
+    bad_changes = [
+        {"split": "holdout"},
+        {"style": "bad\nstyle"},
+        {"style": ""},
+        {"expected_seniority": 3},
+        {"years_experience": 81},
+        {"years_experience": -1},
+        {"years_experience": "6"},
+        {"preferences": {"country": "Spain", "unknown": 1}},
+        {"preferences": {"min_salary_eur": 2_000_000}},
+        {"preferences": {"country": ""}},
+        {"preferences": "Spain"},
+    ]
+    for change in bad_changes:
+        payload = copy.deepcopy(manifest)
+        next(
+            case for case in payload["cases"] if case["case_id"] == signal["case_id"]
+        ).update(change)
+        assert evaluate.validate_bank_manifest(payload), change
+    # The v1 manifest stays untouched and optional-free.
+    assert all(
+        "split" not in case and "style" not in case for case in manifest_raw["cases"]
+    )
+
+
+def test_eval_case_years_and_preferences_reach_the_real_path(artifact, tax, bank):
+    signal = next(case for case in bank.cases if case.case_id == "ae-en")
+    preferences_case = evaluate.BankCase(
+        case_id="ae-en-es-pref",
+        file=signal.file,
+        language=signal.language,
+        kind="signal",
+        expected_role=signal.expected_role,
+        expected_skills=signal.expected_skills,
+        expected_country=signal.expected_country,
+        expect_abstention=False,
+        text=signal.text,
+        split="validation",
+        style="prose",
+        expected_seniority="Senior",
+        years_experience=6.0,
+        preferences={"country": "Spain"},
+    )
+    sub_bank = evaluate.SyntheticBank(
+        bank_version="tmp_bank", holdout_seed=bank.holdout_seed, cases=(preferences_case,)
+    )
+    outcome = evaluate.evaluate_bank(sub_bank, artifact, tax, None, diagnostics=True)
+    record = outcome.details["queries"][0]
+    assert record["query_id"] == "case:ae-en-es-pref"
+    assert record["split"] == "validation"
+    assert record["segment"] == {
+        "language": "en",
+        "role": "Analytics Engineer",
+        "seniority": "Senior",
+        "style": "prose",
+    }
+    # The country preference is a hard filter: relevance shrinks to Spain offers.
+    assert record["relevant_total"] == 1
+    assert record["relevant_by_country"] == {"same_country": 1, "other_countries": 0}
+    assert outcome.details["cases"][0]["years_experience"] == 6.0
+    assert outcome.details["cases"][0]["preferences"] == {"country": "Spain"}
+    assert outcome.report["segment_metrics"]["seniority"]["Senior"]["n"] == 1
+    assert outcome.report["segment_metrics"]["style"]["prose"]["n"] == 1
+    uncut = evaluate.BankCase(
+        case_id="ae-en-all",
+        file=signal.file,
+        language=signal.language,
+        kind="signal",
+        expected_role=signal.expected_role,
+        expected_skills=signal.expected_skills,
+        expected_country=signal.expected_country,
+        expect_abstention=False,
+        text=signal.text,
+        split="validation",
+    )
+    all_bank = evaluate.SyntheticBank(
+        bank_version="tmp_bank", holdout_seed=bank.holdout_seed, cases=(uncut,)
+    )
+    all_outcome = evaluate.evaluate_bank(all_bank, artifact, tax, None)
+    assert all_outcome.details["queries"][0]["relevant_total"] == 2
+    assert all_outcome.details["queries"][0]["segment"]["seniority"] == "unspecified"
+    assert all_outcome.details["queries"][0]["segment"]["style"] == "unspecified"
+
+
+def test_eval_holdout_generator_is_bounded_for_large_corpora(profiles, tax):
+    full = evaluate.generate_skill_holdout(profiles, tax, HOLDOUT_SEED)
+    assert len(full) == 15
+    assert (
+        evaluate.generate_skill_holdout(profiles, tax, HOLDOUT_SEED, max_queries=15)
+        == full
+    )
+    assert evaluate.HOLDOUT_MAX_QUERIES >= 15
+    bounded = evaluate.generate_skill_holdout(profiles, tax, HOLDOUT_SEED, max_queries=4)
+    assert len(bounded) == 4
+    assert bounded == evaluate.generate_skill_holdout(
+        list(reversed(profiles)), tax, HOLDOUT_SEED, max_queries=4
+    )
+    full_ids = [item["job_id"] for item in full]
+    bounded_ids = [item["job_id"] for item in bounded]
+    assert bounded_ids == sorted(bounded_ids)
+    assert bounded_ids == [full_ids[0], full_ids[3], full_ids[7], full_ids[11]]
+    for bad in (0, -1, True, "4", 1.5):
+        with pytest.raises(evaluate.EvaluationError):
+            evaluate.generate_skill_holdout(profiles, tax, HOLDOUT_SEED, max_queries=bad)
+
+
+def test_eval_real_report_v1_compatibility_and_optional_blocks(
+    artifact, bank, thresholds_config
+):
+    metrics = dict(EVAL_V2_METRICS)
+    v1_report = evaluate.build_report(
+        artifact=artifact,
+        bank_version=bank.bank_version,
+        thresholds_version=thresholds_config["thresholds_version"],
+        metrics=metrics,
+        thresholds=thresholds_config,
+    )
+    assert set(v1_report) == REPORT_KEYS
+    assert schema.validate_eval_report(v1_report) == []
+    assert "evaluation_version" not in v1_report
+    bad_blocks = [
+        ("evaluation_version", 1),
+        ("holdout_metrics", {"queries": 1}),
+        ("holdout_metrics", "nope"),
+        ("segment_metrics", {"unknown": {}}),
+        ("segment_metrics", {"language": {"es": {"n": 1}}}),
+        (
+            "segment_metrics",
+            {
+                "language": {
+                    "es": {
+                        "n": 1,
+                        "metrics": {
+                            "mrr": {"value": 1.0, "ci_low": 0.5, "ci_high": 0.7}
+                        },
+                    }
+                }
+            },
+        ),
+        (
+            "segment_metrics",
+            {
+                "language": {
+                    "es": {
+                        "n": 1,
+                        "metrics": {
+                            "accuracy": {"value": 1.0, "ci_low": 1.0, "ci_high": 1.0}
+                        },
+                    }
+                }
+            },
+        ),
+        ("diagnostics", {"queries_total": 1}),
+        (
+            "diagnostics",
+            {
+                "queries_total": 1,
+                "bank_queries": 1,
+                "holdout_queries": 0,
+                "failed_queries": 0,
+                "failure_counts": {"x": -1},
+                "queries": [],
+            },
+        ),
+    ]
+    for key, value in bad_blocks:
+        payload = copy.deepcopy(v1_report)
+        payload[key] = value
+        assert schema.validate_eval_report(payload), (key, value)
+    good = copy.deepcopy(v1_report)
+    good["evaluation_version"] = "eval_v2"
+    good["holdout_metrics"] = dict(EVAL_V2_HOLDOUT_METRICS)
+    good["segment_metrics"] = {
+        "language": {
+            "es": {
+                "n": 1,
+                "metrics": {"mrr": {"value": 1.0, "ci_low": 1.0, "ci_high": 1.0}},
+            }
+        }
+    }
+    assert schema.validate_eval_report(good) == []
+
+
+def test_cli_eval_split_and_diagnostics_options(tmp_path, capsys):
+    report_path = tmp_path / "validation_report.json"
+    rc = cli.main(
+        [
+            "eval",
+            "--bank",
+            str(BANK_DIR),
+            "--artifact",
+            str(ARTIFACT_FIXTURE),
+            "--split",
+            "validation",
+            "--diagnostics",
+            "--report",
+            str(report_path),
+        ]
+    )
+    captured = capsys.readouterr()
+    assert rc == 0, captured.err
+    assert captured.err == ""
+    assert "Evaluación válida" in captured.out
+    assert "evaluation_version=eval_v2" in captured.out
+    assert "Selección: splits=validation" in captured.out
+    assert "Holdout sin fuga (leave-one-out)" in captured.out
+    assert "Diagnóstico: consultas=14, banco=5, holdout=9" in captured.out
+    assert "Segmento language:" in captured.out
+    assert "fallo holdout:synth-offer-11: first_relevant_rank:3" in captured.out
+    report = json.loads(report_path.read_text(encoding="utf-8"))
+    assert schema.validate_eval_report(report) == []
+    assert report["evaluation_version"] == "eval_v2"
+    assert "diagnostics" in report and "segment_metrics" in report and "holdout_metrics" in report
+    expected = evaluate.evaluate_bank(
+        evaluate.load_bank(BANK_DIR),
+        contract.loads_strict(ARTIFACT_FIXTURE.read_bytes().decode("utf-8")),
+        taxonomy.load_taxonomy(),
+        evaluate.get_default_thresholds_config(),
+        splits=["validation"],
+        diagnostics=True,
+    ).report
+    assert report == expected
+
+    # Repeated --split unions the selections; --segment filters bank cases.
+    rc = cli.main(
+        [
+            "eval",
+            "--bank",
+            str(BANK_DIR),
+            "--artifact",
+            str(ARTIFACT_FIXTURE),
+            "--split",
+            "calibration",
+            "--split",
+            "validation",
+        ]
+    )
+    captured = capsys.readouterr()
+    assert rc == 0
+    assert "Selección: splits=calibration,validation" in captured.out
+    rc = cli.main(
+        [
+            "eval",
+            "--bank",
+            str(BANK_DIR),
+            "--artifact",
+            str(ARTIFACT_FIXTURE),
+            "--segment",
+            "language=es",
+            "--diagnostics",
+        ]
+    )
+    captured = capsys.readouterr()
+    assert rc == 0
+    assert "Selección: segmentos=language=es" in captured.out
+    assert "Diagnóstico: consultas=7, banco=7, holdout=0" in captured.out
+
+
+def test_cli_eval_split_thresholds_and_errors(tmp_path, capsys):
+    # Calibration alone misses skill_coverage >= 0.80 (honest split signal).
+    rc = cli.main(
+        [
+            "eval",
+            "--bank",
+            str(BANK_DIR),
+            "--artifact",
+            str(ARTIFACT_FIXTURE),
+            "--split",
+            "calibration",
+            "--require-thresholds",
+        ]
+    )
+    captured = capsys.readouterr()
+    assert rc == 1
+    assert "umbrales no cumplidos" in captured.out
+    assert "skill_coverage" in captured.out
+    rc = cli.main(
+        [
+            "eval",
+            "--bank",
+            str(BANK_DIR),
+            "--artifact",
+            str(ARTIFACT_FIXTURE),
+            "--split",
+            "test",
+            "--require-thresholds",
+        ]
+    )
+    captured = capsys.readouterr()
+    assert rc == 0
+    assert "umbrales cumplidos" in captured.out
+    impossible = [
+        ["--split", "holdout"],
+        ["--split", "validation", "--segment", "unknown=x"],
+        ["--split", "validation", "--segment", "language"],
+        ["--split", "validation", "--segment", "language="],
+        ["--segment", "kind=ood"],
+    ]
+    for extra in impossible:
+        rc = cli.main(
+            [
+                "eval",
+                "--bank",
+                str(BANK_DIR),
+                "--artifact",
+                str(ARTIFACT_FIXTURE),
+                *extra,
+            ]
+        )
+        captured = capsys.readouterr()
+        assert rc == 2, extra
+        assert "Evaluación imposible" in captured.err, extra
+
+
+def test_real_corpus_audit_builder_is_sanitized_and_deterministic(contract_config):
+    from cv_recommender import corpus_audit
+
+    roles = ["Data Engineer", "Data Analyst & BI", "Data Scientist", "Other"]
+    records = []
+    pairs = []
+    for index in range(1, 41):
+        job_id = "90000000%d" % index  # 9-digit ids like the real false positives
+        records.append(
+            {
+                "job_id": job_id,
+                "role_category": roles[index % 4],
+                "seniority": "Senior" if index % 2 else "Junior",
+                "country": "Spain" if index % 3 else "Netherlands",
+                "work_mode": "Remote" if index % 2 else "Hybrid",
+                "posted_date": "2026-12-%02d" % (1 + index % 15),
+                "salary_min_eur": float(30000 + index * 100) if index % 4 else None,
+                "salary_max_eur": float(40000 + index * 100) if index % 4 else None,
+                "salary_mid_eur": float(35000 + index * 100) if index % 4 else None,
+            }
+        )
+        for skill in (["Python", "SQL"], ["Python", "Power BI"], ["Unknown Skill", "Python"], [])[
+            index % 4
+        ]:
+            pairs.append({"job_id": job_id, "skill": skill})
+    skills_by_job = {}
+    for pair in pairs:
+        skills_by_job.setdefault(pair["job_id"], []).append(pair["skill"])
+    taxonomy_skills = ["Python", "SQL", "Power BI", "Spark"]
+    report = corpus_audit.build_audit_report(
+        records=records,
+        skill_pairs=pairs,
+        taxonomy_skills=taxonomy_skills,
+        sample={
+            "fetched": 40,
+            "scanned": 30,
+            "indexed": 28,
+            "skipped_unsafe": 2,
+            "skip_reasons": {"contract_scanner": 2},
+        },
+        data_date="2026-12-16",
+        generated_at="2026-12-31T00:00:00Z",
+        catalog="job_offers_dev",
+        prior_runs=[
+            {
+                "run_id": "7b87376a49f34da6a642a08c60b2dae5",
+                "status": "FINISHED",
+                "params": {
+                    "model_version": "v20261216-e9e0a589",
+                    "data_date": "2026-12-16",
+                    "description_clean": "leak",
+                },
+                "metrics": {"recall_at_10": 0.771111, "mrr": 0.625163, "secret": 1.0},
+            },
+            {
+                # MLflow run ids are operational identifiers too: a long digit
+                # run must survive the sanitizer (same rule as ops run ids).
+                "run_id": "202612310000123456789",
+                "status": "FINISHED",
+                "params": {"model_version": "v20261216-c0df61e1"},
+                "metrics": {"recall_at_10": 0.05},
+            },
+            {"run_id": "bad id with spaces", "status": "FINISHED", "metrics": {}},
+        ],
+        ops_runs=[
+            {
+                "run_id": "490782787207524",
+                "run_status": "ok",
+                "model_version": "v20261216-d25f82ea",
+                "data_date": "2026-12-16",
+                "gate_status": "rejected",
+                "recall_at_10": 0.771111,
+                "offers_indexed": 1000,
+                "alerts": ["gate_rejected", "freshness_stale"],
+                "gate_reason": "free text should be dropped",
+            }
+        ],
+    )
+    assert report["audit_version"] == corpus_audit.AUDIT_VERSION
+    assert report["sanitized"] is True
+    assert report["offers_total"] == 40
+    assert report["distributions"]["role_category"]["total"] == 40
+    assert report["distributions"]["role_category"]["distinct"] == 4
+    assert report["skills"]["pairs_total"] == 60
+    assert report["skills"]["unknown_skill_rate"] == pytest.approx(10 / 60, abs=1e-6)
+    assert report["salary"]["offers_with_usable_salary"] == 30
+    assert report["salary"]["coverage"] == pytest.approx(0.75, abs=1e-6)
+    assert report["sample"]["skipped_unsafe"] == 2
+    assert report["sample"]["skipped_rate_scanned"] == pytest.approx(2 / 30, abs=1e-6)
+    assert report["sample"]["skipped_rate_fetched"] == pytest.approx(2 / 40, abs=1e-6)
+    assert "description_clean" not in json.dumps(report)
+    assert "secret" not in json.dumps(report)
+    assert "gate_reason" not in json.dumps(report)
+    assert report["prior_runs"][0]["metrics"] == {
+        "recall_at_10": 0.771111,
+        "mrr": 0.625163,
+    }
+    assert report["prior_runs"][0]["run_id"] == "7b87376a49f34da6a642a08c60b2dae5"
+    # MLflow run ids use the same identifier sanitizer as ops run ids.
+    assert report["prior_runs"][1]["run_id"] == "202612310000123456789"
+    assert report["prior_runs"][1]["metrics"] == {"recall_at_10": 0.05}
+    assert report["prior_runs"][2]["run_id"] == ""
+    assert report["ops_runs"][0]["metrics"] == {"recall_at_10": 0.771111}
+    assert report["ops_runs"][0]["counts"] == {"offers_indexed": 1000}
+    assert report["ops_runs"][0]["run_id"] == "490782787207524"
+    assert features.scan_forbidden_content(report, contract_config) == []
+    assert corpus_audit.safe_label("+34 600 123 456") == corpus_audit.UNSPECIFIED_LABEL
+    assert corpus_audit.safe_label("900000001") == corpus_audit.UNSPECIFIED_LABEL
+    assert corpus_audit.safe_label("user@example.invalid") == corpus_audit.UNSPECIFIED_LABEL
+    assert corpus_audit.safe_label("2026-12-16", "") == "2026-12-16"
+    # Operational run ids are long digit strings: kept as identifiers, sanitized
+    # of anything that is not an identifier character.
+    assert corpus_audit._safe_identifier("490782787207524") == "490782787207524"
+    assert corpus_audit._safe_identifier("7b87376a49f34da6a642a08c60b2dae5") == (
+        "7b87376a49f34da6a642a08c60b2dae5"
+    )
+    assert corpus_audit._safe_identifier("user@example.invalid") == ""
+    assert corpus_audit._safe_identifier("bad id with spaces") == ""
+
+    first = corpus_audit.build_fixture(
+        records,
+        skills_by_job=skills_by_job,
+        taxonomy_skills=taxonomy_skills,
+        data_date="2026-12-16",
+        generated_at="2026-12-31T00:00:00Z",
+        max_profiles=12,
+    )
+    second = corpus_audit.build_fixture(
+        list(reversed(records)),
+        skills_by_job=skills_by_job,
+        taxonomy_skills=taxonomy_skills,
+        data_date="2026-12-16",
+        generated_at="2026-12-31T00:00:00Z",
+        max_profiles=12,
+    )
+    assert first["manifest"] == second["manifest"]
+    assert first["profiles"] == second["profiles"]
+    manifest = first["manifest"]
+    profiles = first["profiles"]
+    assert manifest["corpus_version"] == corpus_audit.FIXTURE_VERSION == "real_corpus_v1"
+    assert manifest["profiles"] == len(profiles) <= 12
+    assert manifest["profiles_sha256"] == hashlib.sha256(first["profiles_bytes"]).hexdigest()
+    assert manifest["profiles_bytes"] == len(first["profiles_bytes"])
+    assert [profile["job_id"] for profile in profiles] == [
+        "real-%04d" % index for index in range(1, len(profiles) + 1)
+    ]
+    serialized = json.dumps(profiles)
+    assert "90000000" not in serialized  # original job ids never leave the sampler
+    for profile in profiles:
+        assert set(profile) == set(corpus_audit.FIXTURE_PROFILE_FIELDS)
+        assert set(profile) <= set(corpus_audit.FIXTURE_PROFILE_FIELDS)
+        assert profile["skills"]
+        assert all(skill in taxonomy_skills for skill in profile["skills"])
+    assert features.scan_forbidden_content(manifest, contract_config) == []
+    assert features.scan_forbidden_content({"profiles": profiles}, contract_config) == []
+    # Byte bound trims the sample deterministically.
+    bounded = corpus_audit.build_fixture(
+        records,
+        skills_by_job=skills_by_job,
+        taxonomy_skills=taxonomy_skills,
+        data_date="2026-12-16",
+        generated_at="2026-12-31T00:00:00Z",
+        max_profiles=12,
+        max_bytes=600,
+    )
+    assert len(bounded["profiles_bytes"]) <= 600
+    assert bounded["manifest"]["trimmed_by_size"] > 0
+    assert bounded["manifest"]["profiles"] == len(bounded["profiles"])
+
+
+def test_real_corpus_fixture_is_pseudonymized_and_scans_clean(contract_config):
+    from cv_recommender import corpus_audit
+
+    directory = PACKAGE_DIR / "fixtures" / "real_corpus"
+    manifest = json.loads((directory / "manifest.json").read_text(encoding="utf-8"))
+    payload = (directory / manifest["profiles_file"]).read_bytes()
+    profiles = [
+        json.loads(line)
+        for line in payload.decode("utf-8").splitlines()
+        if line.strip()
+    ]
+    assert manifest["corpus_version"] == corpus_audit.FIXTURE_VERSION == "real_corpus_v1"
+    assert manifest["profiles"] == len(profiles) > 0
+    assert manifest["profiles"] <= corpus_audit.FIXTURE_MAX_PROFILES
+    assert payload == corpus_audit.profiles_to_jsonl(profiles)
+    assert manifest["profiles_bytes"] == len(payload) <= corpus_audit.FIXTURE_MAX_BYTES
+    assert manifest["profiles_sha256"] == hashlib.sha256(payload).hexdigest()
+    assert schema.check_date(manifest["data_date"], "data_date") == []
+    assert "pseudonym" in manifest["privacy"]
+    assert "job_id" in manifest["fields"]
+    assert manifest["fields"] == list(corpus_audit.FIXTURE_PROFILE_FIELDS)
+    assert [profile["job_id"] for profile in profiles] == [
+        "real-%04d" % index for index in range(1, len(profiles) + 1)
+    ]
+    for profile in profiles:
+        assert set(profile) == set(corpus_audit.FIXTURE_PROFILE_FIELDS)
+        assert profile["skills"]
+        assert profile["role_category"] and profile["country"]
+        for forbidden in ("title", "company", "job_url", "url", "description"):
+            assert forbidden not in profile
+    assert features.scan_forbidden_content(manifest, contract_config) == []
+    # Privacy scan covers every sampled profile (not a sample of the sample).
+    assert features.scan_forbidden_content({"profiles": profiles}, contract_config) == []
+    for field in ("role_category", "country", "seniority", "work_mode"):
+        assert sum(
+            entry["count"] for entry in manifest["distribution"][field]["top"]
+        ) + manifest["distribution"][field]["other_count"] == len(profiles)
+    assert manifest["salary"]["profiles_with_salary"] + (
+        len(profiles) - manifest["salary"]["profiles_with_salary"]
+    ) == len(profiles)
+
+
+def test_real_corpus_fixture_is_not_git_ignored():
+    """The pseudonymized fixture must stay versionable (regression guard).
+
+    ``profiles.jsonl`` matches the global ``*.jsonl`` ignore rule; the explicit
+    negation in ``.gitignore`` keeps it out of the ignore list so the atomic
+    commit really includes the 600-profile fixture that ``manifest.json``
+    hashes.
+    """
+    directory = PACKAGE_DIR / "fixtures" / "real_corpus"
+    manifest = json.loads((directory / "manifest.json").read_text(encoding="utf-8"))
+    profile_path = directory / manifest["profiles_file"]
+    assert profile_path.is_file()
+    relative = profile_path.relative_to(REPO_ROOT).as_posix()
+    gitignore = (REPO_ROOT / ".gitignore").read_text(encoding="utf-8").splitlines()
+    assert "*.jsonl" in gitignore
+    assert f"!{relative}" in gitignore
+    negation = gitignore.index(f"!{relative}")
+    assert negation > gitignore.index("*.jsonl")
+    git = shutil.which("git")
+    if not (git and (REPO_ROOT / ".git").exists()):
+        return  # exported tree without git metadata: the rule check above stands
+    ignored = subprocess.run(
+        [git, "check-ignore", "-q", "--", relative],
+        cwd=str(REPO_ROOT),
+        capture_output=True,
+        text=True,
+        timeout=60,
+    )
+    assert ignored.returncode == 1, ignored.stdout + ignored.stderr
+    tracked = subprocess.run(
+        [git, "ls-files", "--error-unmatch", "--", relative],
+        cwd=str(REPO_ROOT),
+        capture_output=True,
+        text=True,
+        timeout=60,
+    )
+    untracked = subprocess.run(
+        [git, "ls-files", "--others", "--exclude-standard", "--", relative],
+        cwd=str(REPO_ROOT),
+        capture_output=True,
+        text=True,
+        timeout=60,
+    )
+    assert tracked.returncode == 0 or relative in untracked.stdout.splitlines()
+
+
+def test_real_notebook_trainer_isolation_and_audit_helpers_structure():
+    """AST guard for the dev run #1 regression (audit helpers inside _trainer).
+
+    The T-13 audit helpers must live at ``_run_build`` level, never nested
+    inside ``_trainer``, and no audit helper may assign a local named
+    ``result`` (that shadowed the ``TrainingResult`` and degraded the run).
+    """
+    notebook = json.loads(
+        (NOTEBOOKS_DIR / "cv_recommender_build.ipynb").read_text(encoding="utf-8")
+    )
+    code_cells = [
+        "".join(cell.get("source", []))
+        for cell in notebook["cells"]
+        if cell.get("cell_type") == "code"
+    ]
+    assert len(code_cells) >= 3
+    for cell in code_cells:
+        compile(cell, "notebook-cell", "exec")
+    combined = "\n".join(code_cells)
+    for forbidden in ("spark.sql(", "%sql", "description_clean", "today=None"):
+        assert forbidden not in combined
+    cell = next(text for text in code_cells if "def _run_build" in text)
+    tree = ast.parse(cell)
+    run_build = next(
+        node
+        for node in tree.body
+        if isinstance(node, ast.FunctionDef) and node.name == "_run_build"
+    )
+    helpers = {
+        node.name: node
+        for node in run_build.body
+        if isinstance(node, ast.FunctionDef)
+    }
+    # _trainer is exactly: train -> capture -> return the TrainingResult.
+    trainer = helpers["_trainer"]
+    assert [type(stmt).__name__ for stmt in trainer.body] == [
+        "Assign",
+        "Assign",
+        "Return",
+    ]
+    assert isinstance(trainer.body[0].targets[0], ast.Name)
+    assert trainer.body[0].targets[0].id == "result"
+    assert isinstance(trainer.body[0].value, ast.Call)
+    assert ast.unparse(trainer.body[0].value.func) == "training.train_candidate"
+    assert ast.unparse(trainer.body[1].targets[0]).replace("'", '"') == (
+        'captured_result["result"]'
+    )
+    assert isinstance(trainer.body[2].value, ast.Name)
+    assert trainer.body[2].value.id == "result"
+    assert not any(
+        isinstance(node, (ast.FunctionDef, ast.ClassDef))
+        for node in ast.walk(trainer)
+        if node is not trainer
+    )
+    # Audit helpers are siblings of _trainer at _run_build level, no nesting.
+    for name in (
+        "_audit_full_corpus",
+        "_prior_mlflow_runs",
+        "_prior_ops_rows",
+        "_write_audit_files",
+        "_run_corpus_audit",
+    ):
+        assert name in helpers, name
+        nested = [
+            child.name
+            for child in ast.walk(helpers[name])
+            if isinstance(child, ast.FunctionDef) and child is not helpers[name]
+        ]
+        assert nested == [], (name, nested)
+    # _run_corpus_audit returns audit_summary and never shadows `result`.
+    audit = helpers["_run_corpus_audit"]
+    assigned = {
+        target.id
+        for node in ast.walk(audit)
+        if isinstance(node, ast.Assign)
+        for target in node.targets
+        if isinstance(target, ast.Name)
+    }
+    assert "audit_summary" in assigned
+    assert "result" not in assigned
+    assert any(
+        isinstance(node, ast.Return)
+        and isinstance(node.value, ast.Name)
+        and node.value.id == "audit_summary"
+        for node in ast.walk(audit)
+    )
+    # _write_audit_files returns (written_paths, files) so the artifacts can
+    # travel in summary.audit.files.
+    assert any(
+        isinstance(node, ast.Return)
+        and isinstance(node.value, ast.Tuple)
+        and len(node.value.elts) == 2
+        for node in ast.walk(helpers["_write_audit_files"])
+    )
+    # The build attaches the audit to `summary`, never to `result`.
+    audit_assignments = [
+        stmt
+        for stmt in run_build.body
+        if isinstance(stmt, ast.Assign)
+        and ast.unparse(stmt.targets[0]).replace("'", '"') == 'summary["audit"]'
+    ]
+    assert len(audit_assignments) == 1
+    value = audit_assignments[0].value
+    assert isinstance(value, ast.Call) and isinstance(value.func, ast.Name)
+    assert value.func.id == "_run_corpus_audit"
+    # The final cell exits with the full summary (audit.files included) while
+    # stdout prints a compact copy without the fixture payload.
+    last_cell = code_cells[-1]
+    assert "try:" in last_cell and "except Exception as exc:" in last_cell
+    assert "dbutils.notebook.exit(json.dumps(summary" in last_cell
+    assert 'if key != "files"' in last_cell
+    assert "print(json.dumps(_printable" in last_cell
+
+
+def test_eval_leakage_flags_are_derived_from_holdout_records(
+    artifact, tax, bank, monkeypatch
+):
+    clean = evaluate.evaluate_bank(bank, artifact, tax, None, splits=["validation"])
+    records = clean.details["holdout"]["queries"]
+    assert records
+    assert all(record["origin_excluded"] is True for record in records)
+    assert all(record["origin_in_ranking"] is False for record in records)
+    assert clean.report["holdout_metrics"]["leakage_free"] is True
+    assert clean.report["holdout_metrics"]["origin_excluded"] is True
+    assert clean.details["holdout"]["leakage_free"] is True
+    assert clean.details["holdout"]["origin_excluded"] is True
+    real_rank = evaluate._rank_with_context
+
+    def leaky_rank(context, query, *, offers=None):
+        result = real_rank(context, query, offers=offers)
+        if offers is not None:
+            excluded = sorted(
+                {profile.job_id for profile in context.profiles}
+                - {profile.job_id for profile in offers}
+            )
+            if excluded:
+                result = dict(result)
+                result["ranked_job_ids"] = [excluded[0]] + list(
+                    result["ranked_job_ids"]
+                )
+        return result
+
+    with monkeypatch.context() as patch:
+        patch.setattr(evaluate, "_rank_with_context", leaky_rank)
+        leaked = evaluate.evaluate_bank(bank, artifact, tax, None, splits=["validation"])
+    # A simulated regression (origin back in the ranking) is reported honestly:
+    # the index still excludes it, but the evaluation is no longer leakage-free.
+    assert leaked.report["holdout_metrics"]["origin_excluded"] is True
+    assert leaked.report["holdout_metrics"]["leakage_free"] is False
+    assert leaked.details["holdout"]["origin_excluded"] is True
+    assert leaked.details["holdout"]["leakage_free"] is False
+    leaked_records = leaked.details["holdout"]["queries"]
+    assert any(record["origin_in_ranking"] is True for record in leaked_records)
+    assert all(record["origin_excluded"] is True for record in leaked_records)

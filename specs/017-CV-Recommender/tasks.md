@@ -465,7 +465,7 @@
 > de `gold`, con perfiles, idiomas y estilos de redacción variados y split
 > estratificado calibración/validación/test para evitar sobreajuste.
 
-- [ ] **T-13 — Diagnóstico de calidad, evaluación realista y auditoría del corpus real**
+- [x] **T-13 — Diagnóstico de calidad, evaluación realista y auditoría del corpus real**
   - **Objetivo:** explicar el fallo del gate en dev y corregir el diseño de
     evaluación antes de tocar el modelo (sin fuga ni autoengaño).
   - **Qué se hace y qué aprendes:**

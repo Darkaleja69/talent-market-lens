@@ -445,6 +445,17 @@ EVAL_REPORT_REQUIRED = (
     "passed",
     "failures",
 )
+# Additive keys emitted by the T-13 (`eval_v2`) real-path evaluation. They are
+# optional so v1 reports (eight keys) keep validating.
+EVAL_REPORT_OPTIONAL = (
+    "evaluation_version",
+    "holdout_metrics",
+    "segment_metrics",
+    "diagnostics",
+)
+EVAL_SEGMENT_FIELDS = ("language", "role", "seniority", "style")
+EVAL_RANKING_METRICS = ("recall_at_10", "precision_at_5", "mrr", "ndcg_at_10")
+EVAL_DIAGNOSTIC_SOURCES = ("bank", "holdout")
 EVAL_REQUIRED_METRICS = (
     "recall_at_10",
     "precision_at_5",
@@ -459,11 +470,304 @@ EVAL_ALLOWED_METRICS = set(EVAL_REQUIRED_METRICS) | set(EVAL_ABSTENTION_METRICS)
 }
 
 
+def _validate_holdout_metrics(value: Any, path: str):
+    required = (
+        "queries",
+        "leakage_free",
+        "recall_at_10",
+        "precision_at_5",
+        "mrr",
+        "ndcg_at_10",
+        "hidden_skill_recovery_at_5",
+    )
+    optional = (
+        "queries_total",
+        "queries_skipped_no_relevant",
+        "abstained_queries",
+        "origin_excluded",
+        "ranking_depth",
+    )
+    errors = check_object(value, path, required, optional)
+    if not isinstance(value, dict):
+        return errors
+    for key in (
+        "queries",
+        "queries_total",
+        "queries_skipped_no_relevant",
+        "abstained_queries",
+    ):
+        if key in value and (not is_int(value[key]) or value[key] < 0):
+            errors.append(f"{join_path(path, key)}: debe ser un entero >= 0")
+    for key in ("leakage_free", "origin_excluded"):
+        if key in value:
+            errors.extend(check_bool(value[key], join_path(path, key)))
+    if "ranking_depth" in value and (
+        not is_int(value["ranking_depth"]) or value["ranking_depth"] < 1
+    ):
+        errors.append(f"{join_path(path, 'ranking_depth')}: debe ser un entero >= 1")
+    for key in EVAL_RANKING_METRICS + ("hidden_skill_recovery_at_5",):
+        if key in value:
+            errors.extend(
+                check_number(value[key], join_path(path, key), minimum=0, maximum=1)
+            )
+    return errors
+
+
+def _validate_segment_metrics(value: Any, path: str):
+    if not isinstance(value, dict):
+        return [f"{path}: debe ser un objeto JSON"]
+    errors: list[str] = []
+    for field, buckets in value.items():
+        field_path = join_path(path, str(field))
+        if field not in EVAL_SEGMENT_FIELDS:
+            errors.append(f"{field_path}: campo de segmento no permitido")
+            continue
+        if not isinstance(buckets, dict):
+            errors.append(f"{field_path}: debe ser un objeto JSON")
+            continue
+        for label, entry in buckets.items():
+            entry_path = join_path(field_path, str(label))
+            errors.extend(check_object(entry, entry_path, ("n", "metrics")))
+            if not isinstance(entry, dict):
+                continue
+            if "n" in entry and (not is_int(entry["n"]) or entry["n"] < 0):
+                errors.append(f"{join_path(entry_path, 'n')}: debe ser un entero >= 0")
+            if "metrics" not in entry:
+                continue
+            metrics = entry["metrics"]
+            metrics_path = join_path(entry_path, "metrics")
+            if not isinstance(metrics, dict):
+                errors.append(f"{metrics_path}: debe ser un objeto JSON")
+                continue
+            for metric, stats in metrics.items():
+                stats_path = join_path(metrics_path, str(metric))
+                if metric not in EVAL_RANKING_METRICS:
+                    errors.append(f"{stats_path}: métrica de segmento no permitida")
+                    continue
+                errors.extend(
+                    check_object(stats, stats_path, ("value", "ci_low", "ci_high"))
+                )
+                if not isinstance(stats, dict):
+                    continue
+                bounds = {}
+                for key in ("value", "ci_low", "ci_high"):
+                    if key not in stats:
+                        continue
+                    errors.extend(
+                        check_number(
+                            stats[key], join_path(stats_path, key), minimum=0, maximum=1
+                        )
+                    )
+                    if is_number(stats[key]):
+                        bounds[key] = float(stats[key])
+                if len(bounds) == 3 and not (
+                    bounds["ci_low"] <= bounds["value"] <= bounds["ci_high"]
+                ):
+                    errors.append(
+                        f"{stats_path}: el intervalo debe contener la media "
+                        "(ci_low <= value <= ci_high)"
+                    )
+    return errors
+
+
+def _validate_diagnostic_counts(value: Any, path: str):
+    errors = check_object(value, path, ("grade1", "grade2"))
+    if not isinstance(value, dict):
+        return errors
+    for key in ("grade1", "grade2"):
+        if key in value and (not is_int(value[key]) or value[key] < 0):
+            errors.append(f"{join_path(path, key)}: debe ser un entero >= 0")
+    return errors
+
+
+def _validate_diagnostic_query(value: Any, path: str):
+    required = (
+        "query_id",
+        "source",
+        "split",
+        "skills",
+        "query_skill_coverage",
+        "relevant_total",
+        "first_relevant_rank",
+        "abstained",
+        "abstention_reason",
+        "metrics",
+        "failure_reason",
+    )
+    optional = ("segment", "relevant_by_role", "relevant_by_country")
+    errors = check_object(value, path, required, optional)
+    if not isinstance(value, dict):
+        return errors
+    for key in ("query_id", "split"):
+        if key in value:
+            errors.extend(check_single_line(value[key], join_path(path, key)))
+    if "source" in value and value["source"] not in EVAL_DIAGNOSTIC_SOURCES:
+        errors.append(f"{join_path(path, 'source')}: debe ser bank u holdout")
+    if "skills" in value:
+        skills = value["skills"]
+        if not isinstance(skills, list):
+            errors.append(f"{join_path(path, 'skills')}: debe ser una lista")
+        else:
+            for index, skill in enumerate(skills):
+                errors.extend(
+                    check_single_line(skill, f"{join_path(path, 'skills')}[{index}]")
+                )
+    if "query_skill_coverage" in value:
+        coverage = value["query_skill_coverage"]
+        coverage_path = join_path(path, "query_skill_coverage")
+        errors.extend(check_object(coverage, coverage_path, ("covered", "total", "rate")))
+        if isinstance(coverage, dict):
+            for key in ("covered", "total"):
+                if key in coverage and (
+                    not is_int(coverage[key]) or coverage[key] < 0
+                ):
+                    errors.append(
+                        f"{join_path(coverage_path, key)}: debe ser un entero >= 0"
+                    )
+            if "rate" in coverage:
+                errors.extend(
+                    check_number(
+                        coverage["rate"],
+                        join_path(coverage_path, "rate"),
+                        minimum=0,
+                        maximum=1,
+                    )
+                )
+    if "relevant_total" in value and (
+        not is_int(value["relevant_total"]) or value["relevant_total"] < 0
+    ):
+        errors.append(f"{join_path(path, 'relevant_total')}: debe ser un entero >= 0")
+    if value.get("first_relevant_rank") is not None and (
+        not is_int(value["first_relevant_rank"]) or value["first_relevant_rank"] < 1
+    ):
+        errors.append(
+            f"{join_path(path, 'first_relevant_rank')}: debe ser un entero >= 1 o nulo"
+        )
+    if "abstained" in value:
+        errors.extend(check_bool(value["abstained"], join_path(path, "abstained")))
+    for key in ("abstention_reason", "failure_reason"):
+        if key in value:
+            errors.extend(
+                check_single_line(
+                    value[key], join_path(path, key), nullable=True, max_length=120
+                )
+            )
+    if "metrics" in value:
+        metrics = value["metrics"]
+        metrics_path = join_path(path, "metrics")
+        errors.extend(check_object(metrics, metrics_path, EVAL_RANKING_METRICS))
+        if isinstance(metrics, dict):
+            for key in EVAL_RANKING_METRICS:
+                if key in metrics:
+                    errors.extend(
+                        check_number(
+                            metrics[key],
+                            join_path(metrics_path, key),
+                            minimum=0,
+                            maximum=1,
+                        )
+                    )
+    if "segment" in value and value["segment"] is not None:
+        segment = value["segment"]
+        segment_path = join_path(path, "segment")
+        errors.extend(check_object(segment, segment_path, EVAL_SEGMENT_FIELDS))
+        if isinstance(segment, dict):
+            for key in EVAL_SEGMENT_FIELDS:
+                if key in segment:
+                    errors.extend(
+                        check_single_line(segment[key], join_path(segment_path, key))
+                    )
+    if "relevant_by_role" in value and value["relevant_by_role"] is not None:
+        errors.extend(
+            _validate_diagnostic_counts(
+                value["relevant_by_role"], join_path(path, "relevant_by_role")
+            )
+        )
+    if value.get("relevant_by_country") is not None:
+        country = value["relevant_by_country"]
+        country_path = join_path(path, "relevant_by_country")
+        errors.extend(check_object(country, country_path, ("same_country", "other_countries")))
+        if isinstance(country, dict):
+            for key in ("same_country", "other_countries"):
+                if key in country and (not is_int(country[key]) or country[key] < 0):
+                    errors.append(
+                        f"{join_path(country_path, key)}: debe ser un entero >= 0"
+                    )
+    return errors
+
+
+def _validate_diagnostics(value: Any, path: str):
+    required = (
+        "queries_total",
+        "bank_queries",
+        "holdout_queries",
+        "failed_queries",
+        "failure_counts",
+        "queries",
+    )
+    errors = check_object(value, path, required, ("evaluation_version",))
+    if not isinstance(value, dict):
+        return errors
+    if "evaluation_version" in value:
+        errors.extend(
+            check_string(value["evaluation_version"], join_path(path, "evaluation_version"))
+        )
+    for key in ("queries_total", "bank_queries", "holdout_queries", "failed_queries"):
+        if key in value and (not is_int(value[key]) or value[key] < 0):
+            errors.append(f"{join_path(path, key)}: debe ser un entero >= 0")
+    if "failure_counts" in value:
+        counts = value["failure_counts"]
+        counts_path = join_path(path, "failure_counts")
+        if not isinstance(counts, dict):
+            errors.append(f"{counts_path}: debe ser un objeto JSON")
+        else:
+            for reason, count in counts.items():
+                if not isinstance(reason, str) or not reason.strip():
+                    errors.append(
+                        f"{counts_path}: las claves deben ser motivos no vacíos"
+                    )
+                elif not is_int(count) or count < 0:
+                    errors.append(
+                        f"{join_path(counts_path, reason)}: debe ser un entero >= 0"
+                    )
+    if "queries" in value:
+        queries = value["queries"]
+        queries_path = join_path(path, "queries")
+        if not isinstance(queries, list):
+            errors.append(f"{queries_path}: debe ser una lista")
+        else:
+            for index, item in enumerate(queries):
+                errors.extend(
+                    _validate_diagnostic_query(item, f"{queries_path}[{index}]")
+                )
+    return errors
+
+
 def validate_eval_report(record: Any, path: str = ""):
     """Validate the offline evaluation report (synthetic bank aggregates only)."""
-    errors = check_object(record, path, EVAL_REPORT_REQUIRED)
+    errors = check_object(record, path, EVAL_REPORT_REQUIRED, EVAL_REPORT_OPTIONAL)
     if not isinstance(record, dict):
         return errors
+    if "evaluation_version" in record:
+        errors.extend(
+            check_string(record["evaluation_version"], join_path(path, "evaluation_version"))
+        )
+    if "holdout_metrics" in record:
+        errors.extend(
+            _validate_holdout_metrics(
+                record["holdout_metrics"], join_path(path, "holdout_metrics")
+            )
+        )
+    if "segment_metrics" in record:
+        errors.extend(
+            _validate_segment_metrics(
+                record["segment_metrics"], join_path(path, "segment_metrics")
+            )
+        )
+    if "diagnostics" in record:
+        errors.extend(
+            _validate_diagnostics(record["diagnostics"], join_path(path, "diagnostics"))
+        )
     if "schema_version" in record:
         if not is_int(record["schema_version"]) or record["schema_version"] != SCHEMA_VERSION:
             errors.append(f"{join_path(path, 'schema_version')}: debe ser el entero {SCHEMA_VERSION}")

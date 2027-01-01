@@ -1,18 +1,22 @@
-"""Offline evaluation for the CV recommender (spec 017, T-05).
+"""Offline evaluation for the CV recommender (spec 017, T-05; real path T-13).
 
 Pure standard library and offline. The module defines the versioned threshold
 configuration, pure retrieval metric primitives, the deterministic skill
-holdout generator, the synthetic-bank loader/validator and a bounded,
-documented scoring path over the public artifact (BM25 + skill/role cosine
-embeddings). It is deliberately smaller than the T-09 retrieval/ranking core:
-no reranking, metadata filters, salary range or report formatting live here.
-Core evaluation receives in-memory objects and an explicit taxonomy; only the
-``load_*`` helpers touch disk, and nothing requires ``numpy``.
+holdout generator, the synthetic-bank loader/validator and the evaluation
+report. Since T-13 (``evaluation_version="eval_v2"``) the bank and the holdout
+are scored through the real ``retrieval.retrieve`` + ``ranking.rerank`` path
+with the versioned configs (``retrieval_v1``/``rerank_v1``/``salary_v1``), the
+holdout excludes the origin offer from the evaluation index (no self-leakage),
+and the report adds per-split/segment metrics with deterministic bootstrap
+intervals plus optional per-query diagnostics. Core evaluation receives
+in-memory objects and an explicit taxonomy; only the ``load_*`` helpers touch
+disk, and nothing requires ``numpy``.
 """
 from __future__ import annotations
 
 import copy
 import functools
+import hashlib
 import math
 import random
 import re
@@ -42,6 +46,29 @@ BANK_CASE_REQUIRED = (
     "expected_country",
     "expect_abstention",
 )
+# Optional manifest fields added by T-13 (v1 manifests keep working unchanged).
+BANK_CASE_OPTIONAL = (
+    "split",
+    "style",
+    "expected_seniority",
+    "years_experience",
+    "preferences",
+)
+BANK_PREFERENCE_KEYS = ("country", "work_mode", "seniority", "min_salary_eur")
+EVALUATION_VERSION = "eval_v2"
+EVAL_SPLITS = ("calibration", "validation", "test")
+SPLIT_SEED = 20261231
+SEGMENT_FIELDS = ("language", "role", "seniority", "style", "country", "kind")
+SEGMENT_METRIC_KEYS = ("recall_at_10", "precision_at_5", "mrr", "ndcg_at_10")
+SEGMENT_SPEC = "unspecified"
+BOOTSTRAP_REPLICAS = 1000
+BOOTSTRAP_SEED = 20261231
+CONFIDENCE_LEVEL = 0.95
+# Real scoring path bounded depth (candidate pool from retrieval and rerank
+# recommendations kept for ranking metrics). MRR is exact up to this depth.
+EVAL_RETRIEVAL_TOP_N = 50
+EVAL_RERANK_TOP_K = 50
+HOLDOUT_MAX_QUERIES = 40
 KNOWN_ROLES = (
     "Analytics Engineer",
     "Data (Other)",
@@ -313,6 +340,11 @@ class BankCase:
     expected_country: str | None
     expect_abstention: bool
     text: str
+    split: str | None = None
+    style: str | None = None
+    expected_seniority: str | None = None
+    years_experience: float | None = None
+    preferences: dict | None = None
 
 
 @dataclass(frozen=True)
@@ -324,6 +356,28 @@ class SyntheticBank:
     cases: tuple[BankCase, ...]
 
 
+def _validate_case_preferences(value: Any, prefix: str) -> list[str]:
+    errors = schema.check_object(value, prefix, (), BANK_PREFERENCE_KEYS)
+    if not isinstance(value, dict):
+        return errors
+    for key in ("country", "work_mode", "seniority"):
+        if key in value:
+            errors.extend(
+                schema.check_single_line(value[key], f"{prefix}.{key}", nullable=True)
+            )
+    if "min_salary_eur" in value:
+        errors.extend(
+            schema.check_number(
+                value["min_salary_eur"],
+                f"{prefix}.min_salary_eur",
+                nullable=True,
+                minimum=0,
+                maximum=schema.MAX_SALARY_EUR,
+            )
+        )
+    return errors
+
+
 def _validate_case(item: Any, prefix: str) -> list[str]:
     if not isinstance(item, dict):
         return [f"{prefix}: debe ser un objeto JSON"]
@@ -332,8 +386,36 @@ def _validate_case(item: Any, prefix: str) -> list[str]:
         if key not in item:
             errors.append(f"{prefix}.{key}: campo obligatorio ausente")
     for key in item:
-        if key not in BANK_CASE_REQUIRED:
+        if key not in BANK_CASE_REQUIRED and key not in BANK_CASE_OPTIONAL:
             errors.append(f"{prefix}.{key}: campo no permitido")
+    if "split" in item and item["split"] not in EVAL_SPLITS:
+        errors.append(f"{prefix}.split: debe ser calibration, validation o test")
+    if "style" in item:
+        errors.extend(
+            schema.check_single_line(
+                item["style"], f"{prefix}.style", max_length=40
+            )
+        )
+    if "expected_seniority" in item:
+        errors.extend(
+            schema.check_single_line(
+                item["expected_seniority"], f"{prefix}.expected_seniority", nullable=True
+            )
+        )
+    if "years_experience" in item:
+        errors.extend(
+            schema.check_number(
+                item["years_experience"],
+                f"{prefix}.years_experience",
+                nullable=True,
+                minimum=0,
+                maximum=80,
+            )
+        )
+    if "preferences" in item and item["preferences"] is not None:
+        errors.extend(
+            _validate_case_preferences(item["preferences"], f"{prefix}.preferences")
+        )
     if "case_id" in item:
         errors.extend(schema.check_single_line(item["case_id"], f"{prefix}.case_id"))
     if "file" in item:
@@ -465,6 +547,7 @@ def load_bank(bank_dir: Path | str) -> SyntheticBank:
             ) from None
         if not cv_text.strip():
             raise EvaluationError(f"banco inválido: el CV {file_name} está vacío")
+        preferences = item.get("preferences")
         cases.append(
             BankCase(
                 case_id=item["case_id"],
@@ -476,6 +559,11 @@ def load_bank(bank_dir: Path | str) -> SyntheticBank:
                 expected_country=item["expected_country"],
                 expect_abstention=item["expect_abstention"],
                 text=cv_text,
+                split=item.get("split"),
+                style=item.get("style"),
+                expected_seniority=item.get("expected_seniority"),
+                years_experience=item.get("years_experience"),
+                preferences=dict(preferences) if preferences is not None else None,
             )
         )
     return SyntheticBank(
@@ -607,22 +695,129 @@ def ndcg_at_k(ranked_ids: Sequence[str], relevance: Mapping[str, Any], k: int) -
     return dcg / idcg
 
 
+# --- Deterministic splits, bootstrap and leakage-free holdout --------------
+def _stable_digest(*parts: str) -> int:
+    """Deterministic 64-bit digest (never the process ``hash()``)."""
+    payload = ":".join(parts).encode("utf-8")
+    return int.from_bytes(hashlib.sha256(payload).digest()[:8], "big")
+
+
+def _stratum_key(case: BankCase) -> str:
+    return "signal" if case.kind == "signal" else "negative"
+
+
+def assign_bank_splits(
+    cases: Sequence[BankCase], seed: int = SPLIT_SEED
+) -> dict[str, str]:
+    """Deterministic stratified calibration/validation/test assignment.
+
+    An explicit ``split`` in the manifest always wins. Cases without it are
+    grouped in two strata (``signal`` and ``negative`` = ood + no_signal),
+    ordered by a stable digest of ``case_id`` and dealt round-robin over the
+    three splits, with a deterministic per-stratum rotation so negative cases
+    spread across splits even in small banks.
+    """
+    if not schema.is_int(seed) or seed < 0:
+        raise EvaluationError("seed de splits debe ser un entero >= 0")
+    assignment: dict[str, str] = {}
+    strata: dict[str, list[BankCase]] = {}
+    for case in cases:
+        if case.split:
+            if case.split not in EVAL_SPLITS:
+                raise EvaluationError(
+                    f"banco inválido: {case.case_id}: split desconocido ({case.split})"
+                )
+            assignment[case.case_id] = case.split
+        else:
+            strata.setdefault(_stratum_key(case), []).append(case)
+    for key in sorted(strata):
+        ordered = sorted(
+            strata[key],
+            key=lambda case: (
+                _stable_digest("eval_split_order_v1", str(seed), case.case_id),
+                case.case_id,
+            ),
+        )
+        offset = _stable_digest("eval_split_offset_v1", str(seed), key) % len(EVAL_SPLITS)
+        rotation = EVAL_SPLITS[offset:] + EVAL_SPLITS[:offset]
+        for index, case in enumerate(ordered):
+            assignment[case.case_id] = rotation[index % len(EVAL_SPLITS)]
+    return assignment
+
+
+def assign_holdout_split(job_id: str, seed: int = SPLIT_SEED) -> str:
+    """Deterministic split for a holdout query (derived from origin job_id)."""
+    return EVAL_SPLITS[
+        _stable_digest("eval_holdout_split_v1", str(seed), job_id) % len(EVAL_SPLITS)
+    ]
+
+
+def _percentile_index(size: int, quantile: float) -> int:
+    position = int(round(quantile * (size - 1)))
+    return min(size - 1, max(0, position))
+
+
+def bootstrap_ci(
+    values: Sequence[float],
+    *,
+    replicas: int = BOOTSTRAP_REPLICAS,
+    seed: int = BOOTSTRAP_SEED,
+    label: str = "",
+) -> dict:
+    """Deterministic bootstrap CI (95%) of the mean of ``values``.
+
+    The RNG is local (``random.Random`` seeded from ``seed`` + ``label``), so
+    the interval is reproducible and never touches the global RNG.
+    """
+    count = len(values)
+    if count == 0:
+        return {"value": 0.0, "ci_low": 0.0, "ci_high": 0.0}
+    mean = sum(float(value) for value in values) / count
+    if count == 1:
+        rounded = _round(mean, REPORT_METRIC_DIGITS)
+        return {"value": rounded, "ci_low": rounded, "ci_high": rounded}
+    rng = random.Random(_stable_digest("eval_bootstrap_v1", str(seed), label))
+    samples: list[float] = []
+    for _replica in range(replicas):
+        total = 0.0
+        for _index in range(count):
+            total += float(values[rng.randrange(count)])
+        samples.append(total / count)
+    samples.sort()
+    alpha = (1.0 - CONFIDENCE_LEVEL) / 2.0
+    low = samples[_percentile_index(replicas, alpha)]
+    high = samples[_percentile_index(replicas, 1.0 - alpha)]
+    return {
+        "value": _round(mean, REPORT_METRIC_DIGITS),
+        "ci_low": _round(low, REPORT_METRIC_DIGITS),
+        "ci_high": _round(high, REPORT_METRIC_DIGITS),
+    }
+
+
 # --- Deterministic skill holdout generator --------------------------------
 def generate_skill_holdout(
     offers: Sequence[Mapping[str, Any] | schema.OfferProfile],
     taxonomy: Taxonomy,
     seed: int,
+    *,
+    max_queries: int = HOLDOUT_MAX_QUERIES,
 ) -> list[dict]:
     """Generate deterministic hidden-skill queries from an offer corpus.
 
     Offers are processed sorted by ``job_id`` with a local
     ``random.Random(seed)`` (never the process ``hash()`` or global RNG). For
     each offer with at least two catalogued skills, ``max(1, n // 3)`` skills
-    are hidden; hidden and query skills are returned in taxonomy order. The
-    expectation is that the origin offer is retrieved for its remaining skills.
+    are hidden; hidden and query skills are returned in taxonomy order. When
+    more than ``max_queries`` offers are eligible, a deterministic evenly
+    spaced subset (in ``job_id`` order) bounds the number of queries so large
+    corpora stay within the job timeout. The holdout expectation is checked
+    against the corpus *excluding* the origin offer (leave-one-out, see
+    ``_evaluate_once``): the origin is never part of the evaluation index.
     """
     if not schema.is_int(seed) or seed < 0:
         raise EvaluationError("seed debe ser un entero >= 0")
+    if not schema.is_int(max_queries) or max_queries < 1:
+        raise EvaluationError("max_queries debe ser un entero >= 1")
     if not isinstance(taxonomy, Taxonomy):
         raise EvaluationError("taxonomy debe ser una instancia de Taxonomy")
     profiles = features.build_offer_profiles(offers, taxonomy)
@@ -642,9 +837,16 @@ def generate_skill_holdout(
             raise EvaluationError(
                 f"holdout: la oferta {profile.job_id} contiene skills fuera de la taxonomía"
             )
+    eligible = [profile for profile in ordered if len(set(profile.skills)) >= 2]
+    if len(eligible) > max_queries:
+        selected = {
+            (index * len(eligible)) // max_queries for index in range(max_queries)
+        }
+        eligible = [
+            profile for position, profile in enumerate(eligible) if position in selected
+        ]
+    for profile in eligible:
         skills = sorted(set(profile.skills), key=order.__getitem__)
-        if len(skills) < 2:
-            continue
         hide_count = max(1, len(skills) // 3)
         hidden_set = set(rng.sample(skills, hide_count))
         hidden = [skill for skill in skills if skill in hidden_set]
@@ -659,20 +861,29 @@ def generate_skill_holdout(
     return queries
 
 
-# --- Artifact model context and bounded scoring ----------------------------
+# --- Artifact model context and real scoring path --------------------------
+def _scoring_modules():
+    """Lazy import of retrieval/ranking/salary (avoids an import cycle)."""
+    from cv_recommender import ranking, retrieval, salary
+
+    return retrieval, ranking, salary
+
+
 @dataclass(frozen=True)
-class _ModelContext:
+class _ScoringContext:
+    artifact: Mapping[str, Any]
+    taxonomy: Taxonomy
     profiles: tuple[schema.OfferProfile, ...]
-    tokens_by_job: dict[str, list[str]]
-    skill_names: tuple[str, ...]
-    skill_index: dict[str, int]
-    skill_vectors: tuple[tuple[float, ...], ...]
-    role_vocab: tuple[str, ...]
-    offer_vectors: dict[str, tuple[float, ...]]
-    bm25_stats: Mapping[str, Any]
-    idf_keys: frozenset[str]
-    bm25_weight: float
-    vector_weight: float
+    profile_by_job: Mapping[str, schema.OfferProfile]
+    retrieval_config: dict
+    rerank_config: dict
+    salary_config: dict
+    skill_names: frozenset[str]
+    indexable_skills: frozenset[str]
+    top_n: int
+    top_k: int
+    backend: str
+    as_of: str | None
 
 
 def _resolved_skill_vocab(model: Mapping[str, Any]) -> tuple[list[str], dict[Any, int]]:
@@ -790,237 +1001,170 @@ def offer_profiles_from_artifact(artifact: Mapping[str, Any]) -> list[schema.Off
     return profiles
 
 
-def _centroid(vectors: Sequence[Sequence[float]]) -> tuple[float, ...] | None:
-    if not vectors:
-        return None
-    dim = len(vectors[0])
-    sums = [0.0] * dim
-    for vector in vectors:
-        for index, value in enumerate(vector):
-            sums[index] += value
-    count = float(len(vectors))
-    return tuple(total / count for total in sums)
-
-
-def _cosine(left: Sequence[float] | None, right: Sequence[float] | None) -> float:
-    if left is None or right is None:
-        return 0.0
-    dot = 0.0
-    left_norm = 0.0
-    right_norm = 0.0
-    for a, b in zip(left, right):
-        dot += a * b
-        left_norm += a * a
-        right_norm += b * b
-    if left_norm <= 0.0 or right_norm <= 0.0:
-        return 0.0
-    value = dot / (math.sqrt(left_norm) * math.sqrt(right_norm))
-    if value > 1.0:
-        value = 1.0
-    elif value < -1.0:
-        value = -1.0
-    return value
-
-
-def _normalize_vectors(
-    rows: Any, expected_count: int, dim: int, label: str
-) -> tuple[tuple[float, ...], ...]:
-    if not isinstance(rows, list):
-        raise EvaluationError(f"artefacto inválido: {label} debe ser una lista de vectores")
-    if len(rows) != expected_count:
-        raise EvaluationError(
-            f"artefacto inválido: {label} debe tener {expected_count} vectores"
-        )
-    result: list[tuple[float, ...]] = []
-    for row_index, row in enumerate(rows):
-        if not isinstance(row, list) or len(row) != dim:
-            raise EvaluationError(
-                f"artefacto inválido: {label}[{row_index}] debe tener dimensión {dim}"
-            )
-        values: list[float] = []
-        for component_index, value in enumerate(row):
-            if not schema.is_number(value):
-                raise EvaluationError(
-                    f"artefacto inválido: {label}[{row_index}][{component_index}] "
-                    "debe ser un número finito"
-                )
-            values.append(float(value))
-        result.append(tuple(values))
-    return tuple(result)
-
-
-def _build_model_context(artifact: Mapping[str, Any], taxonomy: Taxonomy) -> _ModelContext:
+def _build_scoring_context(
+    artifact: Mapping[str, Any],
+    taxonomy: Taxonomy,
+    *,
+    retrieval_config: Mapping[str, Any] | None = None,
+    rerank_config: Mapping[str, Any] | None = None,
+    salary_config: Mapping[str, Any] | None = None,
+    backend: str = "pure",
+    top_n: int = EVAL_RETRIEVAL_TOP_N,
+    top_k: int = EVAL_RERANK_TOP_K,
+    as_of: str | None = None,
+) -> _ScoringContext:
+    retrieval_module, ranking_module, salary_module = _scoring_modules()
     if not isinstance(artifact, Mapping):
         raise EvaluationError("artefacto inválido: debe ser un objeto JSON")
     if not isinstance(taxonomy, Taxonomy):
         raise EvaluationError("taxonomy debe ser una instancia de Taxonomy")
-    model = artifact.get("model")
-    if not isinstance(model, Mapping):
-        raise EvaluationError("artefacto inválido: falta model")
     if artifact.get("taxonomy_version") != taxonomy.taxonomy_version:
         raise EvaluationError(
             "artefacto incoherente: taxonomy_version no coincide con la taxonomía"
         )
-    profiles = offer_profiles_from_artifact(artifact)
-    skill_names, _ = _resolved_skill_vocab(model)
-    skill_index = {name: index for index, name in enumerate(skill_names)}
-    tokens_by_job: dict[str, list[str]] = {}
-    for profile in profiles:
-        try:
-            tokens_by_job[profile.job_id] = features.offer_tokens(profile)
-        except features.FeaturesError as exc:
-            raise EvaluationError(f"artefacto inválido: {exc}") from None
-    bm25 = model.get("bm25")
-    if not isinstance(bm25, Mapping):
-        raise EvaluationError("artefacto inválido: model.bm25 debe ser un objeto")
-    for key in ("idf", "avg_len", "k1", "b"):
-        if key not in bm25:
-            raise EvaluationError(f"artefacto inválido: model.bm25.{key} es obligatorio")
-    idf = bm25.get("idf")
-    if not isinstance(idf, Mapping):
-        raise EvaluationError("artefacto inválido: model.bm25.idf debe ser un objeto")
-    for token, value in idf.items():
-        if not isinstance(token, str) or not token:
-            raise EvaluationError("artefacto inválido: model.bm25.idf contiene un token inválido")
-        if not schema.is_number(value):
-            raise EvaluationError(
-                f"artefacto inválido: model.bm25.idf.{token} debe ser un número finito"
-            )
-    avg_len = bm25.get("avg_len")
-    k1 = bm25.get("k1")
-    b_value = bm25.get("b")
-    if not schema.is_number(avg_len) or avg_len <= 0:
-        raise EvaluationError("artefacto inválido: model.bm25.avg_len debe ser > 0")
-    if not schema.is_number(k1) or k1 <= 0:
-        raise EvaluationError("artefacto inválido: model.bm25.k1 debe ser > 0")
-    if not schema.is_number(b_value) or b_value < 0 or b_value > 1:
-        raise EvaluationError("artefacto inválido: model.bm25.b debe estar entre 0 y 1")
-    embeddings = model.get("embeddings")
-    if not isinstance(embeddings, Mapping):
-        raise EvaluationError("artefacto inválido: model.embeddings debe ser un objeto")
-    dim = artifact.get("embedding_dim")
-    if not schema.is_int(dim) or dim <= 0:
-        raise EvaluationError("artefacto inválido: embedding_dim debe ser un entero > 0")
-    skill_vectors = _normalize_vectors(
-        embeddings.get("skill"), len(skill_names), dim, "model.embeddings.skill"
-    )
-    role_vocab_raw = model.get("role_vocab")
-    if not isinstance(role_vocab_raw, list) or not role_vocab_raw:
-        raise EvaluationError("artefacto inválido: model.role_vocab debe ser una lista no vacía")
-    role_vocab = tuple(role_vocab_raw)
-    for role_index, role in enumerate(role_vocab):
-        if not isinstance(role, str) or not role.strip():
-            raise EvaluationError(
-                f"artefacto inválido: model.role_vocab[{role_index}]"
-            )
-    if len(set(role_vocab)) != len(role_vocab):
-        raise EvaluationError("artefacto inválido: model.role_vocab contiene duplicados")
-    role_vectors = _normalize_vectors(
-        embeddings.get("role"), len(role_vocab), dim, "model.embeddings.role"
-    )
-    role_index = {role: index for index, role in enumerate(role_vocab)}
-    ranking_weights = model.get("ranking_weights")
-    if not isinstance(ranking_weights, Mapping):
-        raise EvaluationError("artefacto inválido: model.ranking_weights debe ser un objeto")
-    weights: dict[str, float] = {}
-    for key in ("bm25", "vector"):
-        if key not in ranking_weights:
-            raise EvaluationError(
-                f"artefacto inválido: model.ranking_weights.{key} es obligatorio"
-            )
-        value = ranking_weights[key]
-        if not schema.is_number(value) or value < 0:
-            raise EvaluationError(
-                f"artefacto inválido: model.ranking_weights.{key} debe ser un número >= 0"
-            )
-        weights[key] = float(value)
-    if weights["bm25"] + weights["vector"] <= 0:
-        raise EvaluationError(
-            "artefacto inválido: los pesos bm25 y vector no pueden ser ambos 0"
-        )
-    offer_vectors: dict[str, tuple[float, ...]] = {}
-    for profile in profiles:
-        role_position = role_index.get(profile.role_category)
-        if role_position is None:
-            raise EvaluationError(
-                "artefacto inválido: role_vocab no cubre role_category "
-                f"de la oferta {profile.job_id}"
-            )
-        vectors = [skill_vectors[skill_index[skill]] for skill in profile.skills]
-        vectors.append(role_vectors[role_position])
-        centroid = _centroid(vectors)
-        if centroid is None:
-            raise EvaluationError(f"artefacto inválido: oferta sin vector {profile.job_id}")
-        offer_vectors[profile.job_id] = centroid
-    return _ModelContext(
-        profiles=tuple(profiles),
-        tokens_by_job=tokens_by_job,
-        skill_names=tuple(skill_names),
-        skill_index=skill_index,
-        skill_vectors=skill_vectors,
-        role_vocab=role_vocab,
-        offer_vectors=offer_vectors,
-        bm25_stats=bm25,
-        idf_keys=frozenset(idf.keys()),
-        bm25_weight=weights["bm25"],
-        vector_weight=weights["vector"],
+    if not schema.is_int(top_n) or top_n < 1:
+        raise EvaluationError("top_n de evaluación debe ser un entero >= 1")
+    if not schema.is_int(top_k) or top_k < 1:
+        raise EvaluationError("top_k de evaluación debe ser un entero >= 1")
+    try:
+        resolved_retrieval = retrieval_module.resolve_retrieval_config(retrieval_config)
+        resolved_rerank = ranking_module.resolve_rerank_config(rerank_config)
+        resolved_salary = salary_module.resolve_salary_config(salary_config)
+        tables = retrieval_module.model_tables(artifact)
+        profiles = tuple(retrieval_module.offers_from_artifact(artifact))
+    except (
+        retrieval_module.RetrievalError,
+        ranking_module.RankingError,
+        salary_module.SalaryError,
+    ) as exc:
+        raise EvaluationError(str(exc)) from None
+    if not profiles:
+        raise EvaluationError("artefacto inválido: offer_index vacío")
+    skill_names = frozenset(tables["skill_names"])
+    idf_keys = frozenset((tables["bm25"] or {}).get("idf", {}).keys())
+    return _ScoringContext(
+        artifact=artifact,
+        taxonomy=taxonomy,
+        profiles=profiles,
+        profile_by_job={profile.job_id: profile for profile in profiles},
+        retrieval_config=resolved_retrieval,
+        rerank_config=resolved_rerank,
+        salary_config=resolved_salary,
+        skill_names=skill_names,
+        indexable_skills=frozenset(skill_names & idf_keys),
+        top_n=top_n,
+        top_k=top_k,
+        backend=backend,
+        as_of=as_of,
     )
 
 
-def _normalize_query_skills(query_skills: Any) -> list[str]:
-    skills = _validated_ids(query_skills, "query_skills")
-    return list(dict.fromkeys(skills))
-
-
-def _rank_with_context(context: _ModelContext, query_skills: Sequence[str]) -> list[dict]:
-    skills = _normalize_query_skills(query_skills)
-    query_vectors = [
-        context.skill_vectors[context.skill_index[skill]]
-        for skill in skills
-        if skill in context.skill_index
-    ]
-    query_vector = _centroid(query_vectors)
-    results: list[dict] = []
-    for profile in context.profiles:
-        job_id = profile.job_id
-        bm25_raw = features.bm25_score(
-            skills, context.tokens_by_job[job_id], context.bm25_stats
-        )
-        if not math.isfinite(bm25_raw):
-            raise EvaluationError(f"puntuación BM25 no finita para la oferta {job_id}")
-        bm25_component = (bm25_raw / (1.0 + bm25_raw)) if bm25_raw > 0.0 else 0.0
-        cosine = _cosine(query_vector, context.offer_vectors[job_id])
-        vector_component = cosine if cosine > 0.0 else 0.0
-        score = context.bm25_weight * bm25_component + context.vector_weight * vector_component
-        results.append(
+def _query_dict(
+    skills: Sequence[str],
+    taxonomy_version: str,
+    *,
+    language: str | None = None,
+    years_experience: float | None = None,
+    preferences: Mapping[str, Any] | None = None,
+) -> dict:
+    validate_skills = _validated_ids(skills, "query_skills")
+    return {
+        "language": language,
+        "skills": [
             {
-                "job_id": job_id,
-                "score": _round(score, SCORE_DIGITS),
-                "bm25_score": _round(bm25_raw, SCORE_DIGITS),
-                "vector_similarity": _round(cosine, SCORE_DIGITS),
+                "skill": skill,
+                "evidence": {"start": 0, "end": 0, "snippet_redacted": ""},
             }
-        )
-    results.sort(key=lambda item: (-item["score"], item["job_id"]))
-    return results
+            for skill in validate_skills
+        ],
+        "years_experience": years_experience,
+        "preferences": dict(preferences) if preferences is not None else None,
+        "taxonomy_version": taxonomy_version,
+    }
 
 
-def rank_offers(
+def rank_query(
     artifact: Mapping[str, Any],
-    query_skills: Sequence[str],
+    query: Any,
     taxonomy: Taxonomy,
-) -> list[dict]:
-    """Bounded deterministic ranking over the artifact offer index.
+    *,
+    offers: Sequence[Mapping[str, Any] | schema.OfferProfile] | None = None,
+    top_n: int = EVAL_RETRIEVAL_TOP_N,
+    top_k: int = EVAL_RERANK_TOP_K,
+    config: Mapping[str, Any] | None = None,
+    rerank_config: Mapping[str, Any] | None = None,
+    salary_config: Mapping[str, Any] | None = None,
+    backend: str = "pure",
+    as_of: str | None = None,
+) -> dict:
+    """Score a query through the real ``retrieval.retrieve`` + ``ranking.rerank`` path.
 
-    Score = ``ranking_weights.bm25 * bm25/(1+bm25) + ranking_weights.vector *
-    max(0, cosine)`` where the BM25 document is rebuilt from ``offer_index``
-    through ``features.offer_tokens`` and the cosine compares the query skill
-    centroid against the offer skill+role centroid. Ties break by ``job_id``.
+    ``offers`` overrides the artifact ``model.offer_index`` corpus (used by the
+    leave-one-out holdout to exclude the origin offer). ``config`` /
+    ``rerank_config`` / ``salary_config`` accept explicit versioned configs and
+    default to the bundled ``retrieval_v1``/``rerank_v1``/``salary_v1`` files.
+    Returns a JSON-serializable dict with the ranked job ids (rerank order),
+    the abstention state and the candidate/retrieval metadata; no free text.
     """
-    context = _build_model_context(artifact, taxonomy)
-    return _rank_with_context(context, query_skills)
+    context = _build_scoring_context(
+        artifact,
+        taxonomy,
+        retrieval_config=config,
+        rerank_config=rerank_config,
+        salary_config=salary_config,
+        backend=backend,
+        top_n=top_n,
+        top_k=top_k,
+        as_of=as_of,
+    )
+    return _rank_with_context(context, query, offers=offers)
 
 
-# --- Evaluation report -----------------------------------------------------
+def _rank_with_context(
+    context: _ScoringContext,
+    query: Any,
+    *,
+    offers: Sequence[Mapping[str, Any] | schema.OfferProfile] | None = None,
+) -> dict:
+    retrieval_module, ranking_module, _salary_module = _scoring_modules()
+    corpus = context.profiles if offers is None else offers
+    try:
+        retrieval_result = retrieval_module.retrieve(
+            context.artifact,
+            query,
+            offers=corpus,
+            config=context.retrieval_config,
+            top_n=context.top_n,
+            backend=context.backend,
+        )
+        ranking_result = ranking_module.rerank(
+            context.artifact,
+            query,
+            retrieval_result,
+            offers=corpus,
+            config=context.rerank_config,
+            salary_config=context.salary_config,
+            top_k=context.top_k,
+            as_of=context.as_of,
+            backend=context.backend,
+        )
+    except (retrieval_module.RetrievalError, ranking_module.RankingError) as exc:
+        raise EvaluationError(str(exc)) from None
+    return {
+        "abstained": bool(ranking_result.abstained),
+        "abstention_reason": ranking_result.abstention_reason,
+        "retrieval_abstained": bool(retrieval_result.abstained),
+        "retrieval_abstention_reason": retrieval_result.abstention_reason,
+        "candidates": len(retrieval_result.candidates),
+        "filters_applied": copy.deepcopy(retrieval_result.filters_applied),
+        "ranked_job_ids": [item["job_id"] for item in ranking_result.recommendations],
+        "ranking_depth": ranking_result.top_k,
+        "retrieval_version": retrieval_result.retrieval_version,
+        "rerank_version": ranking_result.rerank_version,
+        "salary_version": ranking_result.salary_version,
+    }
+
+
 def build_report(
     *,
     artifact: Mapping[str, Any],
@@ -1028,8 +1172,17 @@ def build_report(
     thresholds_version: str,
     metrics: Mapping[str, Any],
     thresholds: Mapping[str, Any] | None = None,
+    evaluation_version: str | None = None,
+    holdout_metrics: Mapping[str, Any] | None = None,
+    segment_metrics: Mapping[str, Any] | None = None,
+    diagnostics: Mapping[str, Any] | None = None,
 ) -> dict:
-    """Build and schema-validate the evaluation report dict."""
+    """Build and schema-validate the evaluation report dict.
+
+    The v1 keys are always present; ``evaluation_version``, ``holdout_metrics``,
+    ``segment_metrics`` and ``diagnostics`` are optional additive keys emitted
+    by the T-13 (``eval_v2``) real-path evaluation.
+    """
     if thresholds is not None:
         errors = validate_thresholds_config(thresholds)
         if errors:
@@ -1047,19 +1200,159 @@ def build_report(
         "passed": not failures,
         "failures": list(failures),
     }
+    if evaluation_version is not None:
+        report["evaluation_version"] = evaluation_version
+    if holdout_metrics is not None:
+        report["holdout_metrics"] = copy.deepcopy(dict(holdout_metrics))
+    if segment_metrics is not None:
+        report["segment_metrics"] = copy.deepcopy(dict(segment_metrics))
+    if diagnostics is not None:
+        report["diagnostics"] = copy.deepcopy(dict(diagnostics))
     errors = schema.validate_eval_report(report)
     if errors:
         raise EvaluationError("informe de evaluación inválido: " + "; ".join(errors))
     return report
 
 
+# --- Selection, segments and diagnostics -----------------------------------
+def _validate_selection(
+    splits: Sequence[str] | None, segments: Mapping[str, Any] | None
+) -> tuple[tuple[str, ...] | None, dict[str, str]]:
+    resolved_splits: tuple[str, ...] | None = None
+    if splits is not None:
+        if isinstance(splits, (str, bytes)) or not isinstance(splits, Sequence):
+            raise EvaluationError("splits debe ser una secuencia de splits del banco")
+        selected: list[str] = []
+        for index, item in enumerate(splits):
+            if not isinstance(item, str) or item not in EVAL_SPLITS:
+                raise EvaluationError(
+                    f"splits[{index}]: split desconocido (usa calibration, validation o test)"
+                )
+            if item not in selected:
+                selected.append(item)
+        if not selected:
+            raise EvaluationError("splits no puede estar vacío")
+        resolved_splits = tuple(selected)
+    resolved_segments: dict[str, str] = {}
+    if segments is not None:
+        if not isinstance(segments, Mapping):
+            raise EvaluationError("segments debe ser un objeto JSON")
+        for key, value in segments.items():
+            if key not in SEGMENT_FIELDS:
+                raise EvaluationError(
+                    f"segmento no permitido: {key} (usa {', '.join(SEGMENT_FIELDS)})"
+                )
+            if not isinstance(value, str) or not value.strip():
+                raise EvaluationError(f"segmento {key} inválido: debe ser texto no vacío")
+            resolved_segments[key] = value.strip()
+    return resolved_splits, resolved_segments
+
+
+def _case_segment(case: BankCase) -> dict[str, str]:
+    return {
+        "language": case.language,
+        "role": case.expected_role or SEGMENT_SPEC,
+        "seniority": case.expected_seniority or SEGMENT_SPEC,
+        "style": case.style or SEGMENT_SPEC,
+        "country": case.expected_country or SEGMENT_SPEC,
+        "kind": case.kind,
+    }
+
+
+def _query_skill_coverage(skills: Sequence[str], indexable: frozenset[str]) -> dict:
+    total = len(skills)
+    covered = sum(1 for skill in skills if skill in indexable)
+    return {
+        "covered": covered,
+        "total": total,
+        "rate": _round(covered / total, REPORT_METRIC_DIGITS) if total else 0.0,
+    }
+
+
+def _failure_reason(
+    *,
+    abstained: bool,
+    abstention_reason: str | None,
+    relevant_total: int,
+    first_relevant_rank: int | None,
+) -> str | None:
+    if abstained:
+        return "abstained:" + (abstention_reason or "unknown")
+    if relevant_total <= 0:
+        return "no_relevant_offers"
+    if first_relevant_rank is None:
+        return "relevant_not_ranked"
+    if first_relevant_rank > 1:
+        return f"first_relevant_rank:{first_relevant_rank}"
+    return None
+
+
+def _query_metrics(
+    ranked_ids: Sequence[str],
+    relevance: Mapping[str, int],
+) -> dict[str, float]:
+    relevant_ids = set(relevance)
+    return {
+        "recall_at_10": recall_at_k(ranked_ids, relevant_ids, RECALL_K),
+        "precision_at_5": precision_at_k(ranked_ids, relevant_ids, PRECISION_K),
+        "mrr": reciprocal_rank(ranked_ids, relevant_ids),
+        "ndcg_at_10": ndcg_at_k(ranked_ids, relevance, NDCG_K),
+    }
+
+
+def _first_relevant_rank(ranked_ids: Sequence[str], relevant_ids: set[str]) -> int | None:
+    for rank, job_id in enumerate(ranked_ids, start=1):
+        if job_id in relevant_ids:
+            return rank
+    return None
+
+
+def _build_segment_metrics(records: Sequence[dict]) -> dict:
+    fields: dict[str, dict] = {}
+    for field in ("language", "role", "seniority", "style"):
+        buckets: dict[str, list[dict]] = {}
+        for record in records:
+            buckets.setdefault(record["segment"][field], []).append(record)
+        field_metrics: dict[str, dict] = {}
+        for value in sorted(buckets):
+            items = buckets[value]
+            entry = {"n": len(items), "metrics": {}}
+            for metric in SEGMENT_METRIC_KEYS:
+                values = [item["raw_metrics"][metric] for item in items]
+                entry["metrics"][metric] = bootstrap_ci(
+                    values, label=f"{field}:{value}:{metric}"
+                )
+            field_metrics[value] = entry
+        fields[field] = field_metrics
+    return fields
+
+
+def _rounded_metrics(raw: Mapping[str, float]) -> dict:
+    return {
+        name: _round(value, REPORT_METRIC_DIGITS) for name, value in raw.items()
+    }
+
+
+# --- Evaluation ------------------------------------------------------------
 def _evaluate_once(
-    bank: SyntheticBank, artifact: Mapping[str, Any], taxonomy: Taxonomy
+    bank: SyntheticBank,
+    artifact: Mapping[str, Any],
+    taxonomy: Taxonomy,
+    context: _ScoringContext,
+    *,
+    splits: tuple[str, ...] | None,
+    segments: Mapping[str, str],
 ) -> dict:
-    context = _build_model_context(artifact, taxonomy)
+    retrieval_module, _ranking_module, _salary_module = _scoring_modules()
+    split_by_case = assign_bank_splits(bank.cases)
+    available_splits = {name: 0 for name in EVAL_SPLITS}
+    for case in bank.cases:
+        available_splits[split_by_case[case.case_id]] += 1
+
     case_records: list[dict] = []
     extracted_by_case: dict[str, tuple[str, ...]] = {}
-    signal_cases: list[BankCase] = []
+    query_by_case: dict[str, dict] = {}
+    selected_cases: list[tuple[BankCase, str, dict[str, str]]] = []
     for case in bank.cases:
         extraction = extract_cv(case.text, taxonomy)
         extracted = tuple(extraction.skill_names)
@@ -1069,163 +1362,267 @@ def _evaluate_once(
                 "con expected_skills"
             )
         abstained = not extracted
-        case_records.append(
-            {
-                "case_id": case.case_id,
-                "kind": case.kind,
-                "language": case.language,
-                "expected_role": case.expected_role,
-                "expected_country": case.expected_country,
-                "expected_skills": list(case.expected_skills),
-                "extracted_skills": list(extracted),
-                "expect_abstention": case.expect_abstention,
-                "abstained": abstained,
-                "unknown_count": extraction.unknown_count,
-                "candidate_count": extraction.candidate_count,
-                "unknown_rate": _round(extraction.unknown_rate, REPORT_METRIC_DIGITS),
-            }
-        )
+        query_by_case[case.case_id] = extraction.to_cv_query()
+        split = split_by_case[case.case_id]
+        segment = _case_segment(case)
+        record = {
+            "case_id": case.case_id,
+            "split": split,
+            "kind": case.kind,
+            "language": case.language,
+            "style": case.style,
+            "expected_role": case.expected_role,
+            "expected_seniority": case.expected_seniority,
+            "expected_country": case.expected_country,
+            "expected_skills": list(case.expected_skills),
+            "extracted_skills": list(extracted),
+            "years_experience": case.years_experience,
+            "preferences": copy.deepcopy(case.preferences),
+            "expect_abstention": case.expect_abstention,
+            "abstained": abstained,
+            "unknown_count": extraction.unknown_count,
+            "candidate_count": extraction.candidate_count,
+            "unknown_rate": _round(extraction.unknown_rate, REPORT_METRIC_DIGITS),
+        }
         extracted_by_case[case.case_id] = extracted
-        if case.kind == "signal":
-            signal_cases.append(case)
+        case_records.append(record)
+        if splits is not None and split not in splits:
+            continue
+        if segments and any(segment.get(key) != value for key, value in segments.items()):
+            continue
+        selected_cases.append((case, split, segment))
+    selected_ids = {case.case_id for case, _split, _segment in selected_cases}
+    selected_records = [
+        record for record in case_records if record["case_id"] in selected_ids
+    ]
+    signal_cases = [
+        (case, split, segment)
+        for case, split, segment in selected_cases
+        if case.kind == "signal"
+    ]
 
-    raw_metrics: dict[str, list[float]] = {
-        "recall_at_10": [],
-        "precision_at_5": [],
-        "mrr": [],
-        "ndcg_at_10": [],
-    }
-    queries: list[dict] = []
-    for case in signal_cases:
-        skills = list(extracted_by_case[case.case_id])
-        ranking = _rank_with_context(context, skills)
-        ranked_ids = [entry["job_id"] for entry in ranking]
+    bank_query_records: list[dict] = []
+    diagnostics: list[dict] = []
+    coverage_total = 0
+    coverage_covered = 0
+    for case, split, segment in signal_cases:
+        query = dict(query_by_case[case.case_id])
+        if case.years_experience is not None:
+            query["years_experience"] = case.years_experience
+        if case.preferences is not None:
+            query["preferences"] = dict(case.preferences)
+        try:
+            eligible, _filters = retrieval_module.eligible_offers(
+                context.profiles, preferences=query["preferences"]
+            )
+        except retrieval_module.RetrievalError as exc:
+            raise EvaluationError(str(exc)) from None
         relevance: dict[str, int] = {}
-        for profile in context.profiles:
+        grade1 = 0
+        grade2 = 0
+        for profile in eligible:
             if profile.role_category != case.expected_role:
-                grade = 0
-            elif (
+                continue
+            if (
                 case.expected_country is not None
                 and profile.country == case.expected_country
             ):
                 grade = 2
+                grade2 += 1
             else:
                 grade = 1
-            if grade > 0:
-                relevance[profile.job_id] = grade
+                grade1 += 1
+            relevance[profile.job_id] = grade
         if not relevance:
             raise EvaluationError(
                 f"banco inválido: {case.case_id}: no hay ofertas relevantes "
                 "para el rol esperado"
             )
-        relevant_ids = set(relevance)
-        query_metrics = {
-            "recall_at_10": recall_at_k(ranked_ids, relevant_ids, RECALL_K),
-            "precision_at_5": precision_at_k(ranked_ids, relevant_ids, PRECISION_K),
-            "mrr": reciprocal_rank(ranked_ids, relevant_ids),
-            "ndcg_at_10": ndcg_at_k(ranked_ids, relevance, NDCG_K),
-        }
-        for name, value in query_metrics.items():
-            raw_metrics[name].append(value)
-        queries.append(
+        ranked = _rank_with_context(context, query)
+        ranked_ids = ranked["ranked_job_ids"]
+        raw_metrics = _query_metrics(ranked_ids, relevance)
+        first_rank = _first_relevant_rank(ranked_ids, set(relevance))
+        query_skills = list(extracted_by_case[case.case_id])
+        coverage = _query_skill_coverage(query_skills, context.indexable_skills)
+        coverage_total += len(query_skills)
+        coverage_covered += coverage["covered"]
+        failure = _failure_reason(
+            abstained=ranked["abstained"],
+            abstention_reason=ranked["abstention_reason"],
+            relevant_total=len(relevance),
+            first_relevant_rank=first_rank,
+        )
+        bank_query_records.append(
             {
                 "query_id": f"case:{case.case_id}",
                 "source": "bank",
-                "skills": skills,
-                "ranked_job_ids": ranked_ids,
-                "relevant_job_ids": sorted(relevant_ids),
-                "relevance_grades": {job_id: relevance[job_id] for job_id in sorted(relevance)},
-                "metrics": {
-                    name: _round(value, REPORT_METRIC_DIGITS)
-                    for name, value in query_metrics.items()
+                "split": split,
+                "segment": {
+                    "language": segment["language"],
+                    "role": segment["role"],
+                    "seniority": segment["seniority"],
+                    "style": segment["style"],
                 },
+                "raw_metrics": raw_metrics,
             }
+        )
+        diagnostics.append(
+            {
+                "query_id": f"case:{case.case_id}",
+                "source": "bank",
+                "split": split,
+                "segment": {
+                    "language": segment["language"],
+                    "role": segment["role"],
+                    "seniority": segment["seniority"],
+                    "style": segment["style"],
+                },
+                "skills": query_skills,
+                "query_skill_coverage": coverage,
+                "relevant_total": len(relevance),
+                "relevant_by_role": {"grade1": grade1, "grade2": grade2},
+                "relevant_by_country": {"same_country": grade2, "other_countries": grade1},
+                "first_relevant_rank": first_rank,
+                "abstained": ranked["abstained"],
+                "abstention_reason": ranked["abstention_reason"],
+                "metrics": _rounded_metrics(raw_metrics),
+                "failure_reason": failure,
+            }
+        )
+    if not bank_query_records:
+        raise EvaluationError(
+            "no hay consultas de señal del banco para la selección indicada"
         )
 
     holdout_queries = generate_skill_holdout(
         context.profiles, taxonomy, bank.holdout_seed
     )
-    profile_by_job = {profile.job_id: profile for profile in context.profiles}
     holdout_records: list[dict] = []
+    holdout_raw: dict[str, list[float]] = {name: [] for name in SEGMENT_METRIC_KEYS}
     raw_recoveries: list[float] = []
-    for holdout in holdout_queries:
-        origin = holdout["job_id"]
-        skills = list(holdout["query_skills"])
-        hidden = list(holdout["hidden_skills"])
-        ranking = _rank_with_context(context, skills)
-        ranked_ids = [entry["job_id"] for entry in ranking]
-        relevance = {origin: 1}
-        query_metrics = {
-            "recall_at_10": recall_at_k(ranked_ids, {origin}, RECALL_K),
-            "precision_at_5": precision_at_k(ranked_ids, {origin}, PRECISION_K),
-            "mrr": reciprocal_rank(ranked_ids, {origin}),
-            "ndcg_at_10": ndcg_at_k(ranked_ids, relevance, NDCG_K),
-        }
-        for name, value in query_metrics.items():
-            raw_metrics[name].append(value)
-        top_skills: set[str] = set()
-        for job_id in ranked_ids[:PRECISION_K]:
-            top_skills.update(profile_by_job[job_id].skills)
-        recovered = (
-            sum(1 for skill in hidden if skill in top_skills) / len(hidden)
-            if hidden
-            else 0.0
-        )
-        raw_recoveries.append(recovered)
-        origin_rank = ranked_ids.index(origin) + 1
-        queries.append(
-            {
-                "query_id": f"holdout:{origin}",
-                "source": "holdout",
-                "skills": skills,
-                "ranked_job_ids": ranked_ids,
-                "relevant_job_ids": [origin],
-                "relevance_grades": relevance,
-                "metrics": {
-                    name: _round(value, REPORT_METRIC_DIGITS)
-                    for name, value in query_metrics.items()
-                },
-            }
-        )
-        holdout_records.append(
-            {
-                "job_id": origin,
-                "query_skills": skills,
-                "hidden_skills": hidden,
-                "origin_rank": origin_rank,
-                "hidden_skill_recovery_at_5": _round(recovered, REPORT_METRIC_DIGITS),
-            }
-        )
-    if not queries:
-        raise EvaluationError("banco inválido: no hay consultas de recuperación")
+    holdout_selected = 0
+    holdout_skipped = 0
+    holdout_abstained = 0
+    holdout_diagnostics: list[dict] = []
+    if not segments:
+        for holdout in holdout_queries:
+            origin = holdout["job_id"]
+            split = assign_holdout_split(origin)
+            if splits is not None and split not in splits:
+                continue
+            holdout_selected += 1
+            skills = list(holdout["query_skills"])
+            hidden = list(holdout["hidden_skills"])
+            index = tuple(
+                profile for profile in context.profiles if profile.job_id != origin
+            )
+            index_ids = {profile.job_id for profile in index}
+            query = _query_dict(skills, taxonomy.taxonomy_version)
+            ranked = _rank_with_context(context, query, offers=index)
+            ranked_ids = ranked["ranked_job_ids"]
+            hidden_set = set(hidden)
+            relevance = {}
+            grade1 = 0
+            grade2 = 0
+            for profile in index:
+                overlap = len(hidden_set & set(profile.skills))
+                if overlap <= 0:
+                    continue
+                if overlap == len(hidden_set):
+                    relevance[profile.job_id] = 2
+                    grade2 += 1
+                else:
+                    relevance[profile.job_id] = 1
+                    grade1 += 1
+            coverage = _query_skill_coverage(skills, context.indexable_skills)
+            top_skills: set[str] = set()
+            for job_id in ranked_ids[:PRECISION_K]:
+                top_skills.update(context.profile_by_job[job_id].skills)
+            recovered = (
+                sum(1 for skill in hidden if skill in top_skills) / len(hidden)
+                if hidden
+                else 0.0
+            )
+            if not relevance:
+                holdout_skipped += 1
+                failure = "no_relevant_offers"
+                first_rank = None
+                raw_metrics = {name: 0.0 for name in SEGMENT_METRIC_KEYS}
+            else:
+                raw_metrics = _query_metrics(ranked_ids, relevance)
+                first_rank = _first_relevant_rank(ranked_ids, set(relevance))
+                failure = _failure_reason(
+                    abstained=ranked["abstained"],
+                    abstention_reason=ranked["abstention_reason"],
+                    relevant_total=len(relevance),
+                    first_relevant_rank=first_rank,
+                )
+                for name in SEGMENT_METRIC_KEYS:
+                    holdout_raw[name].append(raw_metrics[name])
+                raw_recoveries.append(recovered)
+            if ranked["abstained"]:
+                holdout_abstained += 1
+            holdout_diagnostics.append(
+                {
+                    "query_id": f"holdout:{origin}",
+                    "source": "holdout",
+                    "split": split,
+                    "segment": None,
+                    "skills": skills,
+                    "query_skill_coverage": coverage,
+                    "relevant_total": len(relevance),
+                    "relevant_by_role": {"grade1": grade1, "grade2": grade2},
+                    "relevant_by_country": None,
+                    "first_relevant_rank": first_rank,
+                    "abstained": ranked["abstained"],
+                    "abstention_reason": ranked["abstention_reason"],
+                    "metrics": _rounded_metrics(raw_metrics),
+                    "failure_reason": failure,
+                }
+            )
+            holdout_records.append(
+                {
+                    "job_id": origin,
+                    "split": split,
+                    "query_skills": skills,
+                    "hidden_skills": hidden,
+                    "origin_excluded": origin not in index_ids,
+                    "origin_in_ranking": origin in ranked_ids,
+                    "abstained": ranked["abstained"],
+                    "first_relevant_rank": first_rank,
+                    "hidden_skill_recovery_at_5": _round(
+                        recovered, REPORT_METRIC_DIGITS
+                    ),
+                }
+            )
 
     aggregate = {
-        name: _round(sum(values) / len(values), REPORT_METRIC_DIGITS)
-        for name, values in raw_metrics.items()
+        name: _round(
+            sum(record["raw_metrics"][name] for record in bank_query_records)
+            / len(bank_query_records),
+            REPORT_METRIC_DIGITS,
+        )
+        for name in SEGMENT_METRIC_KEYS
     }
-    indexable = {name for name in context.skill_names if name in context.idf_keys}
-    total_query_skills = 0
-    covered_skills = 0
-    for query in queries:
-        total_query_skills += len(query["skills"])
-        covered_skills += sum(1 for skill in query["skills"] if skill in indexable)
     skill_coverage = (
-        _round(covered_skills / total_query_skills, REPORT_METRIC_DIGITS)
-        if total_query_skills
+        _round(coverage_covered / coverage_total, REPORT_METRIC_DIGITS)
+        if coverage_total
         else 0.0
     )
-    unknown_total = sum(record["unknown_count"] for record in case_records)
-    candidate_total = sum(record["candidate_count"] for record in case_records)
+    unknown_total = sum(record["unknown_count"] for record in selected_records)
+    candidate_total = sum(record["candidate_count"] for record in selected_records)
     unknown_rate = (
         _round(unknown_total / candidate_total, REPORT_METRIC_DIGITS)
         if candidate_total
         else 0.0
     )
-    total_cases = len(case_records)
+    total_cases = len(selected_records)
     correct_abstentions = sum(
-        1 for record in case_records if record["abstained"] == record["expect_abstention"]
+        1
+        for record in selected_records
+        if record["abstained"] == record["expect_abstention"]
     )
-    abstained_total = sum(1 for record in case_records if record["abstained"])
+    abstained_total = sum(1 for record in selected_records if record["abstained"])
     abstention_accuracy = (
         _round(correct_abstentions / total_cases, REPORT_METRIC_DIGITS)
         if total_cases
@@ -1240,18 +1637,69 @@ def _evaluate_once(
         "unknown_skill_rate": unknown_rate,
         "abstention_accuracy": abstention_accuracy,
     }
+    segment_metrics = _build_segment_metrics(bank_query_records)
+    holdout_evaluated = len(holdout_records) - holdout_skipped
+    # Derived from the actual holdout records (never hard-coded): the origin
+    # offer must be absent from each evaluation index and from each ranking.
+    # Both flags are vacuously true when a segment filter excludes the holdout.
+    origin_excluded = all(
+        record["origin_excluded"] for record in holdout_records
+    )
+    leakage_free = origin_excluded and not any(
+        record["origin_in_ranking"] for record in holdout_records
+    )
+    holdout_metrics = {
+        "queries": holdout_evaluated,
+        "queries_total": len(holdout_queries),
+        "queries_skipped_no_relevant": holdout_skipped,
+        "abstained_queries": holdout_abstained,
+        "leakage_free": leakage_free,
+        "origin_excluded": origin_excluded,
+        "ranking_depth": context.top_k,
+    }
+    for name in SEGMENT_METRIC_KEYS:
+        values = holdout_raw[name]
+        holdout_metrics[name] = (
+            _round(sum(values) / len(values), REPORT_METRIC_DIGITS) if values else 0.0
+        )
+    holdout_metrics["hidden_skill_recovery_at_5"] = (
+        _round(sum(raw_recoveries) / len(raw_recoveries), REPORT_METRIC_DIGITS)
+        if raw_recoveries
+        else 0.0
+    )
+    all_diagnostics = diagnostics + holdout_diagnostics
+    failure_counts: dict[str, int] = {}
+    for record in all_diagnostics:
+        reason = record["failure_reason"]
+        if reason is not None:
+            failure_counts[reason] = failure_counts.get(reason, 0) + 1
+    queries_diagnostics = {
+        "evaluation_version": EVALUATION_VERSION,
+        "queries_total": len(all_diagnostics),
+        "bank_queries": len(diagnostics),
+        "holdout_queries": len(holdout_diagnostics),
+        "failed_queries": sum(failure_counts.values()),
+        "failure_counts": {key: failure_counts[key] for key in sorted(failure_counts)},
+        "queries": all_diagnostics,
+    }
     details = {
+        "evaluation_version": EVALUATION_VERSION,
         "bank_version": bank.bank_version,
         "cases_total": total_cases,
         "cases_signal": len(signal_cases),
-        "cases_ood": sum(1 for record in case_records if record["kind"] == "ood"),
+        "cases_ood": sum(1 for record in selected_records if record["kind"] == "ood"),
         "cases_no_signal": sum(
-            1 for record in case_records if record["kind"] == "no_signal"
+            1 for record in selected_records if record["kind"] == "no_signal"
         ),
+        "splits": {
+            "available": available_splits,
+            "selected": list(splits) if splits is not None else list(EVAL_SPLITS),
+        },
+        "segments": dict(segments),
         "holdout_seed": bank.holdout_seed,
-        "signal_queries": len(signal_cases),
-        "holdout_queries": len(holdout_records),
-        "retrieval_queries": len(queries),
+        "signal_queries": len(diagnostics),
+        "holdout_queries": len(holdout_diagnostics),
+        "retrieval_queries": len(all_diagnostics),
         "abstention": {
             "correct": correct_abstentions,
             "total": total_cases,
@@ -1267,27 +1715,39 @@ def _evaluate_once(
             "candidate_count": candidate_total,
         },
         "skill_coverage": {
-            "covered": covered_skills,
-            "total": total_query_skills,
-            "indexable_skills": len(indexable),
+            "covered": coverage_covered,
+            "total": coverage_total,
+            "indexable_skills": len(context.indexable_skills),
         },
-        "cases": case_records,
-        "queries": queries,
+        "cases": selected_records,
+        "queries": all_diagnostics,
+        "diagnostics": queries_diagnostics,
+        "segment_metrics": segment_metrics,
         "holdout": {
             "seed": bank.holdout_seed,
-            "origin_top_1": sum(1 for record in holdout_records if record["origin_rank"] == 1),
-            "origin_in_top_10": sum(
-                1 for record in holdout_records if record["origin_rank"] <= RECALL_K
-            ),
-            "hidden_skill_recovery_at_5": (
-                _round(sum(raw_recoveries) / len(raw_recoveries), REPORT_METRIC_DIGITS)
-                if raw_recoveries
-                else 0.0
-            ),
+            "leakage_free": leakage_free,
+            "origin_excluded": origin_excluded,
+            "queries_generated": len(holdout_queries),
+            "queries_selected": holdout_selected,
+            "queries_evaluated": holdout_evaluated,
+            "queries_skipped_no_relevant": holdout_skipped,
+            "abstained_queries": holdout_abstained,
+            "hidden_skill_recovery_at_5": holdout_metrics[
+                "hidden_skill_recovery_at_5"
+            ],
+            "metrics": {
+                name: holdout_metrics[name] for name in SEGMENT_METRIC_KEYS
+            },
             "queries": holdout_records,
         },
     }
-    return {"metrics": metrics, "details": details}
+    return {
+        "metrics": metrics,
+        "details": details,
+        "holdout_metrics": holdout_metrics,
+        "segment_metrics": segment_metrics,
+        "diagnostics": queries_diagnostics,
+    }
 
 
 @dataclass(frozen=True)
@@ -1303,8 +1763,26 @@ def evaluate_bank(
     artifact: Mapping[str, Any],
     taxonomy: Taxonomy,
     thresholds: Mapping[str, Any] | None = None,
+    *,
+    splits: Sequence[str] | None = None,
+    segments: Mapping[str, Any] | None = None,
+    diagnostics: bool = False,
+    retrieval_config: Mapping[str, Any] | None = None,
+    rerank_config: Mapping[str, Any] | None = None,
+    salary_config: Mapping[str, Any] | None = None,
+    backend: str = "pure",
+    top_n: int = EVAL_RETRIEVAL_TOP_N,
+    top_k: int = EVAL_RERANK_TOP_K,
 ) -> EvaluationOutcome:
-    """Evaluate a synthetic bank against an in-memory artifact.
+    """Evaluate a synthetic bank through the real retrieval+ranking path.
+
+    Bank signal queries and the leave-one-out skill holdout are scored with
+    ``retrieval.retrieve`` + ``ranking.rerank`` and the versioned configs
+    (``retrieval_v1``/``rerank_v1``/``salary_v1``; ``backend="pure"`` by
+    default to stay offline and numpy-free). ``splits`` selects a subset of
+    ``calibration``/``validation``/``test`` (default: all) and ``segments``
+    filters bank cases by language/role/seniority/style/country/kind.
+    ``diagnostics=True`` adds the per-query diagnostics block to the report.
 
     The evaluation runs twice on the same inputs and sets ``determinism_ok``
     from the byte-identical canonical serialization of rankings and metrics.
@@ -1333,8 +1811,34 @@ def evaluate_bank(
             )
     else:
         thresholds_version = artifact["thresholds_version"]
-    first = _evaluate_once(bank, artifact, taxonomy)
-    second = _evaluate_once(bank, artifact, taxonomy)
+    resolved_splits, resolved_segments = _validate_selection(splits, segments)
+    context = _build_scoring_context(
+        artifact,
+        taxonomy,
+        retrieval_config=retrieval_config,
+        rerank_config=rerank_config,
+        salary_config=salary_config,
+        backend=backend,
+        top_n=top_n,
+        top_k=top_k,
+        as_of=artifact["data_date"],
+    )
+    first = _evaluate_once(
+        bank,
+        artifact,
+        taxonomy,
+        context,
+        splits=resolved_splits,
+        segments=resolved_segments,
+    )
+    second = _evaluate_once(
+        bank,
+        artifact,
+        taxonomy,
+        context,
+        splits=resolved_splits,
+        segments=resolved_segments,
+    )
     deterministic = contract.canonical_json_bytes(first) == contract.canonical_json_bytes(
         second
     )
@@ -1346,6 +1850,10 @@ def evaluate_bank(
         thresholds_version=thresholds_version,
         metrics=metrics,
         thresholds=thresholds,
+        evaluation_version=EVALUATION_VERSION,
+        holdout_metrics=first["holdout_metrics"],
+        segment_metrics=first["segment_metrics"],
+        diagnostics=first["diagnostics"] if diagnostics else None,
     )
     details = first["details"]
     details["determinism"] = {"runs": 2, "identical": bool(deterministic)}
@@ -1357,6 +1865,7 @@ def evaluate(
     artifact: Mapping[str, Any],
     taxonomy: Taxonomy,
     thresholds: Mapping[str, Any] | None = None,
+    **selection: Any,
 ) -> dict:
     """Return only the schema-validated evaluation report dict."""
-    return evaluate_bank(bank, artifact, taxonomy, thresholds).report
+    return evaluate_bank(bank, artifact, taxonomy, thresholds, **selection).report

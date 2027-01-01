@@ -17,3 +17,7 @@ databricks_notebooks/cv_recommender/fixtures/synthetic_cvs/*.txt -text
 # Fixtures JSON del banco sintetico: T-11 guarda y verifica el sha256 de los
 # bytes crudos de artifact_fixture.json y apply_urls_fixture.json (y manifest).
 databricks_notebooks/cv_recommender/fixtures/synthetic_cvs/*.json -text
+
+# Fixture real pseudonimizado (T-13): manifest.json guarda el sha256 y el tamano
+# exactos de profiles.jsonl; sin conversion EOL en checkouts Windows.
+databricks_notebooks/cv_recommender/fixtures/real_corpus/* -text

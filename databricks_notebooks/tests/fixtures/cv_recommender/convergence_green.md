@@ -18,3 +18,4 @@
 | RF-14 | `python -m pytest databricks_notebooks/tests/test_cv_recommender_llm.py -q` | `evidence/t12-llm.md` | Verde |
 | RF-15 | `python -m pytest databricks_notebooks/tests -q` | `evidence/t13-docs-ci.md` | Verde |
 | RF-16 | `databricks warehouses list --profile vs_code -o json` | `evidence/t14-prod.md` | Desviación aprobada |
+| RF-17 | `python -m pytest databricks_notebooks/tests/test_cv_recommender_eval.py -q -k "real or diagnostics or split or leakage or bank"` | `evidence/t13-quality-eval.md` | Verde |

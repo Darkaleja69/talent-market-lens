@@ -4,7 +4,7 @@ from __future__ import annotations
 import re
 from pathlib import Path
 
-DEFAULT_REQUIRED_RFS = tuple(f"RF-{number}" for number in range(1, 17))
+DEFAULT_REQUIRED_RFS = tuple(f"RF-{number}" for number in range(1, 18))
 ALLOWED_STATES = ("Pendiente", "En curso", "Verde", "Desviación aprobada", "Bloqueado")
 GREEN_STATES = ("Verde", "Desviación aprobada")
 EVIDENCE_REQUIRED_STATES = ("En curso", "Verde", "Desviación aprobada")

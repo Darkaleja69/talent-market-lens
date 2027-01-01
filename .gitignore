@@ -34,6 +34,9 @@ data/
 *.parquet
 *.csv
 *.jsonl
+# Fixture real pseudonimizado de la spec 017 (T-13): perfiles estructurados sin PII
+# que deben versionarse en el repo (manifest.json guarda su SHA-256 y tamano).
+!databricks_notebooks/cv_recommender/fixtures/real_corpus/profiles.jsonl
 # Kit de la demo de la spec 011: los CSV se regeneran con generate_dataset.py
 specs/011-Streaming-And-Observability/candidate/data/
 

@@ -679,6 +679,23 @@ def _filter_offers(
     return eligible, filters_applied
 
 
+def eligible_offers(
+    offers: Sequence[Mapping[str, Any] | schema.OfferProfile],
+    *,
+    preferences: Mapping[str, Any] | None = None,
+    filters: Mapping[str, Any] | None = None,
+) -> tuple[list[schema.OfferProfile], dict]:
+    """Return offers passing the hard metadata filters plus a filter summary.
+
+    Uses exactly the same normalization and hard filters as ``retrieve`` so
+    callers (for example the offline evaluator) can compute relevance over the
+    eligible corpus without duplicating filter rules.
+    """
+    profiles = coerce_offers(offers)
+    active_filters = _merge_filters(preferences, filters)
+    return _filter_offers(profiles, active_filters)
+
+
 def _query_tokens(
     known_skills: Sequence[str],
     preferences: Mapping[str, Any] | None,
