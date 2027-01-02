@@ -27,7 +27,9 @@ from typing import Any, Mapping, Sequence
 from cv_recommender import contract, features, retrieval, salary, schema
 
 RERANK_VERSION = "rerank_v1"
-RERANK_CONFIG_FILENAME = "rerank_v1.json"
+# Versioned rerank configs supported by the loaders (v1 stays the default).
+RERANK_VERSIONS = ("rerank_v1", "rerank_v2")
+RERANK_CONFIG_FILENAME = RERANK_VERSION + ".json"
 CONFIG_DIR = Path(__file__).resolve().parent / "config"
 SCORE_DIGITS = 6
 EVIDENCE_REFERENCE_MAX_LENGTH = 120
@@ -159,8 +161,10 @@ def validate_rerank_config(
     for key in payload:
         if key not in _ROOT_KEYS:
             errors.append(f"{source}.{key}: campo no permitido")
-    if "rerank_version" in payload and payload["rerank_version"] != RERANK_VERSION:
-        errors.append(f"{source}.rerank_version: debe ser '{RERANK_VERSION}'")
+    if "rerank_version" in payload and payload["rerank_version"] not in RERANK_VERSIONS:
+        errors.append(
+            f"{source}.rerank_version: debe ser uno de {', '.join(RERANK_VERSIONS)}"
+        )
     if "weights" in payload:
         errors.extend(_validate_weights(payload["weights"], f"{source}.weights"))
     if "top_k" in payload:
@@ -184,10 +188,20 @@ def validate_rerank_config(
     return errors
 
 
-def load_rerank_config(config_dir: Path | str | None = None) -> dict:
-    """Load and validate ``rerank_v1.json`` using strict JSON parsing."""
+def load_rerank_config(
+    config_dir: Path | str | None = None, rerank_version: str = RERANK_VERSION
+) -> dict:
+    """Load and validate a versioned rerank config using strict JSON parsing.
+
+    The default stays ``rerank_v1.json``; an explicit ``rerank_version`` selects
+    ``<version>.json`` and requires the payload to declare it.
+    """
+    if rerank_version not in RERANK_VERSIONS:
+        raise RankingError(
+            "rerank_version no soportada: usa " + " o ".join(RERANK_VERSIONS)
+        )
     base = Path(config_dir) if config_dir is not None else CONFIG_DIR
-    path = base / RERANK_CONFIG_FILENAME
+    path = base / f"{rerank_version}.json"
     try:
         text = path.read_text(encoding="utf-8-sig")
     except OSError as exc:
@@ -200,17 +214,31 @@ def load_rerank_config(config_dir: Path | str | None = None) -> dict:
     errors = validate_rerank_config(payload, path.name)
     if errors:
         raise RankingError("; ".join(errors))
+    if payload["rerank_version"] != rerank_version:
+        raise RankingError(
+            f"{path.name}.rerank_version: el fichero declara "
+            f"'{payload['rerank_version']}' y se esperaba '{rerank_version}'"
+        )
     return payload
 
 
-@functools.lru_cache(maxsize=1)
-def _bundled_rerank_config() -> dict:
-    return load_rerank_config(CONFIG_DIR)
+@functools.lru_cache(maxsize=len(RERANK_VERSIONS))
+def _bundled_rerank_config(rerank_version: str = RERANK_VERSION) -> dict:
+    return load_rerank_config(CONFIG_DIR, rerank_version)
 
 
 def get_default_rerank_config() -> dict:
-    """Return an independent copy of the bundled reranking configuration."""
-    return copy.deepcopy(_bundled_rerank_config())
+    """Return an independent copy of the bundled v1 reranking configuration."""
+    return copy.deepcopy(_bundled_rerank_config(RERANK_VERSION))
+
+
+def get_rerank_config(rerank_version: str = RERANK_VERSION) -> dict:
+    """Return an independent copy of the bundled rerank config for a version."""
+    if rerank_version not in RERANK_VERSIONS:
+        raise RankingError(
+            "rerank_version no soportada: usa " + " o ".join(RERANK_VERSIONS)
+        )
+    return copy.deepcopy(_bundled_rerank_config(rerank_version))
 
 
 def resolve_rerank_config(config: Mapping[str, Any] | None = None) -> dict:

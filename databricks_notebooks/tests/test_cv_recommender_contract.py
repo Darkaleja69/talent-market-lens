@@ -19,7 +19,17 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from cv_recommender import cli, contract, convergence, schema  # noqa: E402
+from cv_recommender import (  # noqa: E402
+    cli,
+    contract,
+    convergence,
+    evaluate,
+    features,
+    ranking,
+    retrieval,
+    schema,
+    training,
+)
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 PACKAGE_DIR = REPO_ROOT / "databricks_notebooks" / "cv_recommender"
@@ -1205,3 +1215,38 @@ def test_cli_convergence_rejects_unreadable_or_invalid_config(tmp_path, capsys):
         ]
     )
     assert code == 2
+
+
+# --- Versioned v2 configs and selection record (T-15) ----------------------
+def test_contract_accepts_v2_versioned_configs_and_calibration_selection(config):
+    artifact, _, raw = _load_valid()
+    assert contract.validate_artifact(artifact, config, raw_bytes=raw, today=TODAY) == []
+    # The artifact contract does not pin v1 version strings: an artifact that
+    # declares the v2 ranking version still validates when its hash matches.
+    v2_artifact = copy.deepcopy(artifact)
+    v2_artifact["ranking_version"] = "ranking_v2"
+    _resign(v2_artifact)
+    v2_raw = contract.canonical_json_bytes(v2_artifact)
+    assert contract.validate_artifact(v2_artifact, config, raw_bytes=v2_raw, today=TODAY) == []
+    assert v2_artifact["ranking_version"] != artifact["ranking_version"]
+    config_dir = PACKAGE_DIR / "config"
+    persisted = {
+        "features": features.load_features_config(config_dir, "v2"),
+        "ranking": training.load_ranking_config(config_dir, "ranking_v2"),
+        "retrieval": retrieval.load_retrieval_config(config_dir, "retrieval_v2"),
+        "rerank": ranking.load_rerank_config(config_dir, "rerank_v2"),
+    }
+    assert features.validate_features_config(persisted["features"]) == []
+    assert training.validate_ranking_config(persisted["ranking"]) == []
+    assert retrieval.validate_retrieval_config(persisted["retrieval"]) == []
+    assert ranking.validate_rerank_config(persisted["rerank"]) == []
+    selection = evaluate.load_calibration_selection(config_dir)
+    grid = evaluate.load_calibration_grid(
+        config_dir, grid_version=selection["grid_version"]
+    )
+    assert selection["selected_candidate"] in {
+        candidate["id"] for candidate in grid["candidates"]
+    }
+    assert selection["grid_sha256"] == hashlib.sha256(
+        contract.canonical_json_bytes(grid)
+    ).hexdigest()

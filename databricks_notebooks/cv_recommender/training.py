@@ -22,7 +22,9 @@ from cv_recommender import taxonomy as taxonomy_module
 PACKAGE_DIR = Path(__file__).resolve().parent
 CONFIG_DIR = PACKAGE_DIR / "config"
 RANKING_VERSION = "ranking_v1"
-RANKING_CONFIG_FILENAME = "ranking_v1.json"
+# Versioned ranking weight configs supported by the loaders (v1 is the default).
+RANKING_VERSIONS = ("ranking_v1", "ranking_v2")
+RANKING_CONFIG_FILENAME = RANKING_VERSION + ".json"
 _RANKING_ROOT_KEYS = ("ranking_version", "weights")
 _RANKING_WEIGHT_KEYS = ("bm25", "vector")
 GATE_STATUS_CHALLENGER = "challenger"
@@ -65,8 +67,10 @@ def validate_ranking_config(
     for key in payload:
         if key not in _RANKING_ROOT_KEYS:
             errors.append(f"{source}.{key}: campo no permitido")
-    if "ranking_version" in payload and payload["ranking_version"] != RANKING_VERSION:
-        errors.append(f"{source}.ranking_version: debe ser '{RANKING_VERSION}'")
+    if "ranking_version" in payload and payload["ranking_version"] not in RANKING_VERSIONS:
+        errors.append(
+            f"{source}.ranking_version: debe ser uno de {', '.join(RANKING_VERSIONS)}"
+        )
     if "weights" in payload:
         weights = payload["weights"]
         if not isinstance(weights, dict):
@@ -96,10 +100,20 @@ def validate_ranking_config(
     return errors
 
 
-def load_ranking_config(config_dir: Path | str | None = None) -> dict:
-    """Load and validate ``ranking_v1.json`` using strict JSON parsing."""
+def load_ranking_config(
+    config_dir: Path | str | None = None, ranking_version: str = RANKING_VERSION
+) -> dict:
+    """Load and validate a versioned ranking config using strict JSON parsing.
+
+    The default stays ``ranking_v1.json``; an explicit ``ranking_version``
+    selects ``<version>.json`` and requires the payload to declare it.
+    """
+    if ranking_version not in RANKING_VERSIONS:
+        raise TrainingError(
+            "ranking_version no soportada: usa " + " o ".join(RANKING_VERSIONS)
+        )
     base = Path(config_dir) if config_dir is not None else CONFIG_DIR
-    path = base / RANKING_CONFIG_FILENAME
+    path = base / f"{ranking_version}.json"
     try:
         text = path.read_text(encoding="utf-8-sig")
     except OSError as exc:
@@ -112,17 +126,31 @@ def load_ranking_config(config_dir: Path | str | None = None) -> dict:
     errors = validate_ranking_config(payload, path.name)
     if errors:
         raise TrainingError("; ".join(errors))
+    if payload["ranking_version"] != ranking_version:
+        raise TrainingError(
+            f"{path.name}.ranking_version: el fichero declara "
+            f"'{payload['ranking_version']}' y se esperaba '{ranking_version}'"
+        )
     return payload
 
 
-@functools.lru_cache(maxsize=1)
-def _bundled_ranking_config() -> dict:
-    return load_ranking_config(CONFIG_DIR)
+@functools.lru_cache(maxsize=len(RANKING_VERSIONS))
+def _bundled_ranking_config(ranking_version: str = RANKING_VERSION) -> dict:
+    return load_ranking_config(CONFIG_DIR, ranking_version)
 
 
 def get_default_ranking_config() -> dict:
-    """Return an independent copy of the bundled ranking configuration."""
-    return copy.deepcopy(_bundled_ranking_config())
+    """Return an independent copy of the bundled v1 ranking configuration."""
+    return copy.deepcopy(_bundled_ranking_config(RANKING_VERSION))
+
+
+def get_ranking_config(ranking_version: str = RANKING_VERSION) -> dict:
+    """Return an independent copy of the bundled ranking config for a version."""
+    if ranking_version not in RANKING_VERSIONS:
+        raise TrainingError(
+            "ranking_version no soportada: usa " + " o ".join(RANKING_VERSIONS)
+        )
+    return copy.deepcopy(_bundled_ranking_config(ranking_version))
 
 
 def ranking_weights_from_config(config: Mapping[str, Any]) -> dict:
@@ -234,6 +262,133 @@ def build_tracking_params(lineage: Mapping[str, Any]) -> dict[str, str]:
             raise TrainingError(f"linaje inválido: {key} no es una cadena de una línea válida")
         params[key] = text
     return params
+
+
+# --- Calibration candidate artifact (T-15) ---------------------------------
+CALIBRATION_GIT_COMMIT = "0000000"
+
+
+def build_calibration_artifact(
+    records: Sequence[Mapping[str, Any]],
+    taxonomy: taxonomy_module.Taxonomy,
+    *,
+    features_config: Mapping[str, Any],
+    ranking_config: Mapping[str, Any],
+    thresholds_config: Mapping[str, Any],
+    contract_config: Mapping[str, Any],
+    bank_version: str,
+    data_date: str,
+    git_commit: str = CALIBRATION_GIT_COMMIT,
+    backend: str = "pure",
+) -> tuple[dict, bytes]:
+    """Build a deterministic, contract-valid calibration candidate artifact.
+
+    The artifact is an ephemeral calibration candidate (``gate_status``
+    ``challenger``, empty ``gate_metrics``, fixed lineage commit) assembled in
+    memory from the versioned configs and the corpus profiles; it is never
+    evaluated for thresholds nor published. All inputs are explicit and the
+    clock is never read, so equal inputs produce byte-identical artifacts.
+    """
+    if not isinstance(taxonomy, taxonomy_module.Taxonomy):
+        raise TrainingError("taxonomía inválida: debe ser una instancia de Taxonomy")
+    features_payload = dict(features_config)
+    features_errors = features.validate_features_config(features_payload)
+    if features_errors:
+        raise TrainingError(
+            "configuración de features inválida: " + "; ".join(features_errors)
+        )
+    ranking_payload = dict(ranking_config)
+    ranking_errors = validate_ranking_config(ranking_payload)
+    if ranking_errors:
+        raise TrainingError(
+            "configuración de ranking inválida: " + "; ".join(ranking_errors)
+        )
+    threshold_errors = evaluate.validate_thresholds_config(dict(thresholds_config))
+    if threshold_errors:
+        raise TrainingError("umbrales inválidos: " + "; ".join(threshold_errors))
+    if features_payload["taxonomy_version"] != taxonomy.taxonomy_version:
+        raise TrainingError(
+            "configuración incoherente: taxonomy_version de features "
+            f"'{features_payload['taxonomy_version']}' no coincide con la taxonomía "
+            f"'{taxonomy.taxonomy_version}'"
+        )
+    ranking_weights = ranking_weights_from_config(ranking_payload)
+    trained_at = resolve_trained_at(data_date)
+    commit_errors = schema.check_git_commit(git_commit, "git_commit")
+    if commit_errors:
+        raise TrainingError("linaje inválido: " + "; ".join(commit_errors))
+    try:
+        profiles = sorted(
+            features.build_offer_profiles(list(records), taxonomy),
+            key=lambda profile: profile.job_id,
+        )
+        sections = embedding.build_model_sections(
+            profiles,
+            taxonomy=taxonomy,
+            config=features_payload,
+            backend=backend,
+            ranking_weights=ranking_weights,
+        )
+    except features.FeaturesError as exc:
+        raise TrainingError(str(exc)) from None
+    model = copy.deepcopy(sections["model"])
+    model_version = compute_model_version(
+        schema_version=schema.SCHEMA_VERSION,
+        data_date=data_date,
+        git_commit=git_commit,
+        taxonomy_version=taxonomy.taxonomy_version,
+        features_version=sections["features_version"],
+        ranking_version=ranking_payload["ranking_version"],
+        thresholds_version=thresholds_config["thresholds_version"],
+        embedding_dim=sections["embedding_dim"],
+        seed=sections["seed"],
+        backend=sections["backend"],
+        bank_version=bank_version,
+        ranking_weights=ranking_weights,
+        model=model,
+        gate_metrics={},
+    )
+    artifact: dict[str, Any] = {
+        "schema_version": schema.SCHEMA_VERSION,
+        "model_version": model_version,
+        "data_date": data_date,
+        "trained_at": trained_at,
+        "git_commit": git_commit,
+        "taxonomy_version": taxonomy.taxonomy_version,
+        "ranking_version": ranking_payload["ranking_version"],
+        "thresholds_version": thresholds_config["thresholds_version"],
+        "embedding_dim": sections["embedding_dim"],
+        "seed": sections["seed"],
+        "gate_status": GATE_STATUS_CHALLENGER,
+        "gate_metrics": {},
+        "content_sha256": "0" * 64,
+        "model": model,
+    }
+    artifact["content_sha256"] = contract.content_hash(artifact)
+    try:
+        artifact_bytes = contract.canonical_json_bytes(artifact)
+    except (TypeError, ValueError):
+        raise TrainingError(
+            "el artefacto de calibración no es serializable como JSON"
+        ) from None
+    contract_payload = dict(contract_config)
+    artifact_errors = contract.validate_artifact(
+        artifact,
+        contract_payload,
+        raw_bytes=artifact_bytes,
+        today=data_date,
+    )
+    if artifact_errors:
+        raise TrainingError(
+            "artefacto de calibración inválido: " + "; ".join(artifact_errors)
+        )
+    scan_errors = features.scan_forbidden_content(artifact, contract_payload)
+    if scan_errors:
+        raise TrainingError(
+            "artefacto de calibración con contenido prohibido: "
+            + "; ".join(scan_errors)
+        )
+    return artifact, artifact_bytes
 
 
 # --- Training result -------------------------------------------------------

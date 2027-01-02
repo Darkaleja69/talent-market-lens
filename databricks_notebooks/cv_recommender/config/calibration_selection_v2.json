@@ -1,0 +1,14 @@
+{
+  "selection_version": "calibration_selection_v2",
+  "grid_version": "calibration_grid_v2b",
+  "grid_sha256": "93d43f8d7c79f74788b543a531bce3fc9d583cd31a6c79711a66d03255d92aaf",
+  "selected_candidate": "rerank_hybrid_55",
+  "report_sha256": "4375f2233cac017990d3694a509e8d089fcb272129069faff3b6366ea30add5b",
+  "configs": {
+    "features": "features_v2.json",
+    "ranking": "ranking_v2.json",
+    "retrieval": "retrieval_v2.json",
+    "rerank": "rerank_v2.json"
+  },
+  "note": "Confirmatory round registered after round-1 calibration+validation; reuses validation and raises max_validation_candidates 3->5; temporal pre-registration not git-verifiable; test reserved for T-17."
+}

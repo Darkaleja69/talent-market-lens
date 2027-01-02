@@ -1086,3 +1086,119 @@ def test_profile_coverage_handles_unknown_skills_and_empty_corpus(tax):
     assert empty["offers_with_usable_salary"] == 0
     assert empty["salary_coverage_rate"] == 0.0
     assert empty["segments"] == {"role_category": {}, "seniority": {}, "country": {}}
+
+
+# --- Versioned v2 features config and weighted BM25 (T-15) ------------------
+def test_bm25_query_weights_are_linear_and_validated():
+    stats = features.bm25_stats(
+        [["Python", "SQL", "Spark"], ["Python", "Excel"], ["SQL", "Airflow"]]
+    )
+    document = ["Python", "SQL", "Excel"]
+    plain = features.bm25_score(["Python", "SQL"], document, stats)
+    weighted = features.bm25_score(
+        ["Python", "SQL"], document, stats, query_weights={"Python": 2.0}
+    )
+    doubled = features.bm25_score(["Python", "Python", "SQL"], document, stats)
+    assert plain > 0.0
+    assert weighted == pytest.approx(doubled, abs=1e-12)
+    assert weighted > plain
+    zero = features.bm25_score(
+        ["Python", "SQL"], document, stats, query_weights={"Python": 0.0}
+    )
+    only_sql = features.bm25_score(["SQL"], document, stats)
+    assert zero == pytest.approx(only_sql, abs=1e-12)
+    # Uniform weights and absent entries keep the v1 result byte-identical.
+    assert (
+        features.bm25_score(
+            ["Python", "SQL"], document, stats, query_weights={"SQL": 1.0}
+        )
+        == plain
+    )
+    assert features.bm25_score(["Python", "SQL"], document, stats, query_weights={}) == plain
+    assert features.bm25_score(["Python", "SQL"], document, stats) == features.bm25_score(
+        ["Python", "SQL"], document, stats, query_weights=None
+    )
+    for bad in (
+        {"Python": -1.0},
+        {"Python": "2"},
+        {"Python": float("nan")},
+        {"Python": float("inf")},
+        {"Python": True},
+        ["Python"],
+    ):
+        with pytest.raises(features.FeaturesError):
+            features.bm25_score(["Python", "SQL"], document, stats, query_weights=bad)
+
+
+def test_embedding_features_v2_config_is_versioned_and_reproducible(
+    offers, tax, features_config
+):
+    v1 = features_config
+    v2 = features.load_features_config(CONFIG_DIR, "v2")
+    raw = (CONFIG_DIR / "features_v2.json").read_text(encoding="utf-8")
+    assert "\r" not in raw and "/Users/" not in raw
+    assert features.validate_features_config(v2) == []
+    assert v1["features_version"] == "v1"
+    assert v2["features_version"] == "v2"
+    assert v2["taxonomy_version"] == v1["taxonomy_version"] == "v1"
+    assert set(v2) == {"features_version", "taxonomy_version", "bm25", "embedding"}
+    # v2 keeps the v1 baseline values (features_dim8 was not selected) and is
+    # served by an explicit version argument; v1 stays the default.
+    assert v2["bm25"] == v1["bm25"]
+    assert v2["embedding"] == v1["embedding"]
+    assert features.get_default_features_config() == v1
+    assert features.get_features_config("v2") == v2
+    copied = features.get_features_config("v2")
+    copied["bm25"]["k1"] = 99.0
+    assert features.get_features_config("v2")["bm25"]["k1"] == v2["bm25"]["k1"]
+    sections = embedding.build_model_sections(
+        offers, taxonomy=tax, config=v2, backend="pure"
+    )
+    assert sections["features_version"] == "v2"
+    assert sections["embedding_dim"] == v2["embedding"]["dim"]
+    assert sections["model"]["bm25"]["k1"] == v2["bm25"]["k1"]
+    repeat = embedding.build_model_sections(
+        offers, taxonomy=tax, config=v2, backend="pure"
+    )
+    assert _canonical_json(sections) == _canonical_json(repeat)
+    assert sections["model"] == embedding.build_model_sections(
+        offers, taxonomy=tax, config=v1, backend="pure"
+    )["model"]
+
+
+def test_embedding_features_versioned_loader_rejects_mismatches(tmp_path):
+    v2 = features.load_features_config(CONFIG_DIR, "v2")
+    mismatch = tmp_path / "mismatch"
+    mismatch.mkdir()
+    (mismatch / "features_v1.json").write_text(
+        json.dumps(v2, ensure_ascii=False), encoding="utf-8"
+    )
+    with pytest.raises(features.FeaturesError):
+        features.load_features_config(mismatch)
+    with pytest.raises(features.FeaturesError):
+        features.load_features_config(mismatch, "v2")
+    with pytest.raises(features.FeaturesError):
+        features.load_features_config(CONFIG_DIR, "v3")
+    with pytest.raises(features.FeaturesError):
+        features.get_features_config("v3")
+
+
+def test_embedding_dim8_variant_is_reproducible_and_numpy_parity(offers, tax):
+    pytest.importorskip("numpy")
+    variant = copy.deepcopy(features.load_features_config(CONFIG_DIR))
+    variant["embedding"]["dim"] = 8
+    assert features.validate_features_config(variant) == []
+    pure = embedding.build_embeddings(
+        offers, taxonomy=tax, config=variant, backend="pure"
+    )
+    repeat = embedding.build_embeddings(
+        offers, taxonomy=tax, config=variant, backend="pure"
+    )
+    numpy_result = embedding.build_embeddings(
+        offers, taxonomy=tax, config=variant, backend="numpy"
+    )
+    assert pure["embedding_dim"] == 8
+    assert _canonical_json(pure) == _canonical_json(repeat)
+    assert numpy_result["embeddings"] == pure["embeddings"]
+    assert all(len(row) == 8 for row in pure["embeddings"]["skill"])
+    assert all(len(row) == 8 for row in pure["embeddings"]["role"])

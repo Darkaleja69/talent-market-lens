@@ -1175,7 +1175,8 @@ def test_hybrid_filter_config_validation_rejects_invalid_retrieval_config(
     copied["default_top_n"] = 99
     assert retrieval.get_default_retrieval_config()["default_top_n"] == 10
     invalid_variants = [
-        {"retrieval_version": "retrieval_v2"},
+        # v2 is a supported version since T-15; v3 is not.
+        {"retrieval_version": "retrieval_v3"},
         {"fusion_method": "max"},
         {"weights": {"bm25": 0, "vector": 0}},
         {"weights": {"bm25": -1, "vector": 1}},
@@ -1224,7 +1225,8 @@ def test_ranking_config_validation_rejects_invalid_rerank_config(
     assert ranking.get_default_rerank_config()["top_k"] == 5
     assert rerank_config["top_k"] == 5
     invalid_variants = [
-        {"rerank_version": "rerank_v2"},
+        # v2 is a supported version since T-15; v3 is not.
+        {"rerank_version": "rerank_v3"},
         {"top_k": 0},
         {"neutral_component": 1.5},
         {"freshness_half_life_days": 0},
@@ -1712,3 +1714,183 @@ def test_ranking_artifact_fixture_and_bare_model_are_compatible(
         schema.validate_recommendation(item) == []
         for item in bare_report["recommendations"]
     )
+
+
+# --- Versioned v2 retrieval/rerank and IDF skill weighting (T-15) ----------
+def test_hybrid_ranking_idf_skill_weighting_formula_and_parity(
+    artifact, ae_query, retrieval_config
+):
+    cfg = copy.deepcopy(retrieval_config)
+    cfg["skill_weighting"] = "idf"
+    assert retrieval.validate_retrieval_config(cfg) == []
+    assert retrieval.validate_retrieval_config(
+        {**retrieval_config, "retrieval_version": "retrieval_v2", "skill_weighting": "idf"}
+    ) == []
+    tables = retrieval.model_tables(artifact)
+    known = sorted(
+        {
+            item["skill"]
+            for item in ae_query["skills"]
+            if item["skill"] in tables["skill_index"]
+        },
+        key=lambda name: tables["skill_index"][name],
+    )
+    assert known
+    weights = retrieval.idf_skill_weights(tables, known)
+    assert set(weights) == set(known)
+    for skill in known:
+        assert weights[skill] == tables["bm25"]["idf"].get(skill, 1.0)
+    trimmed = {
+        "skill_index": {"Python": 0, "SQL": 1},
+        "bm25": {"idf": {"Python": 2.5}},
+        "skill_vectors": [(1.0, 0.0), (0.0, 1.0)],
+    }
+    assert retrieval.idf_skill_weights(trimmed, ["SQL", "Python", "Unknown"]) == {
+        "Python": 2.5,
+        "SQL": 1.0,
+    }
+    assert retrieval.build_query_vector(tables, known, weights) != retrieval.build_query_vector(
+        tables, known
+    )
+    weighted = retrieval.retrieve(artifact, ae_query, config=cfg, top_n=16, backend="pure")
+    uniform = retrieval.retrieve(artifact, ae_query, top_n=16, backend="pure")
+    assert weighted.retrieval_version == "retrieval_v1"
+    assert weighted.fusion_method == "weighted_sum"
+    assert weighted.abstained is False
+    w_bm25 = tables["ranking_weights"]["bm25"]
+    w_vector = tables["ranking_weights"]["vector"]
+    query_vector = retrieval.build_query_vector(tables, known, weights)
+    profiles = {profile.job_id: profile for profile in retrieval.offers_from_artifact(artifact)}
+    for candidate in weighted.candidates[:5]:
+        profile = profiles[candidate["job_id"]]
+        raw_bm25 = features.bm25_score(
+            known,
+            features.offer_tokens(profile),
+            tables["bm25"],
+            query_weights=weights,
+        )
+        bm25_component = raw_bm25 / (1.0 + raw_bm25) if raw_bm25 > 0.0 else 0.0
+        cosine = retrieval.cosine_similarity(
+            query_vector, retrieval._offer_vector(tables, profile)
+        )
+        vector_component = max(0.0, cosine)
+        hybrid = w_bm25 * bm25_component + w_vector * vector_component
+        assert candidate["bm25_raw"] == _round6(raw_bm25)
+        assert candidate["bm25_component"] == _round6(bm25_component)
+        assert candidate["vector_similarity"] == _round6(cosine)
+        assert candidate["hybrid_score"] == _round6(hybrid)
+    scores = [item["hybrid_score"] for item in weighted.candidates]
+    assert scores == sorted(scores, reverse=True)
+    assert contract.canonical_json_bytes(weighted.to_dict()) != contract.canonical_json_bytes(
+        uniform.to_dict()
+    )
+    repeat = retrieval.retrieve(artifact, ae_query, config=cfg, top_n=16, backend="pure")
+    assert contract.canonical_json_bytes(repeat.to_dict()) == contract.canonical_json_bytes(
+        weighted.to_dict()
+    )
+    pytest.importorskip("numpy")
+    numpy_result = retrieval.retrieve(
+        artifact, ae_query, config=cfg, top_n=16, backend="numpy"
+    )
+    assert contract.canonical_json_bytes(
+        numpy_result.to_dict()
+    ) == contract.canonical_json_bytes(weighted.to_dict())
+    assert retrieval.get_default_retrieval_config()["skill_weighting"] == "uniform"
+    with pytest.raises(retrieval.RetrievalError):
+        retrieval.build_query_vector(tables, known, {"Python": -1.0})
+
+
+def test_ranking_v2_configs_validate_and_rerank_deterministically(
+    artifact, ae_query, retrieval_config, rerank_config
+):
+    retrieval_v2 = retrieval.load_retrieval_config(CONFIG_DIR, "retrieval_v2")
+    rerank_v2 = ranking.load_rerank_config(CONFIG_DIR, "rerank_v2")
+    assert retrieval.validate_retrieval_config(retrieval_v2) == []
+    assert ranking.validate_rerank_config(rerank_v2) == []
+    assert retrieval_v2["retrieval_version"] == "retrieval_v2"
+    assert rerank_v2["rerank_version"] == "rerank_v2"
+    # v1 stays the default and is untouched.
+    assert retrieval.get_default_retrieval_config() == retrieval_config
+    assert ranking.get_default_rerank_config() == rerank_config
+    assert retrieval.get_retrieval_config("retrieval_v2") == retrieval_v2
+    assert ranking.get_rerank_config("rerank_v2") == rerank_v2
+    # The v2 bundle keeps the v1 retrieval baseline and selects calibrated
+    # rerank weights; the rest of the rerank parameters stay untouched.
+    for key in retrieval_config:
+        if key != "retrieval_version":
+            assert retrieval_v2[key] == retrieval_config[key]
+    assert rerank_v2["weights"] != rerank_config["weights"]
+    for key in ("top_k", "neutral_component", "freshness_half_life_days", "seniority_bands"):
+        assert rerank_v2[key] == rerank_config[key]
+    positive_total = sum(
+        value for key, value in rerank_v2["weights"].items() if key != "skills_missing"
+    )
+    assert positive_total == pytest.approx(1.0, abs=1e-9)
+    assert rerank_v2["weights"]["skills_missing"] <= 0
+    result = retrieval.retrieve(artifact, ae_query, config=retrieval_v2, top_n=16, backend="pure")
+    ranked = ranking.rerank(artifact, ae_query, result, config=rerank_v2, backend="pure")
+    assert ranked.abstained is False
+    assert ranked.rerank_version == "rerank_v2"
+    assert ranked.retrieval_version == "retrieval_v2"
+    assert ranked.top_k == rerank_v2["top_k"]
+    assert ranked.recommendations
+    for record in ranked.recommendations:
+        assert schema.validate_recommendation(record) == []
+        assert record["score_breakdown"]["version"] == "rerank_v2"
+    repeat_retrieval = retrieval.retrieve(
+        artifact, ae_query, config=retrieval_v2, top_n=16, backend="pure"
+    )
+    repeat_ranked = ranking.rerank(
+        artifact, ae_query, repeat_retrieval, config=rerank_v2, backend="pure"
+    )
+    assert contract.canonical_json_bytes(ranked.to_dict()) == contract.canonical_json_bytes(
+        repeat_ranked.to_dict()
+    )
+    pytest.importorskip("numpy")
+    numpy_retrieval = retrieval.retrieve(
+        artifact, ae_query, config=retrieval_v2, top_n=16, backend="numpy"
+    )
+    numpy_ranked = ranking.rerank(
+        artifact, ae_query, numpy_retrieval, config=rerank_v2, backend="numpy"
+    )
+    assert contract.canonical_json_bytes(
+        numpy_retrieval.to_dict()
+    ) == contract.canonical_json_bytes(result.to_dict())
+    assert contract.canonical_json_bytes(numpy_ranked.to_dict()) == contract.canonical_json_bytes(
+        ranked.to_dict()
+    )
+
+
+def test_hybrid_filter_versioned_config_loader_rejects_mismatches(
+    tmp_path, retrieval_config, rerank_config
+):
+    with pytest.raises(retrieval.RetrievalError):
+        retrieval.load_retrieval_config(CONFIG_DIR, "retrieval_v3")
+    with pytest.raises(retrieval.RetrievalError):
+        retrieval.get_retrieval_config("retrieval_v3")
+    with pytest.raises(ranking.RankingError):
+        ranking.load_rerank_config(CONFIG_DIR, "rerank_v3")
+    with pytest.raises(ranking.RankingError):
+        ranking.get_rerank_config("rerank_v3")
+    v2_retrieval = copy.deepcopy(retrieval_config)
+    v2_retrieval["retrieval_version"] = "retrieval_v2"
+    mismatch = tmp_path / "retrieval"
+    mismatch.mkdir()
+    (mismatch / "retrieval_v1.json").write_text(
+        json.dumps(v2_retrieval, ensure_ascii=False), encoding="utf-8"
+    )
+    with pytest.raises(retrieval.RetrievalError):
+        retrieval.load_retrieval_config(mismatch)
+    with pytest.raises(retrieval.RetrievalError):
+        retrieval.load_retrieval_config(mismatch, "retrieval_v2")
+    v2_rerank = copy.deepcopy(rerank_config)
+    v2_rerank["rerank_version"] = "rerank_v2"
+    mismatch_rerank = tmp_path / "rerank"
+    mismatch_rerank.mkdir()
+    (mismatch_rerank / "rerank_v1.json").write_text(
+        json.dumps(v2_rerank, ensure_ascii=False), encoding="utf-8"
+    )
+    with pytest.raises(ranking.RankingError):
+        ranking.load_rerank_config(mismatch_rerank)
+    with pytest.raises(ranking.RankingError):
+        ranking.load_rerank_config(mismatch_rerank, "rerank_v2")

@@ -1,0 +1,9 @@
+{
+  "retrieval_version": "retrieval_v2",
+  "fusion_method": "weighted_sum",
+  "weights": null,
+  "rrf_k": 60,
+  "min_hybrid_score": 0.005,
+  "default_top_n": 10,
+  "skill_weighting": "uniform"
+}

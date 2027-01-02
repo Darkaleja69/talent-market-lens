@@ -601,7 +601,7 @@
   - **Evidencia:** `evidence/t14-corpus-bank.md`. **Coste: 0 €** (offline, sin
     red). **Estimación:** 4–6 h.
 
-- [ ] **T-15 — Mejora de retrieval, ranking y embeddings con split calibración/validación/test**
+- [x] **T-15 — Mejora de retrieval, ranking y embeddings con split calibración/validación/test**
   - **Objetivo:** subir precision/recall/MRR/nDCG y calidad del ranking con
     configuraciones versionadas, sin cajas negras ni sobreajuste al test.
   - **Qué se hace y qué aprende:**

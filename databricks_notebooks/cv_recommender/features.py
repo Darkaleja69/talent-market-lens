@@ -24,7 +24,10 @@ from cv_recommender import contract, schema
 from cv_recommender.taxonomy import TAXONOMY_VERSION, Taxonomy, get_default_taxonomy
 
 FEATURES_VERSION = "v1"
-FEATURES_CONFIG_FILENAME = "features_v1.json"
+# Versioned features configs supported by the loaders (v1 stays the default).
+FEATURES_VERSIONS = ("v1", "v2")
+FEATURES_CONFIG_FILENAMES = {"v1": "features_v1.json", "v2": "features_v2.json"}
+FEATURES_CONFIG_FILENAME = FEATURES_CONFIG_FILENAMES[FEATURES_VERSION]
 CONFIG_DIR = Path(__file__).resolve().parent / "config"
 MAX_VOCAB_LABEL_LENGTH = 80
 
@@ -146,8 +149,10 @@ def validate_features_config(payload: Any, source: str = FEATURES_CONFIG_FILENAM
     for key in payload:
         if key not in allowed:
             errors.append(f"{source}.{key}: campo no permitido")
-    if "features_version" in payload and payload["features_version"] != FEATURES_VERSION:
-        errors.append(f"{source}.features_version: debe ser '{FEATURES_VERSION}'")
+    if "features_version" in payload and payload["features_version"] not in FEATURES_VERSIONS:
+        errors.append(
+            f"{source}.features_version: debe ser uno de {', '.join(FEATURES_VERSIONS)}"
+        )
     if "taxonomy_version" in payload and payload["taxonomy_version"] != TAXONOMY_VERSION:
         errors.append(f"{source}.taxonomy_version: debe ser '{TAXONOMY_VERSION}'")
     if "bm25" in payload:
@@ -157,10 +162,20 @@ def validate_features_config(payload: Any, source: str = FEATURES_CONFIG_FILENAM
     return errors
 
 
-def load_features_config(config_dir: Path | str | None = None) -> dict:
-    """Load and validate ``features_v1.json`` using strict JSON parsing."""
+def load_features_config(
+    config_dir: Path | str | None = None, features_version: str = FEATURES_VERSION
+) -> dict:
+    """Load and validate ``features_v1.json``/``features_v2.json`` strictly.
+
+    The default version stays ``v1``; an explicit ``features_version`` selects
+    the matching versioned file and requires the payload to declare it.
+    """
+    if features_version not in FEATURES_VERSIONS:
+        raise FeaturesError(
+            "features_version no soportada: usa " + " o ".join(FEATURES_VERSIONS)
+        )
     base = Path(config_dir) if config_dir is not None else CONFIG_DIR
-    path = base / FEATURES_CONFIG_FILENAME
+    path = base / FEATURES_CONFIG_FILENAMES[features_version]
     try:
         text = path.read_text(encoding="utf-8-sig")
     except OSError as exc:
@@ -179,17 +194,31 @@ def load_features_config(config_dir: Path | str | None = None) -> dict:
     errors = validate_features_config(payload, path.name)
     if errors:
         raise FeaturesError("; ".join(errors))
+    if payload["features_version"] != features_version:
+        raise FeaturesError(
+            f"{path.name}.features_version: el fichero declara "
+            f"'{payload['features_version']}' y se esperaba '{features_version}'"
+        )
     return payload
 
 
-@functools.lru_cache(maxsize=1)
-def _bundled_features_config() -> dict:
-    return load_features_config(CONFIG_DIR)
+@functools.lru_cache(maxsize=len(FEATURES_VERSIONS))
+def _bundled_features_config(features_version: str = FEATURES_VERSION) -> dict:
+    return load_features_config(CONFIG_DIR, features_version)
 
 
 def get_default_features_config() -> dict:
-    """Return an independent copy of the bundled features configuration."""
-    return copy.deepcopy(_bundled_features_config())
+    """Return an independent copy of the bundled v1 features configuration."""
+    return copy.deepcopy(_bundled_features_config(FEATURES_VERSION))
+
+
+def get_features_config(features_version: str = FEATURES_VERSION) -> dict:
+    """Return an independent copy of the bundled configuration for a version."""
+    if features_version not in FEATURES_VERSIONS:
+        raise FeaturesError(
+            "features_version no soportada: usa " + " o ".join(FEATURES_VERSIONS)
+        )
+    return copy.deepcopy(_bundled_features_config(features_version))
 
 
 def _resolve_config(config: dict | None) -> dict:
@@ -435,8 +464,14 @@ def bm25_score(
     query_tokens: Sequence[str],
     document_tokens: Sequence[str],
     stats: Mapping[str, Any],
+    query_weights: Mapping[str, float] | None = None,
 ) -> float:
-    """Score a tokenized document against query tokens with BM25."""
+    """Score a tokenized document against query tokens with BM25.
+
+    ``query_weights`` optionally multiplies each query token contribution by a
+    finite non-negative weight (absent or ``None`` means uniform weight 1.0),
+    used by the ``idf`` skill weighting of ``retrieval.py``.
+    """
     if not isinstance(stats, Mapping):
         raise TypeError("stats debe ser un objeto de estadísticas BM25")
     try:
@@ -448,6 +483,8 @@ def bm25_score(
         raise FeaturesError("stats BM25 inválido: faltan idf, avg_len, k1 o b") from None
     if not isinstance(idf, Mapping):
         raise FeaturesError("stats BM25 inválido: idf debe ser un mapa")
+    if query_weights is not None and not isinstance(query_weights, Mapping):
+        raise FeaturesError("query_weights debe ser un mapa token -> peso")
     query = list(query_tokens)
     document = list(document_tokens)
     if not query or not document or avg_len <= 0:
@@ -467,7 +504,13 @@ def bm25_score(
         denominator = tf + k1 * (1.0 - b + b * doc_len / avg_len)
         if denominator <= 0:
             continue
-        score += float(idf_value) * (tf * (k1 + 1.0)) / denominator
+        weight = 1.0
+        if query_weights is not None and token in query_weights:
+            weight = query_weights[token]
+            if not schema.is_number(weight) or weight < 0:
+                raise FeaturesError("query_weights inválido: los pesos deben ser finitos >= 0")
+            weight = float(weight)
+        score += weight * float(idf_value) * (tf * (k1 + 1.0)) / denominator
     return float(score)
 
 

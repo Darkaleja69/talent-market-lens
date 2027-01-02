@@ -585,7 +585,8 @@ def test_ranking_config_version_validation(ranking_config, tmp_path):
         None,
         {},
         {"ranking_version": "ranking_v1"},
-        {"ranking_version": "ranking_v2", "weights": {"bm25": 0.6, "vector": 0.4}},
+        # ranking_v2 is supported since T-15; ranking_v3 is not.
+        {"ranking_version": "ranking_v3", "weights": {"bm25": 0.6, "vector": 0.4}},
         {"ranking_version": "ranking_v1", "weights": {"bm25": -1, "vector": 0.4}},
         {"ranking_version": "ranking_v1", "weights": {"bm25": 0, "vector": 0}},
         {"ranking_version": "ranking_v1", "weights": {"bm25": 0.6}},

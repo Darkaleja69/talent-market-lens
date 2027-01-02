@@ -23,11 +23,13 @@ from typing import Any, Mapping, Sequence
 from cv_recommender import contract, evaluate, features, schema
 
 RETRIEVAL_VERSION = "retrieval_v1"
-RETRIEVAL_CONFIG_FILENAME = "retrieval_v1.json"
+# Versioned retrieval configs supported by the loaders (v1 stays the default).
+RETRIEVAL_VERSIONS = ("retrieval_v1", "retrieval_v2")
+RETRIEVAL_CONFIG_FILENAME = RETRIEVAL_VERSION + ".json"
 CONFIG_DIR = Path(__file__).resolve().parent / "config"
 SUPPORTED_BACKENDS = ("pure", "numpy", "auto")
 SUPPORTED_FUSION_METHODS = ("weighted_sum", "rrf")
-SUPPORTED_SKILL_WEIGHTINGS = ("uniform",)
+SUPPORTED_SKILL_WEIGHTINGS = ("uniform", "idf")
 SCORE_DIGITS = 6
 _FILTER_KEYS = ("country", "work_mode", "seniority", "min_salary_eur")
 _CATEGORICAL_FILTERS = ("country", "work_mode", "seniority")
@@ -99,8 +101,10 @@ def validate_retrieval_config(
     for key in payload:
         if key not in required:
             errors.append(f"{source}.{key}: campo no permitido")
-    if "retrieval_version" in payload and payload["retrieval_version"] != RETRIEVAL_VERSION:
-        errors.append(f"{source}.retrieval_version: debe ser '{RETRIEVAL_VERSION}'")
+    if "retrieval_version" in payload and payload["retrieval_version"] not in RETRIEVAL_VERSIONS:
+        errors.append(
+            f"{source}.retrieval_version: debe ser uno de {', '.join(RETRIEVAL_VERSIONS)}"
+        )
     if "fusion_method" in payload and payload["fusion_method"] not in SUPPORTED_FUSION_METHODS:
         errors.append(
             f"{source}.fusion_method: debe ser uno de {', '.join(SUPPORTED_FUSION_METHODS)}"
@@ -122,15 +126,26 @@ def validate_retrieval_config(
     if "skill_weighting" in payload:
         if payload["skill_weighting"] not in SUPPORTED_SKILL_WEIGHTINGS:
             errors.append(
-                f"{source}.skill_weighting: debe ser '{SUPPORTED_SKILL_WEIGHTINGS[0]}'"
+                f"{source}.skill_weighting: debe ser uno de "
+                + ", ".join(SUPPORTED_SKILL_WEIGHTINGS)
             )
     return errors
 
 
-def load_retrieval_config(config_dir: Path | str | None = None) -> dict:
-    """Load and validate ``retrieval_v1.json`` using strict JSON parsing."""
+def load_retrieval_config(
+    config_dir: Path | str | None = None, retrieval_version: str = RETRIEVAL_VERSION
+) -> dict:
+    """Load and validate a versioned retrieval config using strict JSON parsing.
+
+    The default stays ``retrieval_v1.json``; an explicit ``retrieval_version``
+    selects ``<version>.json`` and requires the payload to declare it.
+    """
+    if retrieval_version not in RETRIEVAL_VERSIONS:
+        raise RetrievalError(
+            "retrieval_version no soportada: usa " + " o ".join(RETRIEVAL_VERSIONS)
+        )
     base = Path(config_dir) if config_dir is not None else CONFIG_DIR
-    path = base / RETRIEVAL_CONFIG_FILENAME
+    path = base / f"{retrieval_version}.json"
     try:
         text = path.read_text(encoding="utf-8-sig")
     except OSError as exc:
@@ -143,17 +158,31 @@ def load_retrieval_config(config_dir: Path | str | None = None) -> dict:
     errors = validate_retrieval_config(payload, path.name)
     if errors:
         raise RetrievalError("; ".join(errors))
+    if payload["retrieval_version"] != retrieval_version:
+        raise RetrievalError(
+            f"{path.name}.retrieval_version: el fichero declara "
+            f"'{payload['retrieval_version']}' y se esperaba '{retrieval_version}'"
+        )
     return payload
 
 
-@functools.lru_cache(maxsize=1)
-def _bundled_retrieval_config() -> dict:
-    return load_retrieval_config(CONFIG_DIR)
+@functools.lru_cache(maxsize=len(RETRIEVAL_VERSIONS))
+def _bundled_retrieval_config(retrieval_version: str = RETRIEVAL_VERSION) -> dict:
+    return load_retrieval_config(CONFIG_DIR, retrieval_version)
 
 
 def get_default_retrieval_config() -> dict:
-    """Return an independent copy of the bundled retrieval configuration."""
-    return copy.deepcopy(_bundled_retrieval_config())
+    """Return an independent copy of the bundled v1 retrieval configuration."""
+    return copy.deepcopy(_bundled_retrieval_config(RETRIEVAL_VERSION))
+
+
+def get_retrieval_config(retrieval_version: str = RETRIEVAL_VERSION) -> dict:
+    """Return an independent copy of the bundled retrieval config for a version."""
+    if retrieval_version not in RETRIEVAL_VERSIONS:
+        raise RetrievalError(
+            "retrieval_version no soportada: usa " + " o ".join(RETRIEVAL_VERSIONS)
+        )
+    return copy.deepcopy(_bundled_retrieval_config(retrieval_version))
 
 
 def resolve_retrieval_config(config: Mapping[str, Any] | None = None) -> dict:
@@ -440,12 +469,17 @@ def coerce_cv_query(query: Any) -> schema.CvQuery:
 
 # --- Query vectors and vector similarity ----------------------------------
 def build_query_vector(
-    tables: Mapping[str, Any], skills: Sequence[str]
+    tables: Mapping[str, Any],
+    skills: Sequence[str],
+    skill_weights: Mapping[str, float] | None = None,
 ) -> tuple[float, ...] | None:
-    """Uniform mean of the skill embedding rows of known query skills.
+    """Mean of the skill embedding rows of known query skills.
 
-    Known skills are processed in ``skill_vocab`` order so the floating-point
-    sum is independent of input order. Unknown skills are ignored.
+    The default is the uniform mean; ``skill_weights`` (finite weights >= 0)
+    gives the weighted mean used by ``skill_weighting="idf"``. Known skills are
+    processed in ``skill_vocab`` order so the floating-point sum is independent
+    of input order. Unknown skills are ignored; ``None`` is returned when no
+    weighted known skill remains.
     """
     skill_index = tables["skill_index"]
     vectors = tables["skill_vectors"]
@@ -457,12 +491,43 @@ def build_query_vector(
         return None
     dim = len(vectors[0])
     sums = [0.0] * dim
+    total_weight = 0.0
     for skill in selected:
+        weight = 1.0
+        if skill_weights is not None and skill in skill_weights:
+            weight = skill_weights[skill]
+            if not schema.is_number(weight) or weight < 0:
+                raise RetrievalError(
+                    "pesos de skill inválidos: deben ser números finitos >= 0"
+                )
+            weight = float(weight)
+        if weight <= 0.0:
+            continue
         vector = vectors[skill_index[skill]]
         for index, value in enumerate(vector):
-            sums[index] += value
-    count = float(len(selected))
-    return tuple(total / count for total in sums)
+            sums[index] += weight * value
+        total_weight += weight
+    if total_weight <= 0.0:
+        return None
+    return tuple(total / total_weight for total in sums)
+
+
+def idf_skill_weights(
+    tables: Mapping[str, Any], skills: Sequence[str]
+) -> dict[str, float]:
+    """Deterministic IDF weights for known query skills (fallback 1.0).
+
+    A skill without an entry in the artifact ``model.bm25.idf`` map (no offer
+    carries it) keeps the neutral weight ``1.0``; skills are processed in
+    ``skill_vocab`` order and unknown skills are ignored.
+    """
+    skill_index = tables["skill_index"]
+    idf = tables["bm25"]["idf"]
+    ordered = sorted(
+        {skill for skill in skills if isinstance(skill, str) and skill in skill_index},
+        key=lambda skill: skill_index[skill],
+    )
+    return {skill: float(idf.get(skill, 1.0)) for skill in ordered}
 
 
 def _offer_vector(
@@ -814,6 +879,13 @@ def retrieve(
     scale (``w_bm25 + w_vector`` or ``(w_bm25 + w_vector) / (rrf_k + 1)``),
     clamped to ``[0, 1]``. Candidates sort by ``(-hybrid_score, job_id)`` and
     abstain when the best score is below ``min_hybrid_score``.
+
+    ``skill_weighting="idf"`` (v2) weights each known query skill by its
+    artifact BM25 ``idf`` value (missing entry -> ``1.0``) in the query vector
+    (weighted mean) and in the BM25 query token contribution; categorical
+    preference tokens keep weight ``1.0``. ``skill_weighting="uniform"`` (v1
+    default) keeps the unweighted behaviour. ``ranking.rerank`` always uses the
+    uniform CV skill centroid for its ``role`` component.
     """
     cfg = resolve_retrieval_config(config)
     if top_n is None:
@@ -872,7 +944,12 @@ def retrieve(
     weight_bm25 = float(weights["bm25"])
     weight_vector = float(weights["vector"])
 
-    query_vector = build_query_vector(tables, known_skills)
+    skill_weighting = cfg["skill_weighting"]
+    if skill_weighting == "idf":
+        skill_weights: dict[str, float] | None = idf_skill_weights(tables, known_skills)
+    else:
+        skill_weights = None
+    query_vector = build_query_vector(tables, known_skills, skill_weights)
     offer_vectors = [_offer_vector(tables, profile) for profile in eligible]
     if resolved_backend == "numpy" and np_mod is not None:
         cosines = _cosines_numpy(np_mod, query_vector, offer_vectors)
@@ -887,7 +964,10 @@ def retrieve(
         try:
             document_tokens = features.offer_tokens(profile)
             raw_bm25 = features.bm25_score(
-                query_tokens, document_tokens, tables["bm25"]
+                query_tokens,
+                document_tokens,
+                tables["bm25"],
+                query_weights=skill_weights,
             )
         except features.FeaturesError as exc:
             raise RetrievalError(str(exc)) from None

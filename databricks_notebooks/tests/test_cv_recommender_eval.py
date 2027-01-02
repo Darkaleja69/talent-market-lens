@@ -3335,3 +3335,777 @@ def test_eval_leakage_flags_are_derived_from_holdout_records(
     leaked_records = leaked.details["holdout"]["queries"]
     assert any(record["origin_in_ranking"] is True for record in leaked_records)
     assert all(record["origin_excluded"] is True for record in leaked_records)
+
+
+# --- Calibration harness (T-15) --------------------------------------------
+CALIBRATION_OFFER_FIELDS = (
+    "job_id",
+    "role_category",
+    "skills",
+    "seniority",
+    "country",
+    "work_mode",
+    "salary_min_eur",
+    "salary_max_eur",
+)
+
+
+def _write_calibration_corpus(directory, offers, data_date="2026-12-16"):
+    directory.mkdir(parents=True, exist_ok=True)
+    lines = [
+        json.dumps(
+            {key: offer[key] for key in CALIBRATION_OFFER_FIELDS if key in offer},
+            sort_keys=True,
+            separators=(",", ":"),
+            ensure_ascii=False,
+            allow_nan=False,
+        )
+        for offer in offers
+    ]
+    payload = "\n".join(lines) + "\n"
+    (directory / "profiles.jsonl").write_text(payload, encoding="utf-8", newline="\n")
+    manifest = {
+        "corpus_version": "tmp_calibration_corpus",
+        "data_date": data_date,
+        "profiles": len(offers),
+        "profiles_sha256": hashlib.sha256(payload.encode("utf-8")).hexdigest(),
+    }
+    (directory / "manifest.json").write_text(
+        json.dumps(manifest, indent=2) + "\n", encoding="utf-8", newline="\n"
+    )
+    return directory
+
+
+def _calibration_case(
+    identifier,
+    cv_text,
+    split,
+    tax,
+    *,
+    role="Data Engineer",
+    country="Spain",
+    style="prose",
+    language="en",
+    mismatch=False,
+):
+    extracted = sorted(extract_cv(cv_text, tax).skill_names)
+    expected = ["Excel"] if mismatch else extracted
+    return {
+        "id": identifier,
+        "text": cv_text,
+        "entry": {
+            "id": identifier,
+            "split": split,
+            "language": language,
+            "style": style,
+            "kind": "signal",
+            "expected_role": role,
+            "expected_seniority": "Mid-Senior",
+            "expected_country": country,
+            "expected_skills": expected,
+            "expected_abstention": False,
+            "years_experience": 4,
+        },
+    }
+
+
+def _write_calibration_bank(directory, cases):
+    directory.mkdir(parents=True, exist_ok=True)
+    lines = [
+        json.dumps(
+            {"content": case["text"], "id": case["id"]},
+            sort_keys=True,
+            separators=(",", ":"),
+            ensure_ascii=False,
+        )
+        for case in cases
+    ]
+    (directory / "cvs.jsonl").write_text(
+        "\n".join(lines) + "\n", encoding="utf-8", newline="\n"
+    )
+    manifest = {
+        "bank_version": "tmp_calibration_bank",
+        "holdout_seed": 20261227,
+        "cases": [copy.deepcopy(case["entry"]) for case in cases],
+        "eval_splits": ["calibration", "validation"],
+        "relevance_rule": "skills_role_bounded_v1",
+        "cvs_file": "cvs.jsonl",
+        "taxonomy_version": "v1",
+    }
+    (directory / "manifest.json").write_text(
+        json.dumps(manifest, indent=2, ensure_ascii=False) + "\n",
+        encoding="utf-8",
+        newline="\n",
+    )
+    return directory
+
+
+def _tiny_calibration_grid(
+    candidate_ids=("baseline_v1", "weighted_sum_70_30", "rerank_skills_heavy"),
+    grid_version="calibration_grid_v2",
+):
+    grid = copy.deepcopy(
+        evaluate.load_calibration_grid(CONFIG_DIR, grid_version=grid_version)
+    )
+    by_id = {candidate["id"]: candidate for candidate in grid["candidates"]}
+    grid["candidates"] = [
+        copy.deepcopy(by_id[candidate_id]) for candidate_id in candidate_ids
+    ]
+    grid["budget"] = {
+        "max_candidates": 5,
+        "max_feature_variants": 1,
+        "max_validation_candidates": 2,
+    }
+    grid["selection"]["max_validation_candidates"] = 2
+    grid["selection"]["min_segment_n"] = 1
+    return grid
+
+
+def _calibration_fixture(tmp_path, tax, offers):
+    corpus_dir = _write_calibration_corpus(tmp_path / "corpus", offers)
+    cases = [
+        _calibration_case(
+            "cal-a",
+            "Python SQL Spark Databricks Airflow ETL Azure Docker",
+            "calibration",
+            tax,
+            country="Spain",
+        ),
+        _calibration_case(
+            "cal-b",
+            "Python SQL Spark Airflow",
+            "calibration",
+            tax,
+            country="Ireland",
+            style="bullets",
+        ),
+        _calibration_case(
+            "val-a",
+            "Python SQL Spark Linux Terraform",
+            "validation",
+            tax,
+            country="Spain",
+            style="short",
+        ),
+        _calibration_case(
+            "val-b",
+            "Python SQL Spark Azure CI/CD",
+            "validation",
+            tax,
+            country="Ireland",
+            style="long",
+        ),
+        _calibration_case(
+            "test-reserved-a",
+            "RESERVED TEST SPLIT PYTHON",
+            "test",
+            tax,
+            mismatch=True,
+        ),
+        _calibration_case(
+            "test-reserved-b",
+            "RESERVED TEST SPLIT SQL",
+            "test",
+            tax,
+            mismatch=True,
+        ),
+    ]
+    bank_dir = _write_calibration_bank(tmp_path / "bank", cases)
+    grid = _tiny_calibration_grid()
+    grid_path = tmp_path / "grid.json"
+    _write_json(grid_path, grid)
+    return corpus_dir, bank_dir, grid_path, grid
+
+
+def _calibration_summary_fixture(metrics=None, holdout=None, segment_overrides=None):
+    base_metrics = {
+        "recall_at_10": 0.9,
+        "precision_at_5": 0.5,
+        "mrr": 0.9,
+        "ndcg_at_10": 0.9,
+        "skill_coverage": 0.8,
+        "unknown_skill_rate": 0.1,
+        "abstention_accuracy": 1.0,
+    }
+    base_metrics.update(metrics or {})
+    holdout_block = {
+        "recall_at_10": 0.8,
+        "hidden_skill_recovery_at_5": 0.8,
+        "leakage_free": True,
+        "origin_excluded": True,
+    }
+    holdout_block.update(holdout or {})
+
+    def bucket(value, n=25):
+        return {
+            "n": n,
+            "metrics": {
+                name: {"value": value, "ci_low": value, "ci_high": value}
+                for name in evaluate.SEGMENT_METRIC_KEYS
+            },
+        }
+
+    segment_metrics = {
+        "language": {"en": bucket(0.8), "es": bucket(0.8)},
+        "role": {"Data Engineer": bucket(0.8)},
+        "seniority": {"Mid-Senior": bucket(0.8)},
+        "style": {"prose": bucket(0.8)},
+    }
+    for (field, value), (score_value, n) in (segment_overrides or {}).items():
+        segment_metrics.setdefault(field, {})[value] = bucket(score_value, n)
+    return {
+        "metrics": base_metrics,
+        "holdout": holdout_block,
+        "segment_metrics": segment_metrics,
+        "queries": {},
+        "score": 0.8,
+    }
+
+
+def _fake_calibration_outcome(split, quality):
+    metrics = {
+        "recall_at_10": quality,
+        "precision_at_5": quality,
+        "mrr": quality,
+        "ndcg_at_10": quality,
+        "skill_coverage": 0.8,
+        "unknown_skill_rate": 0.1,
+        "abstention_accuracy": 1.0,
+    }
+
+    def bucket():
+        return {
+            "n": 30,
+            "metrics": {
+                name: {"value": quality, "ci_low": quality, "ci_high": quality}
+                for name in evaluate.SEGMENT_METRIC_KEYS
+            },
+        }
+
+    return {
+        "metrics": metrics,
+        "details": {
+            "evaluation_version": evaluate.EVALUATION_VERSION,
+            "cases_total": 2,
+            "cases_signal": 2,
+            "signal_queries": 2,
+            "holdout_queries": 1,
+            "skipped_no_relevant": {"bank": 0, "holdout": 0},
+            "splits": {
+                "available": {"calibration": 2, "validation": 2, "test": 0},
+                "selected": [split],
+            },
+        },
+        "holdout_metrics": {
+            "queries": 1,
+            "queries_total": 1,
+            "queries_skipped_no_relevant": 0,
+            "abstained_queries": 0,
+            "leakage_free": True,
+            "origin_excluded": True,
+            "ranking_depth": 50,
+            "recall_at_10": quality,
+            "precision_at_5": quality,
+            "mrr": quality,
+            "ndcg_at_10": quality,
+            "hidden_skill_recovery_at_5": quality,
+        },
+        "segment_metrics": {
+            "language": {"en": bucket()},
+            "role": {"Data Engineer": bucket()},
+            "seniority": {"Mid-Senior": bucket()},
+            "style": {"prose": bucket()},
+        },
+        "diagnostics": {"queries": []},
+    }
+
+
+def test_calibration_grid_is_preregistered_and_bounded():
+    grid = evaluate.load_calibration_grid(
+        CONFIG_DIR, grid_version="calibration_grid_v2"
+    )
+    raw = (CONFIG_DIR / evaluate.CALIBRATION_GRID_FILENAME).read_text(encoding="utf-8")
+    assert "\r" not in raw and "/Users/" not in raw
+    assert evaluate.validate_calibration_grid(grid) == []
+    assert grid["grid_version"] == evaluate.CALIBRATION_GRID_VERSION == "calibration_grid_v2"
+    assert grid["allowed_splits"] == ["calibration", "validation"]
+    assert "test" not in grid["allowed_splits"]
+    selection = grid["selection"]
+    assert selection["calibration_split"] == "calibration"
+    assert selection["confirmation_split"] == "validation"
+    assert selection["ranking_metrics"] == list(evaluate.SEGMENT_METRIC_KEYS)
+    assert selection["score"] == "mean_of_ranking_metrics"
+    assert selection["tie_breakers"] == list(evaluate.CALIBRATION_TIE_BREAKERS)
+    assert (
+        1
+        <= selection["max_validation_candidates"]
+        <= grid["budget"]["max_validation_candidates"]
+        <= 5
+    )
+    candidates = grid["candidates"]
+    assert len(candidates) == 15
+    assert len(candidates) <= grid["budget"]["max_candidates"] <= 16
+    assert len({candidate["id"] for candidate in candidates}) == len(candidates)
+    assert grid["baseline_candidate"] == "baseline_v1"
+    baseline = next(c for c in candidates if c["id"] == "baseline_v1")
+    assert baseline["overrides"] == {}
+    assert baseline["features"] == "features_v1"
+    assert baseline["ranking"] == "ranking_v1"
+    assert baseline["retrieval"] == "retrieval_v1"
+    assert baseline["rerank"] == "rerank_v1"
+    feature_variants = {
+        json.dumps(
+            [candidate["features"], candidate["overrides"].get("features")],
+            sort_keys=True,
+        )
+        for candidate in candidates
+    }
+    assert len(feature_variants) <= grid["budget"]["max_feature_variants"] <= 3
+    overrides = [candidate["overrides"] for candidate in candidates]
+    assert any(set(item) == {"ranking"} for item in overrides)
+    assert any(item.get("retrieval", {}).get("fusion_method") == "rrf" for item in overrides)
+    assert any(item.get("retrieval", {}).get("skill_weighting") == "idf" for item in overrides)
+    assert any("min_hybrid_score" in item.get("retrieval", {}) for item in overrides)
+    assert any("seniority_bands" in item.get("rerank", {}) for item in overrides)
+    assert any("weights" in item.get("rerank", {}) for item in overrides)
+    assert any("bm25" in item.get("features", {}) for item in overrides)
+    assert any("embedding" in item.get("features", {}) for item in overrides)
+    assert any(
+        set(candidate["overrides"].get("rerank", {}).get("weights", {}))
+        >= {"location", "salary"}
+        for candidate in candidates
+    )
+    # The confirmatory round keeps the same criterion and only v1/v2 splits;
+    # it is the default grid of the harness (it backs the persisted selection).
+    confirmatory = evaluate.load_calibration_grid(CONFIG_DIR)
+    assert evaluate.validate_calibration_grid(confirmatory) == []
+    assert confirmatory["grid_version"] == "calibration_grid_v2b"
+    assert evaluate.CALIBRATION_DEFAULT_GRID_VERSION == "calibration_grid_v2b"
+    assert evaluate.CALIBRATION_DEFAULT_GRID_FILENAME == "calibration_grid_v2b.json"
+    assert confirmatory["allowed_splits"] == ["calibration", "validation"]
+    assert confirmatory["selection"]["ranking_metrics"] == selection["ranking_metrics"]
+    assert confirmatory["selection"]["tie_breakers"] == selection["tie_breakers"]
+    assert len(confirmatory["candidates"]) <= confirmatory["budget"]["max_candidates"] <= 16
+
+
+def test_calibration_grid_rejects_test_split_unbounded_and_version_overrides():
+    grid = evaluate.load_calibration_grid(
+        CONFIG_DIR, grid_version="calibration_grid_v2"
+    )
+
+    def rejected(mutator):
+        payload = copy.deepcopy(grid)
+        mutator(payload)
+        assert evaluate.validate_calibration_grid(payload)
+
+    rejected(lambda g: g.update({"allowed_splits": ["calibration", "test"]}))
+    rejected(lambda g: g.update({"allowed_splits": ["calibration"]}))
+    rejected(lambda g: g.update({"allowed_splits": ["calibration", "validation", "test"]}))
+    rejected(lambda g: g["selection"].update({"calibration_split": "test"}))
+    rejected(lambda g: g["selection"].update({"confirmation_split": "test"}))
+    rejected(lambda g: g["selection"].update({"ranking_metrics": ["recall_at_10", "test"]}))
+    rejected(lambda g: g["selection"].update({"max_validation_candidates": 6}))
+    rejected(lambda g: g["selection"].update({"max_validation_candidates": 4}))
+    rejected(lambda g: g["selection"].update({"tie_breakers": ["mrr"]}))
+    rejected(lambda g: g["selection"].update({"min_segment_n": 0}))
+    rejected(lambda g: g["selection"].update({"global_tolerance": -0.1}))
+    rejected(lambda g: g["selection"].update({"holdout_metrics": ["secret_metric"]}))
+    rejected(lambda g: g["selection"].update({"segment_fields": ["test"]}))
+    rejected(lambda g: g["budget"].update({"max_candidates": 5}))
+    rejected(lambda g: g["budget"].update({"max_feature_variants": 2}))
+    rejected(lambda g: g["budget"].update({"max_candidates": 64}))
+    rejected(lambda g: g.update({"grid_version": "calibration_grid_v9"}))
+    rejected(lambda g: g.update({"baseline_candidate": "missing_candidate"}))
+    rejected(
+        lambda g: g["candidates"][0]["overrides"].update(
+            {"features": {"features_version": "v3"}}
+        )
+    )
+    rejected(
+        lambda g: g["candidates"][0]["overrides"].update(
+            {"ranking": {"ranking_version": "ranking_v3"}}
+        )
+    )
+    rejected(lambda g: g["candidates"][0]["overrides"].update({"unknown": {"x": 1}}))
+    rejected(lambda g: g["candidates"][0].update({"features": "taxonomy_v2"}))
+    # Unknown base config versions are rejected (only supported versions pass).
+    for kind, bad_name in (
+        ("features", "features_v9"),
+        ("ranking", "ranking_v9"),
+        ("retrieval", "retrieval_v9"),
+        ("rerank", "rerank_v9"),
+    ):
+        rejected(lambda g, k=kind, v=bad_name: g["candidates"][1].update({k: v}))
+    rejected(lambda g: g["candidates"][12].update({"features": "features_v9"}))
+    rejected(lambda g: g["candidates"][1].update({"id": g["candidates"][0]["id"]}))
+    rejected(lambda g: g.update({"extra": True}))
+    rejected(lambda g: g["candidates"].append(copy.deepcopy(g["candidates"][0])))
+    assert evaluate.validate_calibration_grid([])
+    assert evaluate.validate_calibration_grid({})
+
+
+def test_calibration_grid_overrides_resolve_to_validated_configs():
+    grid = evaluate.load_calibration_grid(
+        CONFIG_DIR, grid_version="calibration_grid_v2"
+    )
+    by_id = {candidate["id"]: candidate for candidate in grid["candidates"]}
+    base = evaluate.resolve_grid_candidate(by_id["baseline_v1"], CONFIG_DIR)
+    assert base["features"] == features.load_features_config(CONFIG_DIR)
+    assert base["ranking"] == training.load_ranking_config(CONFIG_DIR)
+    assert base["retrieval"] == retrieval.load_retrieval_config(CONFIG_DIR)
+    assert base["rerank"] == ranking.load_rerank_config(CONFIG_DIR)
+    weighted = evaluate.resolve_grid_candidate(by_id["weighted_sum_70_30"], CONFIG_DIR)
+    assert weighted["ranking"]["weights"] == {"bm25": 0.7, "vector": 0.3}
+    assert weighted["ranking"]["ranking_version"] == "ranking_v1"
+    idf = evaluate.resolve_grid_candidate(by_id["skill_idf"], CONFIG_DIR)
+    assert idf["retrieval"]["skill_weighting"] == "idf"
+    rrf = evaluate.resolve_grid_candidate(by_id["rrf_k20"], CONFIG_DIR)
+    assert rrf["retrieval"]["fusion_method"] == "rrf"
+    assert rrf["retrieval"]["rrf_k"] == 20
+    dim8 = evaluate.resolve_grid_candidate(by_id["features_dim8"], CONFIG_DIR)
+    assert dim8["features"]["embedding"]["dim"] == 8
+    assert dim8["features"]["embedding"]["seed"] == 42
+    assert dim8["features"]["features_version"] == "v1"
+    for mutator in (
+        lambda c: c["overrides"].update({"ranking": {"weights": {"bm25": 1.0, "vector": -1.0}}}),
+        lambda c: c["overrides"].update({"rerank": {"not_a_key": 1}}),
+        lambda c: c["overrides"].update({"retrieval": {"fusion_method": "max"}}),
+        lambda c: c.update({"retrieval": "retrieval_v9"}),
+    ):
+        broken = copy.deepcopy(by_id["baseline_v1"])
+        mutator(broken)
+        with pytest.raises(evaluate.EvaluationError):
+            evaluate.resolve_grid_candidate(broken, CONFIG_DIR)
+
+
+def test_calibration_constraints_guard_global_segments_and_holdout():
+    criterion = evaluate.load_calibration_grid(CONFIG_DIR)["selection"]
+    baseline = _calibration_summary_fixture()
+    assert evaluate._calibration_constraints(baseline, baseline, criterion) == {
+        "passed": True,
+        "violations": [],
+    }
+    within = _calibration_summary_fixture(metrics={"precision_at_5": 0.495})
+    assert evaluate._calibration_constraints(within, baseline, criterion)["passed"] is True
+    improved = _calibration_summary_fixture(
+        metrics={"recall_at_10": 0.95, "mrr": 0.95, "ndcg_at_10": 0.95}
+    )
+    assert evaluate._calibration_constraints(improved, baseline, criterion)["passed"] is True
+    worse_recall = _calibration_summary_fixture(metrics={"recall_at_10": 0.85})
+    result = evaluate._calibration_constraints(worse_recall, baseline, criterion)
+    assert not result["passed"]
+    assert any(item.startswith("recall_at_10=") for item in result["violations"])
+    worse_coverage = _calibration_summary_fixture(metrics={"skill_coverage": 0.7})
+    assert not evaluate._calibration_constraints(worse_coverage, baseline, criterion)["passed"]
+    noisier_unknown = _calibration_summary_fixture(metrics={"unknown_skill_rate": 0.2})
+    result = evaluate._calibration_constraints(noisier_unknown, baseline, criterion)
+    assert any(item.startswith("unknown_skill_rate=") for item in result["violations"])
+    abstains = _calibration_summary_fixture(metrics={"abstention_accuracy": 0.99})
+    result = evaluate._calibration_constraints(abstains, baseline, criterion)
+    assert any(item.startswith("abstention_accuracy=") for item in result["violations"])
+    leaked = _calibration_summary_fixture(holdout={"leakage_free": False})
+    result = evaluate._calibration_constraints(leaked, baseline, criterion)
+    assert any("fuga" in item for item in result["violations"])
+    worse_holdout = _calibration_summary_fixture(holdout={"recall_at_10": 0.75})
+    result = evaluate._calibration_constraints(worse_holdout, baseline, criterion)
+    assert any(item.startswith("holdout.recall_at_10=") for item in result["violations"])
+    worse_holdout_recovery = _calibration_summary_fixture(
+        holdout={"hidden_skill_recovery_at_5": 0.7}
+    )
+    result = evaluate._calibration_constraints(
+        worse_holdout_recovery, baseline, criterion
+    )
+    assert any(
+        item.startswith("holdout.hidden_skill_recovery_at_5=")
+        for item in result["violations"]
+    )
+    # Segment guard: n >= min_segment_n (20) and drop beyond 0.03 is flagged.
+    small_drop = _calibration_summary_fixture(
+        segment_overrides={("language", "en"): (0.78, 25)}
+    )
+    assert evaluate._calibration_constraints(small_drop, baseline, criterion)["passed"] is True
+    big_drop = _calibration_summary_fixture(
+        segment_overrides={("language", "en"): (0.75, 25)}
+    )
+    result = evaluate._calibration_constraints(big_drop, baseline, criterion)
+    assert any(item.startswith("language=en:") for item in result["violations"])
+    too_small = _calibration_summary_fixture(
+        segment_overrides={("language", "es"): (0.4, 19)}
+    )
+    assert evaluate._calibration_constraints(too_small, baseline, criterion)["passed"] is True
+    new_segment = _calibration_summary_fixture(
+        segment_overrides={("style", "noisy"): (0.1, 40)}
+    )
+    assert evaluate._calibration_constraints(new_segment, baseline, criterion)["passed"] is True
+    baseline_small = _calibration_summary_fixture(
+        segment_overrides={("language", "es"): (0.8, 19)}
+    )
+    candidate = _calibration_summary_fixture(
+        segment_overrides={("language", "es"): (0.2, 30)}
+    )
+    assert evaluate._calibration_constraints(candidate, baseline_small, criterion)["passed"] is True
+
+
+def test_calibration_harness_never_touches_test_split_and_is_byte_deterministic(
+    tmp_path, tax, offers, monkeypatch
+):
+    corpus_dir, bank_dir, grid_path, grid = _calibration_fixture(tmp_path, tax, offers)
+    real_extract = evaluate.extract_cv
+
+    def guarded_extract(cv_text, taxonomy_argument):
+        assert "RESERVED TEST SPLIT" not in cv_text, (
+            "la calibración no debe inspeccionar el split test"
+        )
+        return real_extract(cv_text, taxonomy_argument)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(evaluate, "extract_cv", guarded_extract)
+        first = evaluate.calibrate(
+            CONFIG_DIR, corpus_dir=corpus_dir, bank_dir=bank_dir, grid_path=grid_path
+        )
+        second = evaluate.calibrate(
+            CONFIG_DIR, corpus_dir=corpus_dir, bank_dir=bank_dir, grid_path=grid_path
+        )
+    first_bytes = evaluate.calibration_report_bytes(first)
+    second_bytes = evaluate.calibration_report_bytes(second)
+    assert first_bytes == second_bytes
+    assert hashlib.sha256(first_bytes).hexdigest() == hashlib.sha256(second_bytes).hexdigest()
+    report = first
+    assert report["calibration_version"] == evaluate.CALIBRATION_VERSION == "calibration_v1"
+    assert report["splits_used"] == ["calibration", "validation"]
+    assert report["test_split_measured"] is False
+    assert report["bank_cases_excluded"] == {"test": 2}
+    assert report["bank_cases_used"] == {"calibration": 2, "validation": 2}
+    assert report["grid_version"] == grid["grid_version"]
+    assert report["grid"]["file"] == "grid.json"
+    assert report["grid"]["content_sha256"] == hashlib.sha256(
+        contract.canonical_json_bytes(grid)
+    ).hexdigest()
+    assert report["corpus"]["content_sha256"] == hashlib.sha256(
+        (corpus_dir / "profiles.jsonl").read_bytes()
+    ).hexdigest()
+    assert report["corpus"]["profiles"] == len(offers)
+    assert report["corpus"]["data_date"] == "2026-12-16"
+    assert report["baseline_candidate"] == "baseline_v1"
+    assert report["determinism"]["identical"] is True
+    assert "baseline_v1" in report["determinism"]["checked"]
+    assert [entry["id"] for entry in report["candidates"]] == [
+        "baseline_v1",
+        "weighted_sum_70_30",
+        "rerank_skills_heavy",
+    ]
+    validation_ids = report["selection"]["validation_evaluated"]
+    for entry in report["candidates"]:
+        calibration = entry["calibration"]
+        assert set(calibration["metrics"]) == set(evaluate.CALIBRATION_METRIC_KEYS)
+        assert calibration["queries"]["cases_total"] == 2
+        assert calibration["queries"]["splits_available"]["test"] == 0
+        assert calibration["queries"]["splits_available"]["calibration"] == 2
+        assert calibration["queries"]["splits_available"]["validation"] == 2
+        expected_score = round(
+            sum(calibration["metrics"][name] for name in evaluate.SEGMENT_METRIC_KEYS)
+            / 4.0,
+            6,
+        )
+        assert calibration["score"] == pytest.approx(expected_score, abs=1e-9)
+        assert set(calibration["segment_metrics"]) == {
+            "language",
+            "role",
+            "seniority",
+            "style",
+        }
+        for field_metrics in calibration["segment_metrics"].values():
+            for bucket in field_metrics.values():
+                assert bucket["n"] >= 1
+                for name in evaluate.SEGMENT_METRIC_KEYS:
+                    interval = bucket["metrics"][name]
+                    assert interval["ci_low"] <= interval["value"] <= interval["ci_high"]
+        assert calibration["holdout"]["leakage_free"] is True
+        assert calibration["holdout"]["origin_excluded"] is True
+        assert isinstance(calibration["constraints"]["passed"], bool)
+        if entry["id"] == "baseline_v1" or entry["id"] in validation_ids:
+            assert entry["validation"] is not None
+            assert entry["validation"]["queries"]["splits_available"]["test"] == 0
+            assert entry["validation"]["queries"]["cases_total"] == 2
+        else:
+            assert entry["validation"] is None
+    selected = report["selection"]["selected_candidate"]
+    assert selected == "baseline_v1" or selected in validation_ids
+    if selected != "baseline_v1":
+        assert selected in report["determinism"]["checked"]
+    assert "RESERVED TEST SPLIT" not in first_bytes.decode("utf-8")
+    with pytest.raises(evaluate.EvaluationError):
+        evaluate.calibrate(
+            CONFIG_DIR, corpus_dir=tmp_path / "missing", bank_dir=bank_dir, grid_path=grid_path
+        )
+
+
+def test_calibration_selects_improvement_confirmed_on_validation(
+    tmp_path, tax, offers, monkeypatch
+):
+    corpus_dir, bank_dir, grid_path, _grid = _calibration_fixture(tmp_path, tax, offers)
+    calls = []
+
+    def fake_evaluate_once(bank, artifact, taxonomy_argument, context, *, splits, segments):
+        split = splits[0]
+        ranking_weights = context.artifact["model"]["ranking_weights"]
+        improved = float(ranking_weights["bm25"]) == 0.7
+        calls.append((split, improved))
+        return _fake_calibration_outcome(split, 0.95 if improved else 0.9)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(evaluate, "_evaluate_once", fake_evaluate_once)
+        report = evaluate.calibrate(
+            CONFIG_DIR, corpus_dir=corpus_dir, bank_dir=bank_dir, grid_path=grid_path
+        )
+    assert report["selection"]["selected_candidate"] == "weighted_sum_70_30"
+    assert report["selection"]["selected_is_baseline"] is False
+    assert report["selection"]["calibration_ranked"] == ["weighted_sum_70_30"]
+    assert report["selection"]["validation_evaluated"] == ["weighted_sum_70_30"]
+    assert report["selection"]["validation_confirmed"] == ["weighted_sum_70_30"]
+    assert report["determinism"]["checked"] == ["baseline_v1", "weighted_sum_70_30"]
+    statuses = {entry["id"]: entry["status"] for entry in report["candidates"]}
+    assert statuses == {
+        "baseline_v1": "baseline",
+        "weighted_sum_70_30": "selected",
+        "rerank_skills_heavy": "not_confirmed",
+    }
+    assert ("calibration", True) in calls and ("validation", True) in calls
+
+    # A candidate that only improves calibration (worse on validation) is discarded.
+    def fake_overfit(bank, artifact, taxonomy_argument, context, *, splits, segments):
+        split = splits[0]
+        ranking_weights = context.artifact["model"]["ranking_weights"]
+        improved = float(ranking_weights["bm25"]) == 0.7
+        if split == "calibration":
+            quality = 0.95 if improved else 0.9
+        else:
+            quality = 0.85 if improved else 0.9
+        return _fake_calibration_outcome(split, quality)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(evaluate, "_evaluate_once", fake_overfit)
+        overfit = evaluate.calibrate(
+            CONFIG_DIR, corpus_dir=corpus_dir, bank_dir=bank_dir, grid_path=grid_path
+        )
+    assert overfit["selection"]["selected_candidate"] == "baseline_v1"
+    assert overfit["selection"]["selected_is_baseline"] is True
+    assert overfit["selection"]["validation_confirmed"] == []
+    assert overfit["selection"]["reason"] == "baseline_kept_no_candidate_confirmed_on_validation"
+    statuses = {entry["id"]: entry["status"] for entry in overfit["candidates"]}
+    assert statuses["weighted_sum_70_30"] == "rejected_validation"
+    assert overfit["determinism"]["checked"] == ["baseline_v1"]
+
+
+def test_calibration_selection_record_matches_grid_and_v2_configs(tmp_path):
+    selection = evaluate.load_calibration_selection(CONFIG_DIR)
+    raw = (CONFIG_DIR / evaluate.CALIBRATION_SELECTION_FILENAME).read_text(
+        encoding="utf-8"
+    )
+    assert "\r" not in raw and "/Users/" not in raw and ":\\" not in raw
+    assert selection["selection_version"] == evaluate.CALIBRATION_SELECTION_VERSION
+    assert selection["selection_version"] == "calibration_selection_v2"
+    assert selection["grid_version"] == evaluate.CALIBRATION_DEFAULT_GRID_VERSION
+    assert selection["grid_version"] == "calibration_grid_v2b"
+    assert isinstance(selection["note"], str) and selection["note"]
+    grid = evaluate.load_calibration_grid(
+        CONFIG_DIR, grid_version=selection["grid_version"]
+    )
+    assert evaluate.load_calibration_grid(CONFIG_DIR) == grid
+    grid_sha256 = hashlib.sha256(contract.canonical_json_bytes(grid)).hexdigest()
+    assert selection["grid_sha256"] == grid_sha256
+    candidate_ids = {candidate["id"] for candidate in grid["candidates"]}
+    selected_id = selection["selected_candidate"]
+    assert selected_id in candidate_ids
+    assert selected_id != grid["baseline_candidate"]
+    candidate = next(
+        item for item in grid["candidates"] if item["id"] == selected_id
+    )
+    resolved = evaluate.resolve_grid_candidate(candidate, CONFIG_DIR)
+    version_bumps = {
+        "features": ("features_version", "v2"),
+        "ranking": ("ranking_version", "ranking_v2"),
+        "retrieval": ("retrieval_version", "retrieval_v2"),
+        "rerank": ("rerank_version", "rerank_v2"),
+    }
+    persisted = {
+        "features": features.load_features_config(CONFIG_DIR, "v2"),
+        "ranking": training.load_ranking_config(CONFIG_DIR, "ranking_v2"),
+        "retrieval": retrieval.load_retrieval_config(CONFIG_DIR, "retrieval_v2"),
+        "rerank": ranking.load_rerank_config(CONFIG_DIR, "rerank_v2"),
+    }
+    for kind, (version_key, version_value) in version_bumps.items():
+        expected = copy.deepcopy(resolved[kind])
+        expected[version_key] = version_value
+        assert persisted[kind] == expected
+        assert contract.canonical_json_bytes(persisted[kind]) == contract.canonical_json_bytes(
+            expected
+        )
+    assert selection["configs"] == {
+        "features": "features_v2.json",
+        "ranking": "ranking_v2.json",
+        "retrieval": "retrieval_v2.json",
+        "rerank": "rerank_v2.json",
+    }
+    assert len(selection["report_sha256"]) == 64
+    assert all(char in "0123456789abcdef" for char in selection["report_sha256"])
+    # The persisted v2 bundle is validated by the module validators and keeps
+    # v1 as the default configuration.
+    assert features.validate_features_config(persisted["features"]) == []
+    assert training.validate_ranking_config(persisted["ranking"]) == []
+    assert retrieval.validate_retrieval_config(persisted["retrieval"]) == []
+    assert ranking.validate_rerank_config(persisted["rerank"]) == []
+    assert persisted["rerank"]["weights"] != ranking.load_rerank_config(CONFIG_DIR)["weights"]
+    for mutator in (
+        lambda s: s.update({"selection_version": "calibration_selection_v1"}),
+        lambda s: s.update({"grid_version": "calibration_grid_v9"}),
+        lambda s: s.update({"grid_sha256": "not-a-hash"}),
+        lambda s: s.update({"selected_candidate": "Baseline v1"}),
+        lambda s: s["configs"].update({"rerank": "rerank_v1.json"}),
+        lambda s: s.update({"note": "linea 1\nlinea 2"}),
+        lambda s: s.update({"extra": True}),
+    ):
+        broken = copy.deepcopy(selection)
+        mutator(broken)
+        assert evaluate.validate_calibration_selection(broken)
+    assert evaluate.validate_calibration_selection([])
+    # Cross-check against the referenced grid: a forged canonical hash or a
+    # candidate that is not in the grid is rejected.
+    forged_hash = copy.deepcopy(selection)
+    forged_hash["grid_sha256"] = "0" * 64
+    cross_errors = evaluate.validate_calibration_selection(forged_hash, grid=grid)
+    assert any("grid_sha256" in item for item in cross_errors)
+    forged_candidate = copy.deepcopy(selection)
+    forged_candidate["selected_candidate"] = "no_existe"
+    cross_errors = evaluate.validate_calibration_selection(
+        forged_candidate, grid=grid
+    )
+    assert any("selected_candidate" in item for item in cross_errors)
+    assert evaluate.validate_calibration_selection(selection, grid=grid) == []
+    # The loader also checks the persisted v2 configs of the selected
+    # candidate and rejects forged hash / unknown candidate / drifted config.
+    copied = tmp_path / "config_copy"
+    shutil.copytree(CONFIG_DIR, copied)
+    selection_copy = copied / evaluate.CALIBRATION_SELECTION_FILENAME
+    original_text = selection_copy.read_text(encoding="utf-8")
+    forged_hash = copy.deepcopy(selection)
+    forged_hash["grid_sha256"] = "0" * 64
+    selection_copy.write_text(json.dumps(forged_hash), encoding="utf-8")
+    with pytest.raises(evaluate.EvaluationError) as excinfo:
+        evaluate.load_calibration_selection(copied)
+    assert "grid_sha256" in str(excinfo.value)
+    forged_candidate = copy.deepcopy(selection)
+    forged_candidate["selected_candidate"] = "no_existe"
+    selection_copy.write_text(json.dumps(forged_candidate), encoding="utf-8")
+    with pytest.raises(evaluate.EvaluationError) as excinfo:
+        evaluate.load_calibration_selection(copied)
+    assert "selected_candidate" in str(excinfo.value)
+    selection_copy.write_text(original_text, encoding="utf-8")
+    assert evaluate.load_calibration_selection(copied) == selection
+    rerank_copy = copied / "rerank_v2.json"
+    rerank_payload = json.loads(rerank_copy.read_text(encoding="utf-8"))
+    rerank_payload["weights"]["hybrid"] = 0.44
+    rerank_copy.write_text(json.dumps(rerank_payload), encoding="utf-8")
+    with pytest.raises(evaluate.EvaluationError) as excinfo:
+        evaluate.load_calibration_selection(copied)
+    assert "rerank_v2.json" in str(excinfo.value)

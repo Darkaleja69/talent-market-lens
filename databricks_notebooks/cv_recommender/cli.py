@@ -3,8 +3,10 @@
 Usage:
     python databricks_notebooks/cv_recommender/cli.py validate --config-dir <dir> [--artifact <recommender.json>] [--meta <meta.json>]
     python databricks_notebooks/cv_recommender/cli.py convergence --check <convergence.md> [--require-green] [--config-dir <dir>]
-    python databricks_notebooks/cv_recommender/cli.py eval --bank <dir> --artifact <recommender.json> [--thresholds <json>] [--require-thresholds] [--report <report.json>] [--split <calibration|validation|test>]... [--segment <field=value>]... [--diagnostics]
+    python databricks_notebooks/cv_recommender/cli.py eval --bank <dir> --artifact <recommender.json> [--thresholds <json>] [--require-thresholds] [--report <report.json>] [--split <calibration|validation|test>]... [--segment <field=value>]... [--diagnostics] [--retrieval-config <json>] [--rerank-config <json>]
     (eval without --split uses the bank eval_splits; default calibration + validation, never test implicitly)
+    python databricks_notebooks/cv_recommender/cli.py calibrate [--config-dir <dir>] [--corpus <dir>] [--bank <dir>] [--grid <json>] [--output <report.json>] [--data-date <YYYY-MM-DD>]
+    (calibration harness: only calibration/validation splits, never test; default grid = calibration_grid_v2b.json, the persisted selection grid)
     python databricks_notebooks/cv_recommender/cli.py match --cv <cv.txt|cv.pdf> --artifact <recommender.json> [--apply-urls <json>] [--top-k N] [--json] [--explain-llm]
     python databricks_notebooks/cv_recommender/cli.py model info --artifact <recommender.json> [--meta <meta.json>] [--json]
     python databricks_notebooks/cv_recommender/cli.py rollback --version <v> --storage-root <dir> --config-dir <dir> --export-prefix <prefix> [--json]
@@ -24,6 +26,7 @@ from cv_recommender import (  # noqa: E402
     corpus_policy,
     evaluate,
     extract,
+    features,
     pdf_extract,
     publish,
     ranking,
@@ -32,6 +35,7 @@ from cv_recommender import (  # noqa: E402
     salary,
     schema,
     taxonomy,
+    training,
 )
 
 MATCH_TOP_K_MAX = 50
@@ -39,6 +43,12 @@ _RECOMMENDER_CONFIG_VALIDATORS = (
     ("retrieval_v1.json", retrieval.validate_retrieval_config),
     ("rerank_v1.json", ranking.validate_rerank_config),
     ("salary_v1.json", salary.validate_salary_config),
+)
+_RECOMMENDER_V2_CONFIG_VALIDATORS = (
+    ("features_v2.json", features.validate_features_config),
+    ("ranking_v2.json", training.validate_ranking_config),
+    ("retrieval_v2.json", retrieval.validate_retrieval_config),
+    ("rerank_v2.json", ranking.validate_rerank_config),
 )
 
 
@@ -85,6 +95,32 @@ def _validate_recommender_configs(config_directory):
                     policy_payload, corpus_policy.CORPUS_POLICY_FILENAME
                 )
             )
+    for name, validator in _RECOMMENDER_V2_CONFIG_VALIDATORS:
+        path = config_directory / name
+        if not path.is_file():
+            continue
+        try:
+            payload = contract.loads_strict(path.read_text(encoding="utf-8-sig"))
+        except (OSError, ValueError) as exc:
+            return [], f"no se pudo leer {name}: {exc}"
+        if not isinstance(payload, dict):
+            findings.append(f"{name}: debe ser un objeto JSON")
+            continue
+        findings.extend(validator(payload, name))
+    for grid_version, grid_name in sorted(evaluate.CALIBRATION_GRID_FILES.items()):
+        grid_path = config_directory / grid_name
+        if not grid_path.is_file():
+            continue
+        try:
+            evaluate.load_calibration_grid(config_directory, grid_version=grid_version)
+        except evaluate.EvaluationError as exc:
+            findings.append(str(exc))
+    selection_path = config_directory / evaluate.CALIBRATION_SELECTION_FILENAME
+    if selection_path.is_file():
+        try:
+            evaluate.load_calibration_selection(config_directory)
+        except evaluate.EvaluationError as exc:
+            findings.append(str(exc))
     names = [name for name, _validator in _RECOMMENDER_CONFIG_VALIDATORS]
     if not any((config_directory / name).exists() for name in names):
         return findings, None
@@ -328,6 +364,39 @@ def _eval(args):
     except (OSError, ValueError) as exc:
         return impossible(f"no se pudieron cargar los umbrales: {exc}")
     try:
+        retrieval_config = None
+        if getattr(args, "retrieval_config", None):
+            retrieval_config, _ = _read_json_object(args.retrieval_config)
+            retrieval_errors = retrieval.validate_retrieval_config(
+                retrieval_config, Path(args.retrieval_config).name
+            )
+            if retrieval_errors:
+                print(
+                    "Evaluación imposible: config de retrieval inválida "
+                    f"({len(retrieval_errors)} hallazgo(s)).",
+                    file=sys.stderr,
+                )
+                for error in retrieval_errors:
+                    print(f"  - {error}", file=sys.stderr)
+                return 2
+        rerank_config = None
+        if getattr(args, "rerank_config", None):
+            rerank_config, _ = _read_json_object(args.rerank_config)
+            rerank_errors = ranking.validate_rerank_config(
+                rerank_config, Path(args.rerank_config).name
+            )
+            if rerank_errors:
+                print(
+                    "Evaluación imposible: config de rerank inválida "
+                    f"({len(rerank_errors)} hallazgo(s)).",
+                    file=sys.stderr,
+                )
+                for error in rerank_errors:
+                    print(f"  - {error}", file=sys.stderr)
+                return 2
+    except (OSError, ValueError) as exc:
+        return impossible(f"no se pudieron cargar las configs de evaluación: {exc}")
+    try:
         bank = evaluate.load_bank(args.bank)
     except (OSError, ValueError) as exc:
         return impossible(str(exc))
@@ -360,6 +429,8 @@ def _eval(args):
             splits=getattr(args, "split", None) or None,
             segments=segment_filters or None,
             diagnostics=bool(getattr(args, "diagnostics", False)),
+            retrieval_config=retrieval_config,
+            rerank_config=rerank_config,
         )
     except (ValueError, TypeError) as exc:
         return impossible(str(exc))
@@ -455,6 +526,58 @@ def _eval(args):
             )
     if args.require_thresholds and not report["passed"]:
         return 1
+    return 0
+
+
+def _calibrate(args):
+    """Run the offline calibration harness and emit its canonical report."""
+
+    def impossible(message):
+        print(f"Calibración imposible: {message}", file=sys.stderr)
+        return 2
+
+    base = Path(args.config_dir) if args.config_dir else contract.PACKAGE_DIR
+    if (base / contract.CONFIG_FILENAME).is_file():
+        config_directory = base
+    else:
+        config_directory = base / "config"
+    try:
+        report = evaluate.calibrate(
+            config_dir=config_directory,
+            corpus_dir=getattr(args, "corpus", None),
+            bank_dir=getattr(args, "bank", None),
+            grid_path=getattr(args, "grid", None),
+            data_date=getattr(args, "data_date", None),
+        )
+        payload = evaluate.calibration_report_bytes(report)
+    except (OSError, ValueError, TypeError) as exc:
+        return impossible(str(exc))
+    selection = report["selection"]
+    excluded = ", ".join(
+        f"{split}={count}" for split, count in sorted(report["bank_cases_excluded"].items())
+    )
+    summary = (
+        f"Calibración válida: grid={report['grid_version']}, "
+        f"candidatos={len(report['candidates'])}, "
+        f"splits={'+'.join(report['splits_used'])}, "
+        f"test_medido={str(report['test_split_measured']).lower()}"
+        + (f", excluidos={excluded}" if excluded else "")
+        + "; "
+        f"seleccionado={selection['selected_candidate']} "
+        f"(baseline={str(selection['selected_is_baseline']).lower()}, "
+        f"motivo={selection['reason']})."
+    )
+    if args.output:
+        try:
+            output_path = Path(args.output)
+            output_path.parent.mkdir(parents=True, exist_ok=True)
+            output_path.write_bytes(payload)
+        except OSError as exc:
+            return impossible(f"no se pudo escribir el informe: {exc}")
+        print(summary)
+        return 0
+    print(summary, file=sys.stderr)
+    sys.stdout.write(payload.decode("utf-8") + "\n")
     return 0
 
 
@@ -887,6 +1010,43 @@ def build_parser():
     )
     convergence_parser.set_defaults(func=_convergence)
 
+    calibrate_parser = subparsers.add_parser(
+        "calibrate",
+        help=(
+            "calibra retrieval/ranking/embeddings offline con la rejilla "
+            "pre-registrada (solo calibración/validación, nunca test)"
+        ),
+    )
+    calibrate_parser.add_argument(
+        "--config-dir",
+        default=str(contract.PACKAGE_DIR),
+        help="directorio del paquete (con config/ y fixtures/)",
+    )
+    calibrate_parser.add_argument(
+        "--corpus",
+        help="directorio del corpus real (profiles.jsonl y manifest.json)",
+    )
+    calibrate_parser.add_argument(
+        "--bank",
+        help="directorio del banco sintético (por defecto fixtures/synthetic_cvs_v2)",
+    )
+    calibrate_parser.add_argument(
+        "--grid",
+        help=(
+            "JSON de la rejilla pre-registrada (por defecto "
+            "config/calibration_grid_v2b.json, la rejilla de la selección persistida; "
+            "la ronda 1 se reproduce con --grid config/calibration_grid_v2.json)"
+        ),
+    )
+    calibrate_parser.add_argument(
+        "--output", help="ruta del informe canónico JSON de calibración"
+    )
+    calibrate_parser.add_argument(
+        "--data-date",
+        help="fecha de datos YYYY-MM-DD si el corpus no declara manifest",
+    )
+    calibrate_parser.set_defaults(func=_calibrate)
+
     eval_parser = subparsers.add_parser(
         "eval",
         help="evalúa el recomendador offline contra el banco sintético y los umbrales",
@@ -935,6 +1095,14 @@ def build_parser():
             "añade diagnóstico por consulta, métricas por segmento con intervalo "
             "bootstrap y resumen de fallos al informe"
         ),
+    )
+    eval_parser.add_argument(
+        "--retrieval-config",
+        help="JSON de config de retrieval (por defecto retrieval_v1.json del paquete)",
+    )
+    eval_parser.add_argument(
+        "--rerank-config",
+        help="JSON de config de rerank (por defecto rerank_v1.json del paquete)",
     )
     eval_parser.set_defaults(func=_eval)
 

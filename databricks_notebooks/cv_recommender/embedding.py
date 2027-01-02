@@ -371,7 +371,7 @@ def build_embeddings(
     cooccurrence = features.skill_role_cooccurrence(profile_list, tax)
     fitted = fit_svd(cooccurrence, config=cfg, backend=backend)
     return {
-        "features_version": features.FEATURES_VERSION,
+        "features_version": cfg["features_version"],
         "taxonomy_version": tax.taxonomy_version,
         "embedding_dim": fitted["embedding_dim"],
         "seed": fitted["seed"],

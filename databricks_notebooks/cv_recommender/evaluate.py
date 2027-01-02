@@ -8,9 +8,12 @@ are scored through the real ``retrieval.retrieve`` + ``ranking.rerank`` path
 with the versioned configs (``retrieval_v1``/``rerank_v1``/``salary_v1``), the
 holdout excludes the origin offer from the evaluation index (no self-leakage),
 and the report adds per-split/segment metrics with deterministic bootstrap
-intervals plus optional per-query diagnostics. Core evaluation receives
-in-memory objects and an explicit taxonomy; only the ``load_*`` helpers touch
-disk, and nothing requires ``numpy``.
+intervals plus optional per-query diagnostics. Since T-15 the module also
+hosts the pre-registered offline calibration harness (``calibrate``): its
+bounded grid is decided only on the ``calibration``/``validation`` splits and
+the reserved ``test`` split is filtered out before any extraction or scoring.
+Core evaluation receives in-memory objects and an explicit taxonomy; only the
+``load_*`` helpers touch disk, and nothing requires ``numpy``.
 """
 from __future__ import annotations
 
@@ -20,13 +23,13 @@ import hashlib
 import math
 import random
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any, Mapping, Sequence
 
 from cv_recommender import contract, features, schema
 from cv_recommender.extract import extract_cv
-from cv_recommender.taxonomy import Taxonomy
+from cv_recommender.taxonomy import Taxonomy, get_default_taxonomy
 
 THRESHOLDS_VERSION = "thresholds_v1"
 THRESHOLDS_CONFIG_FILENAME = "thresholds_v1.json"
@@ -2156,3 +2159,1404 @@ def evaluate(
 ) -> dict:
     """Return only the schema-validated evaluation report dict."""
     return evaluate_bank(bank, artifact, taxonomy, thresholds, **selection).report
+
+
+# --- Calibration harness (T-15) -------------------------------------------
+# Pre-registered, bounded grid over versioned configs evaluated only on the
+# ``calibration`` and ``validation`` splits. The reserved ``test`` split is
+# never extracted, scored or measured here: those cases are filtered out
+# before any evaluation runs and the report declares ``test_split_measured``
+# as ``false``.
+CALIBRATION_VERSION = "calibration_v1"
+CALIBRATION_GRID_VERSION = "calibration_grid_v2"
+# Versioned pre-registered grids: ``calibration_grid_v2`` is the initial grid
+# and ``calibration_grid_v2b`` is the bounded confirmatory round registered
+# after documenting the round-1 descartes (same ranking criterion; it reuses
+# validation and raises max_validation_candidates 3 -> 5, see the selection
+# record note). The harness defaults to the grid that backs the persisted
+# selection.
+CALIBRATION_GRID_FILES = {
+    "calibration_grid_v2": "calibration_grid_v2.json",
+    "calibration_grid_v2b": "calibration_grid_v2b.json",
+}
+CALIBRATION_GRID_VERSIONS = tuple(CALIBRATION_GRID_FILES)
+CALIBRATION_DEFAULT_GRID_VERSION = "calibration_grid_v2b"
+CALIBRATION_GRID_FILENAME = CALIBRATION_GRID_FILES[CALIBRATION_GRID_VERSION]
+CALIBRATION_DEFAULT_GRID_FILENAME = CALIBRATION_GRID_FILES[
+    CALIBRATION_DEFAULT_GRID_VERSION
+]
+CALIBRATION_SELECTION_VERSION = "calibration_selection_v2"
+CALIBRATION_SELECTION_FILENAME = "calibration_selection_v2.json"
+CALIBRATION_ALLOWED_SPLITS = ("calibration", "validation")
+CALIBRATION_CONFIG_KINDS = ("features", "ranking", "retrieval", "rerank")
+CALIBRATION_VERSION_KEYS = {
+    "features": "features_version",
+    "ranking": "ranking_version",
+    "retrieval": "retrieval_version",
+    "rerank": "rerank_version",
+}
+CALIBRATION_METRIC_KEYS = (
+    "recall_at_10",
+    "precision_at_5",
+    "mrr",
+    "ndcg_at_10",
+    "skill_coverage",
+    "unknown_skill_rate",
+    "abstention_accuracy",
+)
+CALIBRATION_HOLDOUT_METRIC_KEYS = (
+    "recall_at_10",
+    "precision_at_5",
+    "mrr",
+    "ndcg_at_10",
+    "hidden_skill_recovery_at_5",
+)
+CALIBRATION_SEGMENT_FIELDS = ("language", "role", "seniority", "style")
+CALIBRATION_TIE_BREAKERS = ("mrr", "ndcg_at_10", "baseline_preference", "candidate_id")
+CALIBRATION_SCORE_MODES = ("mean_of_ranking_metrics",)
+CALIBRATION_GRID_ROOT_KEYS = (
+    "grid_version",
+    "description",
+    "allowed_splits",
+    "selection",
+    "budget",
+    "baseline_candidate",
+    "candidates",
+)
+CALIBRATION_BUDGET_KEYS = (
+    "max_candidates",
+    "max_feature_variants",
+    "max_validation_candidates",
+)
+CALIBRATION_CRITERION_KEYS = (
+    "calibration_split",
+    "confirmation_split",
+    "ranking_metrics",
+    "score",
+    "global_tolerance",
+    "segment_tolerance",
+    "segment_fields",
+    "min_segment_n",
+    "holdout_metrics",
+    "holdout_tolerance",
+    "abstention_tolerance",
+    "min_calibration_gain",
+    "min_validation_gain",
+    "tie_breakers",
+    "max_validation_candidates",
+)
+CALIBRATION_CANDIDATE_KEYS = (
+    "id",
+    "features",
+    "ranking",
+    "retrieval",
+    "rerank",
+    "overrides",
+)
+CALIBRATION_SELECTION_REQUIRED_KEYS = (
+    "selection_version",
+    "grid_version",
+    "grid_sha256",
+    "selected_candidate",
+    "report_sha256",
+    "configs",
+)
+CALIBRATION_SELECTION_KEYS = CALIBRATION_SELECTION_REQUIRED_KEYS + ("note",)
+CALIBRATION_ID_RE = re.compile(r"^[a-z][a-z0-9_]{1,40}$")
+CALIBRATION_GIT_COMMIT = "0000000"
+CALIBRATION_CORPUS_DIR = (
+    Path(__file__).resolve().parent / "fixtures" / "real_corpus"
+)
+CALIBRATION_BANK_DIR = (
+    Path(__file__).resolve().parent / "fixtures" / "synthetic_cvs_v2"
+)
+CALIBRATION_STATUS_BASELINE = "baseline"
+CALIBRATION_STATUS_SELECTED = "selected"
+CALIBRATION_STATUS_REJECTED_CALIBRATION = "rejected_calibration"
+CALIBRATION_STATUS_NOT_CONFIRMED = "not_confirmed"
+CALIBRATION_STATUS_REJECTED_VALIDATION = "rejected_validation"
+CALIBRATION_STATUS_VALIDATED_NOT_SELECTED = "validated_not_selected"
+
+
+def _calibration_modules():
+    """Lazy import of the config/training modules used by the calibration harness.
+
+    ``embedding`` is never imported here: the candidate artifact is assembled
+    by ``training.build_calibration_artifact`` so this module stays numpy and
+    embedding free, like the core evaluation path.
+    """
+    from cv_recommender import ranking as ranking_module
+    from cv_recommender import retrieval as retrieval_module
+    from cv_recommender import training as training_module
+
+    return ranking_module, retrieval_module, training_module
+
+
+def _supported_base_configs() -> dict[str, tuple[str, ...]]:
+    """Base config names the harness can really load (code + versioned files).
+
+    Derived from the version tuples of each module, so a grid referencing an
+    unknown version (e.g. ``features_v9``) is rejected instead of accepted by a
+    loose pattern.
+    """
+    ranking_module, retrieval_module, training_module = _calibration_modules()
+    return {
+        "features": tuple(
+            f"features_{version}" for version in features.FEATURES_VERSIONS
+        ),
+        "ranking": tuple(training_module.RANKING_VERSIONS),
+        "retrieval": tuple(retrieval_module.RETRIEVAL_VERSIONS),
+        "rerank": tuple(ranking_module.RERANK_VERSIONS),
+    }
+
+
+def _validate_calibration_tolerance(value: Any, path: str) -> list[str]:
+    if not schema.is_number(value) or value < 0 or value > 1:
+        return [f"{path}: debe ser un número finito entre 0 y 1"]
+    return []
+
+
+def _validate_calibration_criterion(value: Any, prefix: str) -> list[str]:
+    if not isinstance(value, dict):
+        return [f"{prefix}: debe ser un objeto JSON"]
+    errors: list[str] = []
+    for key in CALIBRATION_CRITERION_KEYS:
+        if key not in value:
+            errors.append(f"{prefix}.{key}: campo obligatorio ausente")
+    for key in value:
+        if key not in CALIBRATION_CRITERION_KEYS:
+            errors.append(f"{prefix}.{key}: campo no permitido")
+    if "calibration_split" in value and value["calibration_split"] != "calibration":
+        errors.append(f"{prefix}.calibration_split: debe ser 'calibration'")
+    if "confirmation_split" in value and value["confirmation_split"] != "validation":
+        errors.append(f"{prefix}.confirmation_split: debe ser 'validation'")
+    if "ranking_metrics" in value and value["ranking_metrics"] != list(SEGMENT_METRIC_KEYS):
+        errors.append(
+            f"{prefix}.ranking_metrics: debe ser exactamente "
+            f"{list(SEGMENT_METRIC_KEYS)} (el split 'test' no se mide aquí)"
+        )
+    if "score" in value and value["score"] not in CALIBRATION_SCORE_MODES:
+        errors.append(
+            f"{prefix}.score: debe ser uno de {', '.join(CALIBRATION_SCORE_MODES)}"
+        )
+    for key in ("global_tolerance", "segment_tolerance", "holdout_tolerance", "abstention_tolerance"):
+        if key in value:
+            errors.extend(
+                _validate_calibration_tolerance(value[key], f"{prefix}.{key}")
+            )
+    for key in ("min_calibration_gain", "min_validation_gain"):
+        if key in value:
+            gain = value[key]
+            if not schema.is_number(gain) or gain < 0:
+                errors.append(f"{prefix}.{key}: debe ser un número finito >= 0")
+    if "segment_fields" in value:
+        fields = value["segment_fields"]
+        if not isinstance(fields, list) or not fields:
+            errors.append(f"{prefix}.segment_fields: debe ser una lista no vacía")
+        else:
+            seen: set[str] = set()
+            for index, field in enumerate(fields):
+                if field not in CALIBRATION_SEGMENT_FIELDS:
+                    errors.append(
+                        f"{prefix}.segment_fields[{index}]: debe ser uno de "
+                        + ", ".join(CALIBRATION_SEGMENT_FIELDS)
+                    )
+                elif field in seen:
+                    errors.append(f"{prefix}.segment_fields[{index}]: duplicado")
+                else:
+                    seen.add(field)
+    if "holdout_metrics" in value:
+        metrics = value["holdout_metrics"]
+        if not isinstance(metrics, list) or not metrics:
+            errors.append(f"{prefix}.holdout_metrics: debe ser una lista no vacía")
+        else:
+            seen_metrics: set[str] = set()
+            for index, metric in enumerate(metrics):
+                if metric not in CALIBRATION_HOLDOUT_METRIC_KEYS:
+                    errors.append(
+                        f"{prefix}.holdout_metrics[{index}]: debe ser uno de "
+                        + ", ".join(CALIBRATION_HOLDOUT_METRIC_KEYS)
+                    )
+                elif metric in seen_metrics:
+                    errors.append(f"{prefix}.holdout_metrics[{index}]: duplicado")
+                else:
+                    seen_metrics.add(metric)
+    if "min_segment_n" in value:
+        min_n = value["min_segment_n"]
+        if not schema.is_int(min_n) or min_n < 1:
+            errors.append(f"{prefix}.min_segment_n: debe ser un entero >= 1")
+    if "tie_breakers" in value and value["tie_breakers"] != list(CALIBRATION_TIE_BREAKERS):
+        errors.append(
+            f"{prefix}.tie_breakers: debe ser exactamente {list(CALIBRATION_TIE_BREAKERS)}"
+        )
+    if "max_validation_candidates" in value:
+        limit = value["max_validation_candidates"]
+        if not schema.is_int(limit) or limit < 1 or limit > 5:
+            errors.append(
+                f"{prefix}.max_validation_candidates: debe ser un entero entre 1 y 5"
+            )
+    return errors
+
+
+def _validate_calibration_budget(value: Any, prefix: str) -> list[str]:
+    if not isinstance(value, dict):
+        return [f"{prefix}: debe ser un objeto JSON"]
+    errors: list[str] = []
+    for key in CALIBRATION_BUDGET_KEYS:
+        if key not in value:
+            errors.append(f"{prefix}.{key}: campo obligatorio ausente")
+    for key in value:
+        if key not in CALIBRATION_BUDGET_KEYS:
+            errors.append(f"{prefix}.{key}: campo no permitido")
+    limits = {
+        "max_candidates": (1, 32),
+        "max_feature_variants": (1, 4),
+        "max_validation_candidates": (1, 5),
+    }
+    for key, (low, high) in limits.items():
+        if key not in value:
+            continue
+        item = value[key]
+        if not schema.is_int(item) or item < low or item > high:
+            errors.append(
+                f"{prefix}.{key}: debe ser un entero entre {low} y {high}"
+            )
+    return errors
+
+
+def _override_version_key_errors(patch: Any, prefix: str) -> list[str]:
+    if not isinstance(patch, dict):
+        return []
+    errors: list[str] = []
+    for key, value in patch.items():
+        if isinstance(key, str) and key.endswith("_version"):
+            errors.append(
+                f"{prefix}.{key}: los overrides no pueden cambiar la versión de la config"
+            )
+        if isinstance(value, dict):
+            errors.extend(_override_version_key_errors(value, f"{prefix}.{key}"))
+    return errors
+
+
+def _validate_calibration_candidate(
+    item: Any, prefix: str, supported_configs: Mapping[str, Sequence[str]]
+) -> list[str]:
+    if not isinstance(item, dict):
+        return [f"{prefix}: debe ser un objeto JSON"]
+    errors: list[str] = []
+    for key in CALIBRATION_CANDIDATE_KEYS:
+        if key not in item:
+            errors.append(f"{prefix}.{key}: campo obligatorio ausente")
+    for key in item:
+        if key not in CALIBRATION_CANDIDATE_KEYS:
+            errors.append(f"{prefix}.{key}: campo no permitido")
+    if "id" in item:
+        candidate_id = item["id"]
+        if not isinstance(candidate_id, str) or not CALIBRATION_ID_RE.match(candidate_id):
+            errors.append(
+                f"{prefix}.id: debe ser un identificador en minúsculas ([a-z][a-z0-9_])"
+            )
+    for kind in CALIBRATION_CONFIG_KINDS:
+        if kind not in item:
+            continue
+        base_name = item[kind]
+        allowed = tuple(supported_configs.get(kind, ()))
+        if not isinstance(base_name, str) or base_name not in allowed:
+            errors.append(
+                f"{prefix}.{kind}: config base no soportada (usa "
+                + ", ".join(allowed)
+                + ")"
+            )
+    if "overrides" in item:
+        overrides = item["overrides"]
+        if not isinstance(overrides, dict):
+            errors.append(f"{prefix}.overrides: debe ser un objeto JSON")
+        else:
+            for kind, patch in overrides.items():
+                if kind not in CALIBRATION_CONFIG_KINDS:
+                    errors.append(
+                        f"{prefix}.overrides.{kind}: solo se permiten "
+                        + ", ".join(CALIBRATION_CONFIG_KINDS)
+                    )
+                elif not isinstance(patch, dict) or not patch:
+                    errors.append(
+                        f"{prefix}.overrides.{kind}: debe ser un objeto JSON no vacío"
+                    )
+                else:
+                    errors.extend(
+                        _override_version_key_errors(
+                            patch, f"{prefix}.overrides.{kind}"
+                        )
+                    )
+    return errors
+
+
+def validate_calibration_grid(
+    payload: Any, source: str = CALIBRATION_GRID_FILENAME
+) -> list[str]:
+    """Validate the pre-registered, bounded calibration grid (never ``test``)."""
+    if not isinstance(payload, dict):
+        return [f"{source}: debe ser un objeto JSON"]
+    errors: list[str] = []
+    for key in CALIBRATION_GRID_ROOT_KEYS:
+        if key not in payload:
+            errors.append(f"{source}.{key}: campo obligatorio ausente")
+    for key in payload:
+        if key not in CALIBRATION_GRID_ROOT_KEYS:
+            errors.append(f"{source}.{key}: campo no permitido")
+    if "grid_version" in payload and payload["grid_version"] not in CALIBRATION_GRID_VERSIONS:
+        errors.append(
+            f"{source}.grid_version: debe ser uno de {', '.join(CALIBRATION_GRID_VERSIONS)}"
+        )
+    if "description" in payload:
+        errors.extend(
+            schema.check_single_line(
+                payload["description"], f"{source}.description", max_length=240
+            )
+        )
+    if "allowed_splits" in payload and payload["allowed_splits"] != list(
+        CALIBRATION_ALLOWED_SPLITS
+    ):
+        errors.append(
+            f"{source}.allowed_splits: debe ser exactamente "
+            f"{list(CALIBRATION_ALLOWED_SPLITS)} (el split 'test' está reservado)"
+        )
+    criterion = payload.get("selection")
+    if "selection" in payload:
+        errors.extend(
+            _validate_calibration_criterion(criterion, f"{source}.selection")
+        )
+    budget = payload.get("budget")
+    if "budget" in payload:
+        errors.extend(_validate_calibration_budget(budget, f"{source}.budget"))
+    if isinstance(criterion, dict) and isinstance(budget, dict):
+        criterion_limit = criterion.get("max_validation_candidates")
+        budget_limit = budget.get("max_validation_candidates")
+        if (
+            schema.is_int(criterion_limit)
+            and schema.is_int(budget_limit)
+            and criterion_limit > budget_limit
+        ):
+            errors.append(
+                f"{source}.selection.max_validation_candidates: supera el presupuesto "
+                f"({budget_limit})"
+            )
+    baseline_candidate = payload.get("baseline_candidate")
+    if "baseline_candidate" in payload:
+        errors.extend(
+            schema.check_single_line(
+                baseline_candidate,
+                f"{source}.baseline_candidate",
+                max_length=41,
+            )
+        )
+    candidates = payload.get("candidates")
+    if "candidates" in payload:
+        if not isinstance(candidates, list) or not candidates:
+            errors.append(f"{source}.candidates: debe ser una lista no vacía")
+        else:
+            supported_configs = _supported_base_configs()
+            ids: list[str] = []
+            feature_variants: set[bytes] = set()
+            for index, candidate in enumerate(candidates):
+                errors.extend(
+                    _validate_calibration_candidate(
+                        candidate,
+                        f"{source}.candidates[{index}]",
+                        supported_configs,
+                    )
+                )
+                if not isinstance(candidate, dict):
+                    continue
+                candidate_id = candidate.get("id")
+                if isinstance(candidate_id, str):
+                    if candidate_id in ids:
+                        errors.append(
+                            f"{source}.candidates[{index}].id: identificador duplicado"
+                        )
+                    ids.append(candidate_id)
+                overrides = candidate.get("overrides")
+                features_override = (
+                    overrides.get("features")
+                    if isinstance(overrides, dict)
+                    else None
+                )
+                try:
+                    feature_variants.add(
+                        contract.canonical_json_bytes(
+                            {
+                                "base": candidate.get("features"),
+                                "overrides": features_override,
+                            }
+                        )
+                    )
+                except (TypeError, ValueError):
+                    continue
+            if (
+                isinstance(budget, dict)
+                and schema.is_int(budget.get("max_candidates"))
+                and len(candidates) > budget["max_candidates"]
+            ):
+                errors.append(
+                    f"{source}.candidates: la rejilla declara {len(candidates)} "
+                    f"candidatos y el presupuesto máximo es {budget['max_candidates']}"
+                )
+            if (
+                isinstance(budget, dict)
+                and schema.is_int(budget.get("max_feature_variants"))
+                and len(feature_variants) > budget["max_feature_variants"]
+            ):
+                errors.append(
+                    f"{source}.candidates: la rejilla declara {len(feature_variants)} "
+                    "variantes de features y el presupuesto máximo es "
+                    f"{budget['max_feature_variants']}"
+                )
+            if (
+                isinstance(baseline_candidate, str)
+                and ids
+                and baseline_candidate not in ids
+            ):
+                errors.append(
+                    f"{source}.baseline_candidate: debe ser el id de un candidato de la rejilla"
+                )
+    return errors
+
+
+def load_calibration_grid(
+    config_dir: Path | str | None = None,
+    grid_path: Path | str | None = None,
+    grid_version: str = CALIBRATION_DEFAULT_GRID_VERSION,
+) -> dict:
+    """Load and validate a pre-registered calibration grid (strict JSON).
+
+    The default is the grid that backs the persisted selection
+    (``calibration_grid_v2b``); pass ``grid_version="calibration_grid_v2"``
+    to load the initial round-1 grid.
+    """
+    if grid_version not in CALIBRATION_GRID_VERSIONS:
+        raise EvaluationError(
+            "grid_version no soportada: usa " + " o ".join(CALIBRATION_GRID_VERSIONS)
+        )
+    base = Path(config_dir) if config_dir is not None else CONFIG_DIR
+    path = (
+        Path(grid_path)
+        if grid_path is not None
+        else base / CALIBRATION_GRID_FILES[grid_version]
+    )
+    try:
+        text = path.read_text(encoding="utf-8-sig")
+    except OSError as exc:
+        reason = exc.strerror or "error de lectura"
+        raise EvaluationError(f"no se pudo leer {path.name}: {reason}") from None
+    try:
+        payload = contract.loads_strict(text)
+    except ValueError as exc:
+        raise EvaluationError(f"{path.name}: JSON no válido ({exc})") from None
+    errors = validate_calibration_grid(payload, path.name)
+    if errors:
+        raise EvaluationError("; ".join(errors))
+    return payload
+
+
+def validate_calibration_selection(
+    payload: Any,
+    source: str = CALIBRATION_SELECTION_FILENAME,
+    *,
+    grid: Mapping[str, Any] | None = None,
+) -> list[str]:
+    """Validate the versioned record of the pre-registered selection.
+
+    ``grid`` optionally cross-checks the record against the referenced grid:
+    ``grid_version`` must match, ``grid_sha256`` must be the canonical hash of
+    that grid and ``selected_candidate`` must exist in its candidate list.
+    """
+    if not isinstance(payload, dict):
+        return [f"{source}: debe ser un objeto JSON"]
+    errors: list[str] = []
+    for key in CALIBRATION_SELECTION_REQUIRED_KEYS:
+        if key not in payload:
+            errors.append(f"{source}.{key}: campo obligatorio ausente")
+    for key in payload:
+        if key not in CALIBRATION_SELECTION_KEYS:
+            errors.append(f"{source}.{key}: campo no permitido")
+    if "note" in payload:
+        errors.extend(
+            schema.check_single_line(
+                payload["note"], f"{source}.note", max_length=240
+            )
+        )
+    if "selection_version" in payload and (
+        payload["selection_version"] != CALIBRATION_SELECTION_VERSION
+    ):
+        errors.append(
+            f"{source}.selection_version: debe ser '{CALIBRATION_SELECTION_VERSION}'"
+        )
+    if "grid_version" in payload and payload["grid_version"] not in CALIBRATION_GRID_VERSIONS:
+        errors.append(
+            f"{source}.grid_version: debe ser uno de {', '.join(CALIBRATION_GRID_VERSIONS)}"
+        )
+    for key in ("grid_sha256", "report_sha256"):
+        if key in payload:
+            errors.extend(schema.check_sha256(payload[key], f"{source}.{key}"))
+    if "selected_candidate" in payload:
+        selected = payload["selected_candidate"]
+        if not isinstance(selected, str) or not CALIBRATION_ID_RE.match(selected):
+            errors.append(
+                f"{source}.selected_candidate: debe ser un identificador en minúsculas"
+            )
+    if "configs" in payload:
+        configs = payload["configs"]
+        expected = {
+            kind: f"{kind}_v2.json" for kind in CALIBRATION_CONFIG_KINDS
+        }
+        if configs != expected:
+            errors.append(
+                f"{source}.configs: debe ser exactamente {expected}"
+            )
+    if grid is not None:
+        if not isinstance(grid, Mapping):
+            errors.append(f"{source}: la rejilla de referencia debe ser un objeto JSON")
+        else:
+            if (
+                "grid_version" in payload
+                and grid.get("grid_version") != payload["grid_version"]
+            ):
+                errors.append(
+                    f"{source}.grid_version: no coincide con la rejilla referenciada"
+                )
+            try:
+                expected_grid_hash = hashlib.sha256(
+                    contract.canonical_json_bytes(dict(grid))
+                ).hexdigest()
+            except (TypeError, ValueError):
+                expected_grid_hash = None
+                errors.append(
+                    f"{source}: no se pudo calcular el hash canónico de la rejilla"
+                )
+            if (
+                expected_grid_hash is not None
+                and "grid_sha256" in payload
+                and payload["grid_sha256"] != expected_grid_hash
+            ):
+                errors.append(
+                    f"{source}.grid_sha256: no corresponde al hash canónico de la "
+                    "rejilla referenciada"
+                )
+            grid_candidates = grid.get("candidates")
+            candidate_ids = (
+                {
+                    item.get("id")
+                    for item in grid_candidates
+                    if isinstance(item, Mapping)
+                }
+                if isinstance(grid_candidates, list)
+                else set()
+            )
+            if (
+                "selected_candidate" in payload
+                and payload["selected_candidate"] not in candidate_ids
+            ):
+                errors.append(
+                    f"{source}.selected_candidate: no existe en la rejilla "
+                    "referenciada"
+                )
+    return errors
+
+
+def _selection_config_errors(
+    payload: Mapping[str, Any], grid: Mapping[str, Any], base_dir: Path
+) -> list[str]:
+    """Cross-check the selection record against its grid and persisted configs.
+
+    The selected candidate is resolved from the referenced grid and its four
+    versioned configs (overrides merged) are compared with the persisted
+    ``*_v2.json`` files ignoring only the version field, which must match the
+    version encoded in the file name.
+    """
+    errors: list[str] = []
+    selected_id = payload.get("selected_candidate")
+    candidates = [
+        item for item in grid.get("candidates", []) if isinstance(item, Mapping)
+    ]
+    candidate = next(
+        (item for item in candidates if item.get("id") == selected_id), None
+    )
+    if candidate is None:
+        return [
+            f"{CALIBRATION_SELECTION_FILENAME}.selected_candidate: no existe en "
+            "la rejilla referenciada"
+        ]
+    try:
+        resolved = resolve_grid_candidate(candidate, base_dir)
+    except (ValueError, TypeError) as exc:
+        return [
+            f"{CALIBRATION_SELECTION_FILENAME}: no se pudo resolver el candidato "
+            f"seleccionado '{selected_id}': {exc}"
+        ]
+    configs = payload.get("configs")
+    if not isinstance(configs, Mapping):
+        return errors
+    for kind in CALIBRATION_CONFIG_KINDS:
+        filename = configs.get(kind)
+        if not isinstance(filename, str):
+            continue
+        path = base_dir / filename
+        if not path.is_file():
+            errors.append(
+                f"{filename}: fichero referenciado por "
+                f"{CALIBRATION_SELECTION_FILENAME} ausente"
+            )
+            continue
+        try:
+            persisted = contract.loads_strict(
+                path.read_text(encoding="utf-8-sig")
+            )
+        except (OSError, ValueError) as exc:
+            errors.append(f"{filename}: no se pudo leer ({exc})")
+            continue
+        if not isinstance(persisted, dict):
+            errors.append(f"{filename}: debe ser un objeto JSON")
+            continue
+        version_key = CALIBRATION_VERSION_KEYS[kind]
+        expected_version = (
+            filename[: -len(".json")].split("_", 1)[1]
+            if kind == "features"
+            else filename[: -len(".json")]
+        )
+        if persisted.get(version_key) != expected_version:
+            errors.append(
+                f"{filename}.{version_key}: debe ser '{expected_version}'"
+            )
+        expected = {
+            key: value
+            for key, value in resolved[kind].items()
+            if key != version_key
+        }
+        actual = {
+            key: value
+            for key, value in persisted.items()
+            if key != version_key
+        }
+        try:
+            same = contract.canonical_json_bytes(expected) == contract.canonical_json_bytes(
+                actual
+            )
+        except (TypeError, ValueError):
+            same = False
+        if not same:
+            errors.append(
+                f"{filename}: no coincide con el candidato seleccionado "
+                f"'{selected_id}' de la rejilla"
+            )
+    return errors
+
+
+def load_calibration_selection(
+    config_dir: Path | str | None = None,
+) -> dict:
+    """Load and validate ``calibration_selection_v2.json`` (strict JSON).
+
+    Beyond the structural validation, the record is cross-checked with the
+    grid it references (``grid_version``, ``grid_sha256`` and
+    ``selected_candidate``) and with the persisted ``*_v2.json`` configs of
+    the selected candidate.
+    """
+    base = Path(config_dir) if config_dir is not None else CONFIG_DIR
+    path = base / CALIBRATION_SELECTION_FILENAME
+    try:
+        text = path.read_text(encoding="utf-8-sig")
+    except OSError as exc:
+        reason = exc.strerror or "error de lectura"
+        raise EvaluationError(f"no se pudo leer {path.name}: {reason}") from None
+    try:
+        payload = contract.loads_strict(text)
+    except ValueError as exc:
+        raise EvaluationError(f"{path.name}: JSON no válido ({exc})") from None
+    errors = validate_calibration_selection(payload, path.name)
+    if errors:
+        raise EvaluationError("; ".join(errors))
+    grid = load_calibration_grid(base, grid_version=payload["grid_version"])
+    cross_errors = validate_calibration_selection(
+        payload, path.name, grid=grid
+    )
+    if cross_errors:
+        raise EvaluationError("; ".join(cross_errors))
+    config_errors = _selection_config_errors(payload, grid, base)
+    if config_errors:
+        raise EvaluationError("; ".join(config_errors))
+    return payload
+
+
+def _deep_merge_overrides(base: Any, overrides: Mapping[str, Any], prefix: str) -> Any:
+    """Deterministically merge a grid override patch into a base config copy."""
+    if not isinstance(base, dict):
+        raise EvaluationError(
+            f"override inválido en {prefix}: la config base no es un objeto JSON"
+        )
+    merged = copy.deepcopy(base)
+    for key, value in overrides.items():
+        if key not in merged:
+            raise EvaluationError(
+                f"override inválido en {prefix}: la clave '{key}' no existe en la config base"
+            )
+        if isinstance(value, Mapping):
+            target = merged[key]
+            if target is None:
+                merged[key] = copy.deepcopy(dict(value))
+            elif isinstance(target, dict):
+                merged[key] = _deep_merge_overrides(
+                    target, value, f"{prefix}.{key}"
+                )
+            else:
+                raise EvaluationError(
+                    f"override inválido en {prefix}.{key}: la config base no es un objeto JSON"
+                )
+        else:
+            merged[key] = copy.deepcopy(value)
+    return merged
+
+
+def resolve_grid_candidate(
+    candidate: Mapping[str, Any], config_dir: Path | str | None = None
+) -> dict:
+    """Resolve one grid candidate into its four validated config payloads.
+
+    Base configs come from the versioned files in ``config_dir``; the
+    candidate ``overrides`` are deep-merged (never version fields) and every
+    merged payload is re-validated with its module validator.
+    """
+    if not isinstance(candidate, Mapping):
+        raise EvaluationError("candidato inválido: debe ser un objeto JSON")
+    ranking_module, retrieval_module, training_module = _calibration_modules()
+    base_dir = Path(config_dir) if config_dir is not None else CONFIG_DIR
+    overrides = candidate.get("overrides") or {}
+    if not isinstance(overrides, Mapping):
+        raise EvaluationError("candidato inválido: overrides debe ser un objeto JSON")
+    features_base = candidate.get("features")
+    if not isinstance(features_base, str) or not features_base.startswith("features_v"):
+        raise EvaluationError("candidato inválido: features debe ser features_v<n>")
+    features_version = features_base.split("_", 1)[1]
+    resolved: dict[str, dict] = {}
+    features_cfg = features.load_features_config(base_dir, features_version)
+    features_cfg = _deep_merge_overrides(
+        features_cfg, overrides.get("features") or {}, "features"
+    )
+    errors = features.validate_features_config(features_cfg)
+    if errors:
+        raise EvaluationError("configuración de features inválida: " + "; ".join(errors))
+    resolved["features"] = features_cfg
+    loaders = {
+        "ranking": (
+            lambda: training_module.load_ranking_config(
+                base_dir, candidate["ranking"]
+            ),
+            training_module.validate_ranking_config,
+        ),
+        "retrieval": (
+            lambda: retrieval_module.load_retrieval_config(
+                base_dir, candidate["retrieval"]
+            ),
+            retrieval_module.validate_retrieval_config,
+        ),
+        "rerank": (
+            lambda: ranking_module.load_rerank_config(
+                base_dir, candidate["rerank"]
+            ),
+            ranking_module.validate_rerank_config,
+        ),
+    }
+    for kind in ("ranking", "retrieval", "rerank"):
+        loader, validator = loaders[kind]
+        try:
+            base_config = loader()
+        except ValueError as exc:
+            raise EvaluationError(
+                f"configuración de {kind} inválida: {exc}"
+            ) from None
+        merged = _deep_merge_overrides(
+            base_config, overrides.get(kind) or {}, kind
+        )
+        findings = validator(merged)
+        if findings:
+            raise EvaluationError(
+                f"configuración de {kind} inválida: " + "; ".join(findings)
+            )
+        resolved[kind] = merged
+    return resolved
+
+
+def load_calibration_corpus(
+    corpus_dir: Path | str | None = None, data_date: str | None = None
+) -> dict:
+    """Load the pseudonymized offer profiles (JSONL) and their metadata."""
+    base = Path(corpus_dir) if corpus_dir is not None else CALIBRATION_CORPUS_DIR
+    profiles_path = base if base.is_file() else base / "profiles.jsonl"
+    directory = profiles_path.parent
+    try:
+        raw = profiles_path.read_bytes()
+    except OSError as exc:
+        reason = exc.strerror or "error de lectura"
+        raise EvaluationError(
+            f"corpus inválido: no se pudo leer {profiles_path.name}: {reason}"
+        ) from None
+    profiles_sha256 = hashlib.sha256(raw).hexdigest()
+    try:
+        text = raw.decode("utf-8")
+    except UnicodeDecodeError:
+        raise EvaluationError("corpus inválido: profiles.jsonl no es UTF-8") from None
+    records: list[dict] = []
+    for line_number, line in enumerate(text.splitlines(), start=1):
+        if not line.strip():
+            raise EvaluationError(
+                f"corpus inválido: profiles.jsonl: línea {line_number} vacía"
+            )
+        try:
+            entry = contract.loads_strict(line)
+        except ValueError as exc:
+            raise EvaluationError(
+                f"corpus inválido: profiles.jsonl: línea {line_number}: JSON no válido ({exc})"
+            ) from None
+        if not isinstance(entry, dict):
+            raise EvaluationError(
+                f"corpus inválido: profiles.jsonl: línea {line_number}: debe ser un objeto JSON"
+            )
+        records.append(entry)
+    if not records:
+        raise EvaluationError("corpus inválido: profiles.jsonl no contiene perfiles")
+    manifest_path = directory / "manifest.json"
+    manifest: dict | None = None
+    if manifest_path.is_file():
+        try:
+            manifest_payload = contract.loads_strict(
+                manifest_path.read_text(encoding="utf-8-sig")
+            )
+        except (OSError, ValueError) as exc:
+            raise EvaluationError(
+                f"corpus inválido: manifest.json: {exc}"
+            ) from None
+        if not isinstance(manifest_payload, dict):
+            raise EvaluationError(
+                "corpus inválido: manifest.json debe ser un objeto JSON"
+            )
+        manifest = manifest_payload
+        declared_hash = manifest.get("profiles_sha256")
+        if isinstance(declared_hash, str) and declared_hash != profiles_sha256:
+            raise EvaluationError(
+                "corpus inválido: profiles.jsonl no coincide con profiles_sha256 del manifiesto"
+            )
+        declared_count = manifest.get("profiles")
+        if schema.is_int(declared_count) and declared_count != len(records):
+            raise EvaluationError(
+                "corpus inválido: el número de perfiles no coincide con el manifiesto"
+            )
+    resolved_date = data_date if data_date is not None else (manifest or {}).get("data_date")
+    date_errors = schema.check_date(resolved_date, "data_date")
+    if date_errors:
+        raise EvaluationError("corpus inválido: " + "; ".join(date_errors))
+    return {
+        "records": records,
+        "profiles": len(records),
+        "profiles_sha256": profiles_sha256,
+        "data_date": resolved_date,
+    }
+
+
+def _ranking_score(metrics: Mapping[str, Any], ranking_metrics: Sequence[str]) -> float:
+    values = [float(metrics[name]) for name in ranking_metrics]
+    return _round(sum(values) / len(values), REPORT_METRIC_DIGITS)
+
+
+def _segment_score(entry: Mapping[str, Any], ranking_metrics: Sequence[str]) -> float:
+    values = [float(entry["metrics"][name]["value"]) for name in ranking_metrics]
+    return sum(values) / len(values)
+
+
+def _calibration_constraints(
+    candidate: Mapping[str, Any],
+    baseline: Mapping[str, Any],
+    criterion: Mapping[str, Any],
+) -> dict:
+    """Pre-registered guard rails compared against the baseline candidate."""
+    violations: list[str] = []
+    global_tolerance = float(criterion["global_tolerance"])
+    ranking_metrics = list(criterion["ranking_metrics"])
+    candidate_metrics = candidate["metrics"]
+    baseline_metrics = baseline["metrics"]
+    for metric in ranking_metrics + ["skill_coverage"]:
+        limit = float(baseline_metrics[metric]) - global_tolerance
+        if float(candidate_metrics[metric]) < limit:
+            violations.append(
+                f"{metric}={_format_number(candidate_metrics[metric])} < "
+                f"base-tol={_format_number(limit)}"
+            )
+    if float(candidate_metrics["unknown_skill_rate"]) > float(
+        baseline_metrics["unknown_skill_rate"]
+    ) + global_tolerance:
+        violations.append(
+            f"unknown_skill_rate={_format_number(candidate_metrics['unknown_skill_rate'])}"
+        )
+    abstention_limit = float(baseline_metrics["abstention_accuracy"]) - float(
+        criterion["abstention_tolerance"]
+    )
+    if float(candidate_metrics["abstention_accuracy"]) < abstention_limit:
+        violations.append(
+            f"abstention_accuracy={_format_number(candidate_metrics['abstention_accuracy'])}"
+        )
+    candidate_holdout = candidate["holdout"]
+    baseline_holdout = baseline["holdout"]
+    if not candidate_holdout.get("leakage_free", False):
+        violations.append("holdout: fuga detectada (leakage_free=false)")
+    holdout_tolerance = float(criterion["holdout_tolerance"])
+    for metric in criterion["holdout_metrics"]:
+        limit = float(baseline_holdout[metric]) - holdout_tolerance
+        if float(candidate_holdout[metric]) < limit:
+            violations.append(
+                f"holdout.{metric}={_format_number(candidate_holdout[metric])} < "
+                f"base-tol={_format_number(limit)}"
+            )
+    min_n = int(criterion["min_segment_n"])
+    segment_tolerance = float(criterion["segment_tolerance"])
+    for field in criterion["segment_fields"]:
+        candidate_field = candidate["segment_metrics"].get(field, {})
+        baseline_field = baseline["segment_metrics"].get(field, {})
+        for value in sorted(candidate_field):
+            bucket = candidate_field[value]
+            if int(bucket["n"]) < min_n:
+                continue
+            baseline_bucket = baseline_field.get(value)
+            if baseline_bucket is None or int(baseline_bucket["n"]) < min_n:
+                continue
+            candidate_score = _segment_score(bucket, ranking_metrics)
+            baseline_score = _segment_score(baseline_bucket, ranking_metrics)
+            if candidate_score < baseline_score - segment_tolerance:
+                violations.append(
+                    f"{field}={value}: score "
+                    f"{_format_number(_round(candidate_score, REPORT_METRIC_DIGITS))} < "
+                    f"base-tol={_format_number(_round(baseline_score - segment_tolerance, REPORT_METRIC_DIGITS))}"
+                )
+    return {"passed": not violations, "violations": violations}
+
+
+def _calibration_summary(outcome: Mapping[str, Any], criterion: Mapping[str, Any]) -> dict:
+    details = outcome["details"]
+    raw_metrics = outcome["metrics"]
+    metrics = {name: raw_metrics[name] for name in CALIBRATION_METRIC_KEYS}
+    holdout_raw = outcome["holdout_metrics"]
+    holdout_keys = [
+        "queries",
+        "queries_total",
+        "queries_skipped_no_relevant",
+        "abstained_queries",
+        "leakage_free",
+        "origin_excluded",
+    ]
+    for name in criterion["holdout_metrics"]:
+        if name not in holdout_keys:
+            holdout_keys.append(name)
+    holdout = {name: holdout_raw[name] for name in holdout_keys}
+    return {
+        "metrics": metrics,
+        "holdout": holdout,
+        "segment_metrics": outcome["segment_metrics"],
+        "queries": {
+            "cases_total": details["cases_total"],
+            "cases_signal": details["cases_signal"],
+            "signal_queries": details["signal_queries"],
+            "holdout_queries": details["holdout_queries"],
+            "skipped_no_relevant": details["skipped_no_relevant"],
+            "splits_available": details["splits"]["available"],
+        },
+        "score": _ranking_score(metrics, criterion["ranking_metrics"]),
+    }
+
+
+def calibrate(
+    config_dir: Path | str | None = None,
+    *,
+    corpus_dir: Path | str | None = None,
+    bank_dir: Path | str | None = None,
+    grid_path: Path | str | None = None,
+    data_date: str | None = None,
+    backend: str = "pure",
+) -> dict:
+    """Run the pre-registered offline calibration grid (calibration/validation).
+
+    Decisions are taken only on the ``calibration`` split (candidate filtering
+    and ranking) and confirmed on the ``validation`` split; the reserved
+    ``test`` split is filtered out before any evaluation and never extracted,
+    scored or measured. Returns a canonical-JSON-serializable report with, per
+    candidate, the resolved configs, artifact hash/size, global metrics,
+    holdout summary, per-segment metrics with ``n`` and deterministic bootstrap
+    intervals, the pre-registered score and guard-rail constraints, plus the
+    selection decision.
+    """
+    ranking_module, retrieval_module, training_module = _calibration_modules()
+    base_dir = Path(config_dir) if config_dir is not None else CONFIG_DIR
+    grid_file = (
+        Path(grid_path)
+        if grid_path is not None
+        else base_dir / CALIBRATION_DEFAULT_GRID_FILENAME
+    )
+    try:
+        grid_raw = grid_file.read_bytes()
+    except OSError as exc:
+        reason = exc.strerror or "error de lectura"
+        raise EvaluationError(
+            f"rejilla de calibración inválida: no se pudo leer {grid_file.name}: {reason}"
+        ) from None
+    try:
+        grid = contract.loads_strict(grid_raw.decode("utf-8-sig"))
+    except (UnicodeDecodeError, ValueError) as exc:
+        raise EvaluationError(
+            f"rejilla de calibración inválida: JSON no válido ({exc})"
+        ) from None
+    grid_errors = validate_calibration_grid(grid, grid_file.name)
+    if grid_errors:
+        raise EvaluationError("rejilla de calibración inválida: " + "; ".join(grid_errors))
+    grid_sha256 = hashlib.sha256(contract.canonical_json_bytes(grid)).hexdigest()
+    criterion = grid["selection"]
+    allowed_splits = tuple(grid["allowed_splits"])
+    if allowed_splits != CALIBRATION_ALLOWED_SPLITS or "test" in allowed_splits:
+        raise EvaluationError(
+            "rejilla de calibración inválida: solo se admiten los splits "
+            f"{list(CALIBRATION_ALLOWED_SPLITS)}"
+        )
+
+    try:
+        contract_config = contract.load_config(base_dir / contract.CONFIG_FILENAME)
+    except (OSError, ValueError) as exc:
+        raise EvaluationError(
+            f"configuración del contrato inválida: {exc}"
+        ) from None
+    contract_errors = contract.validate_config(contract_config)
+    if contract_errors:
+        raise EvaluationError(
+            "configuración del contrato inválida: " + "; ".join(contract_errors)
+        )
+    thresholds_config = load_thresholds_config(base_dir)
+    salary_path = base_dir / "salary_v1.json"
+    salary_payload = None
+    if salary_path.is_file():
+        try:
+            salary_payload = contract.loads_strict(
+                salary_path.read_text(encoding="utf-8-sig")
+            )
+        except (OSError, ValueError) as exc:
+            raise EvaluationError(f"salary_v1.json: JSON no válido ({exc})") from None
+    _retrieval_module, _ranking_module, salary_module = _scoring_modules()
+    try:
+        salary_config = salary_module.resolve_salary_config(salary_payload)
+    except ValueError as exc:
+        raise EvaluationError(str(exc)) from None
+
+    bank = load_bank(bank_dir if bank_dir is not None else CALIBRATION_BANK_DIR)
+    if "test" in tuple(bank.eval_splits):
+        raise EvaluationError(
+            "banco inválido: el split 'test' está reservado y no puede incluirse "
+            "en eval_splits de la calibración"
+        )
+    split_by_case = assign_bank_splits(bank.cases)
+    kept_cases: list[BankCase] = []
+    used_counts: dict[str, int] = {name: 0 for name in allowed_splits}
+    excluded_counts: dict[str, int] = {}
+    for case in bank.cases:
+        split = split_by_case[case.case_id]
+        if split in allowed_splits:
+            # Pin the assigned split so re-evaluation keeps the exact partition.
+            kept_cases.append(replace(case, split=split))
+            used_counts[split] += 1
+        else:
+            excluded_counts[split] = excluded_counts.get(split, 0) + 1
+    if not kept_cases:
+        raise EvaluationError(
+            "banco inválido: no hay casos en los splits de calibración/validación"
+        )
+    filtered_bank = SyntheticBank(
+        bank_version=bank.bank_version,
+        holdout_seed=bank.holdout_seed,
+        cases=tuple(kept_cases),
+        eval_splits=allowed_splits,
+        relevance_rule=bank.relevance_rule,
+    )
+
+    corpus = load_calibration_corpus(corpus_dir, data_date)
+    loaded_taxonomy = get_default_taxonomy()
+
+    resolved_candidates: dict[str, dict] = {}
+    for candidate in grid["candidates"]:
+        resolved_candidates[candidate["id"]] = resolve_grid_candidate(
+            candidate, base_dir
+        )
+    baseline_id = grid["baseline_candidate"]
+    v1_configs = {
+        "features": features.load_features_config(base_dir, "v1"),
+        "ranking": training_module.load_ranking_config(base_dir, "ranking_v1"),
+        "retrieval": retrieval_module.load_retrieval_config(base_dir, "retrieval_v1"),
+        "rerank": ranking_module.load_rerank_config(base_dir, "rerank_v1"),
+    }
+    for kind in CALIBRATION_CONFIG_KINDS:
+        if contract.canonical_json_bytes(
+            resolved_candidates[baseline_id][kind]
+        ) != contract.canonical_json_bytes(v1_configs[kind]):
+            raise EvaluationError(
+                f"rejilla inválida: el candidato baseline '{baseline_id}' debe usar "
+                f"la configuración v1 de {kind}"
+            )
+
+    artifact_cache: dict[str, dict] = {}
+
+    def artifact_for(cfg: Mapping[str, Any]) -> dict:
+        key = hashlib.sha256(
+            contract.canonical_json_bytes(
+                {"features": cfg["features"], "ranking": cfg["ranking"]}
+            )
+        ).hexdigest()
+        if key not in artifact_cache:
+            try:
+                artifact, artifact_bytes = training_module.build_calibration_artifact(
+                    corpus["records"],
+                    loaded_taxonomy,
+                    features_config=cfg["features"],
+                    ranking_config=cfg["ranking"],
+                    thresholds_config=thresholds_config,
+                    contract_config=contract_config,
+                    bank_version=bank.bank_version,
+                    data_date=corpus["data_date"],
+                    backend=backend,
+                )
+            except training_module.TrainingError as exc:
+                raise EvaluationError(str(exc)) from None
+            artifact_cache[key] = {
+                "artifact": artifact,
+                "artifact_sha256": hashlib.sha256(artifact_bytes).hexdigest(),
+                "content_sha256": artifact["content_sha256"],
+                "size_bytes": len(artifact_bytes),
+                "model_version": artifact["model_version"],
+                "embedding_dim": artifact["embedding_dim"],
+            }
+        return artifact_cache[key]
+
+    def measure(cfg: Mapping[str, Any], split: str) -> dict:
+        if split not in CALIBRATION_ALLOWED_SPLITS:
+            raise EvaluationError(
+                f"split no permitido en calibración: {split} "
+                f"(solo {', '.join(CALIBRATION_ALLOWED_SPLITS)})"
+            )
+        artifact_entry = artifact_for(cfg)
+        context = _build_scoring_context(
+            artifact_entry["artifact"],
+            loaded_taxonomy,
+            retrieval_config=cfg["retrieval"],
+            rerank_config=cfg["rerank"],
+            salary_config=salary_config,
+            backend=backend,
+            top_n=EVAL_RETRIEVAL_TOP_N,
+            top_k=EVAL_RERANK_TOP_K,
+            as_of=corpus["data_date"],
+        )
+        return _evaluate_once(
+            filtered_bank,
+            artifact_entry["artifact"],
+            loaded_taxonomy,
+            context,
+            splits=(split,),
+            segments={},
+        )
+
+    calibration_split = criterion["calibration_split"]
+    confirmation_split = criterion["confirmation_split"]
+    outcomes: dict[tuple[str, str], dict] = {}
+    entries: dict[str, dict] = {}
+    baseline_cfg = resolved_candidates[baseline_id]
+    outcomes[(baseline_id, calibration_split)] = measure(baseline_cfg, calibration_split)
+    for candidate in grid["candidates"]:
+        candidate_id = candidate["id"]
+        cfg = resolved_candidates[candidate_id]
+        if candidate_id != baseline_id:
+            outcomes[(candidate_id, calibration_split)] = measure(
+                cfg, calibration_split
+            )
+        artifact_entry = artifact_for(cfg)
+        entries[candidate_id] = {
+            "id": candidate_id,
+            "configs": {
+                kind: copy.deepcopy(cfg[kind]) for kind in CALIBRATION_CONFIG_KINDS
+            },
+            "artifact": {
+                "artifact_sha256": artifact_entry["artifact_sha256"],
+                "content_sha256": artifact_entry["content_sha256"],
+                "size_bytes": artifact_entry["size_bytes"],
+                "model_version": artifact_entry["model_version"],
+                "embedding_dim": artifact_entry["embedding_dim"],
+            },
+            "calibration": _calibration_summary(
+                outcomes[(candidate_id, calibration_split)], criterion
+            ),
+            "validation": None,
+            "status": CALIBRATION_STATUS_NOT_CONFIRMED,
+        }
+    baseline_entry = entries[baseline_id]
+    for candidate in grid["candidates"]:
+        candidate_id = candidate["id"]
+        entry = entries[candidate_id]
+        entry["calibration"]["constraints"] = _calibration_constraints(
+            entry["calibration"], baseline_entry["calibration"], criterion
+        )
+        if candidate_id == baseline_id:
+            entry["status"] = CALIBRATION_STATUS_BASELINE
+
+    determinism_checked = [baseline_id]
+    baseline_repeat = measure(baseline_cfg, calibration_split)
+    if contract.canonical_json_bytes(baseline_repeat) != contract.canonical_json_bytes(
+        outcomes[(baseline_id, calibration_split)]
+    ):
+        raise EvaluationError(
+            "calibración no determinista: la pasada repetida del baseline difiere"
+        )
+
+    baseline_score = float(baseline_entry["calibration"]["score"])
+    min_calibration_gain = float(criterion["min_calibration_gain"])
+    eligible_ids: list[str] = []
+    for candidate in grid["candidates"]:
+        candidate_id = candidate["id"]
+        if candidate_id == baseline_id:
+            continue
+        entry = entries[candidate_id]
+        if not entry["calibration"]["constraints"]["passed"]:
+            entry["status"] = CALIBRATION_STATUS_REJECTED_CALIBRATION
+            continue
+        if float(entry["calibration"]["score"]) <= baseline_score + min_calibration_gain:
+            entry["status"] = CALIBRATION_STATUS_NOT_CONFIRMED
+            continue
+        eligible_ids.append(candidate_id)
+
+    def ranking_key(candidate_id: str) -> tuple:
+        calibration_block = entries[candidate_id]["calibration"]
+        score = float(calibration_block["score"])
+        mrr_value = float(calibration_block["metrics"]["mrr"])
+        ndcg_value = float(calibration_block["metrics"]["ndcg_at_10"])
+        return (
+            -score,
+            -mrr_value,
+            -ndcg_value,
+            0 if candidate_id == baseline_id else 1,
+            candidate_id,
+        )
+
+    ranked_ids = sorted(eligible_ids, key=ranking_key)
+    validation_limit = int(criterion["max_validation_candidates"])
+    validation_ids = ranked_ids[:validation_limit]
+
+    outcomes[(baseline_id, confirmation_split)] = measure(
+        baseline_cfg, confirmation_split
+    )
+    baseline_validation = _calibration_summary(
+        outcomes[(baseline_id, confirmation_split)], criterion
+    )
+    baseline_validation["constraints"] = {"passed": True, "violations": []}
+    baseline_entry["validation"] = baseline_validation
+    min_validation_gain = float(criterion["min_validation_gain"])
+    confirmed_ids: list[str] = []
+    for candidate_id in validation_ids:
+        outcome = measure(resolved_candidates[candidate_id], confirmation_split)
+        outcomes[(candidate_id, confirmation_split)] = outcome
+        summary = _calibration_summary(outcome, criterion)
+        constraints = _calibration_constraints(
+            summary, baseline_validation, criterion
+        )
+        summary["constraints"] = constraints
+        entries[candidate_id]["validation"] = summary
+        confirmed = constraints["passed"] and float(summary["score"]) > float(
+            baseline_validation["score"]
+        ) + min_validation_gain
+        entries[candidate_id]["status"] = (
+            CALIBRATION_STATUS_VALIDATED_NOT_SELECTED
+            if confirmed
+            else CALIBRATION_STATUS_REJECTED_VALIDATION
+        )
+        if confirmed:
+            confirmed_ids.append(candidate_id)
+
+    if confirmed_ids:
+        selected_id = confirmed_ids[0]
+        entries[selected_id]["status"] = CALIBRATION_STATUS_SELECTED
+        selection_reason = "highest_ranked_candidate_confirmed_on_validation"
+    else:
+        selected_id = baseline_id
+        selection_reason = (
+            "baseline_kept_no_candidate_confirmed_on_validation"
+            if validation_ids
+            else "baseline_kept_no_candidate_improved_calibration"
+        )
+        baseline_entry["status"] = CALIBRATION_STATUS_BASELINE
+    if selected_id != baseline_id:
+        determinism_checked.append(selected_id)
+        selected_repeat = measure(
+            resolved_candidates[selected_id], calibration_split
+        )
+        if contract.canonical_json_bytes(
+            selected_repeat
+        ) != contract.canonical_json_bytes(
+            outcomes[(selected_id, calibration_split)]
+        ):
+            raise EvaluationError(
+                "calibración no determinista: la pasada repetida del candidato "
+                "seleccionado difiere"
+            )
+
+    report = {
+        "calibration_version": CALIBRATION_VERSION,
+        "grid_version": grid["grid_version"],
+        "grid": {
+            "file": grid_file.name,
+            "content_sha256": grid_sha256,
+        },
+        "bank_version": bank.bank_version,
+        "taxonomy_version": loaded_taxonomy.taxonomy_version,
+        "splits_used": list(CALIBRATION_ALLOWED_SPLITS),
+        "test_split_measured": False,
+        "bank_cases_used": {
+            name: used_counts[name] for name in CALIBRATION_ALLOWED_SPLITS
+        },
+        "bank_cases_excluded": {
+            split: excluded_counts[split] for split in sorted(excluded_counts)
+        },
+        "corpus": {
+            "profiles": corpus["profiles"],
+            "content_sha256": corpus["profiles_sha256"],
+            "data_date": corpus["data_date"],
+        },
+        "criterion": copy.deepcopy(criterion),
+        "baseline_candidate": baseline_id,
+        "candidates": [
+            entries[candidate["id"]] for candidate in grid["candidates"]
+        ],
+        "selection": {
+            "selected_candidate": selected_id,
+            "selected_is_baseline": selected_id == baseline_id,
+            "calibration_ranked": list(ranked_ids),
+            "validation_evaluated": list(validation_ids),
+            "validation_confirmed": list(confirmed_ids),
+            "reason": selection_reason,
+        },
+        "determinism": {
+            "checked": determinism_checked,
+            "identical": True,
+        },
+    }
+    scan_errors = features.scan_forbidden_content(report, contract_config)
+    if scan_errors:
+        raise EvaluationError(
+            "informe de calibración con contenido prohibido: " + "; ".join(scan_errors)
+        )
+    return report
+
+
+def calibration_report_bytes(report: Mapping[str, Any]) -> bytes:
+    """Canonical UTF-8 JSON bytes of a calibration report (byte-reproducible)."""
+    try:
+        return contract.canonical_json_bytes(report)
+    except (TypeError, ValueError):
+        raise EvaluationError(
+            "el informe de calibración no es serializable como JSON canónico"
+        ) from None

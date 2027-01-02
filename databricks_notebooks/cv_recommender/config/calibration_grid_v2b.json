@@ -1,0 +1,145 @@
+{
+  "grid_version": "calibration_grid_v2b",
+  "description": "T-15 confirmatory round (registered after round-1 descartes): calibration and validation only (test reserved)",
+  "allowed_splits": [
+    "calibration",
+    "validation"
+  ],
+  "selection": {
+    "calibration_split": "calibration",
+    "confirmation_split": "validation",
+    "ranking_metrics": [
+      "recall_at_10",
+      "precision_at_5",
+      "mrr",
+      "ndcg_at_10"
+    ],
+    "score": "mean_of_ranking_metrics",
+    "global_tolerance": 0.01,
+    "segment_tolerance": 0.03,
+    "segment_fields": [
+      "language",
+      "role",
+      "seniority",
+      "style"
+    ],
+    "min_segment_n": 20,
+    "holdout_metrics": [
+      "recall_at_10",
+      "hidden_skill_recovery_at_5"
+    ],
+    "holdout_tolerance": 0.02,
+    "abstention_tolerance": 0.0,
+    "min_calibration_gain": 0.0,
+    "min_validation_gain": 0.0,
+    "tie_breakers": [
+      "mrr",
+      "ndcg_at_10",
+      "baseline_preference",
+      "candidate_id"
+    ],
+    "max_validation_candidates": 5
+  },
+  "budget": {
+    "max_candidates": 8,
+    "max_feature_variants": 2,
+    "max_validation_candidates": 5
+  },
+  "baseline_candidate": "baseline_v1",
+  "candidates": [
+    {
+      "id": "baseline_v1",
+      "features": "features_v1",
+      "ranking": "ranking_v1",
+      "retrieval": "retrieval_v1",
+      "rerank": "rerank_v1",
+      "overrides": {}
+    },
+    {
+      "id": "rrf_k60_w30_70",
+      "features": "features_v1",
+      "ranking": "ranking_v1",
+      "retrieval": "retrieval_v1",
+      "rerank": "rerank_v1",
+      "overrides": {
+        "retrieval": {
+          "fusion_method": "rrf",
+          "rrf_k": 60,
+          "weights": {
+            "bm25": 0.3,
+            "vector": 0.7
+          }
+        }
+      }
+    },
+    {
+      "id": "rrf_k20_w30_70",
+      "features": "features_v1",
+      "ranking": "ranking_v1",
+      "retrieval": "retrieval_v1",
+      "rerank": "rerank_v1",
+      "overrides": {
+        "retrieval": {
+          "fusion_method": "rrf",
+          "rrf_k": 20,
+          "weights": {
+            "bm25": 0.3,
+            "vector": 0.7
+          }
+        }
+      }
+    },
+    {
+      "id": "rrf_k60_w40_60",
+      "features": "features_v1",
+      "ranking": "ranking_v1",
+      "retrieval": "retrieval_v1",
+      "rerank": "rerank_v1",
+      "overrides": {
+        "retrieval": {
+          "fusion_method": "rrf",
+          "rrf_k": 60,
+          "weights": {
+            "bm25": 0.4,
+            "vector": 0.6
+          }
+        }
+      }
+    },
+    {
+      "id": "rerank_hybrid_55",
+      "features": "features_v1",
+      "ranking": "ranking_v1",
+      "retrieval": "retrieval_v1",
+      "rerank": "rerank_v1",
+      "overrides": {
+        "rerank": {
+          "weights": {
+            "hybrid": 0.55,
+            "skills_matched": 0.18,
+            "skills_missing": -0.1,
+            "role": 0.1,
+            "seniority": 0.06,
+            "location": 0.04,
+            "salary": 0.03,
+            "freshness": 0.04
+          }
+        }
+      }
+    },
+    {
+      "id": "features_dim8",
+      "features": "features_v1",
+      "ranking": "ranking_v1",
+      "retrieval": "retrieval_v1",
+      "rerank": "rerank_v1",
+      "overrides": {
+        "features": {
+          "embedding": {
+            "dim": 8
+          }
+        }
+      }
+    }
+  ]
+}

@@ -1323,3 +1323,357 @@ def test_pdf_errors_are_clear_and_missing_pypdf_is_reported(
         with pytest.raises(pdf_extract.PdfExtractError) as excinfo:
             pdf_extract.extract_pdf_text(blank_pdf)
     assert "pypdf" in str(excinfo.value)
+
+
+# --- Calibration CLI and v2 configs (T-15) ---------------------------------
+def _cli_calibration_fixture(tmp_path):
+    offers = json.loads(
+        (FIXTURE_DIR / "offers" / "synthetic_offers.json").read_text(encoding="utf-8")
+    )
+    corpus = tmp_path / "corpus"
+    corpus.mkdir()
+    fields = (
+        "job_id",
+        "role_category",
+        "skills",
+        "seniority",
+        "country",
+        "work_mode",
+        "salary_min_eur",
+        "salary_max_eur",
+    )
+    lines = [
+        json.dumps(
+            {key: offer[key] for key in fields if key in offer},
+            sort_keys=True,
+            separators=(",", ":"),
+            ensure_ascii=False,
+        )
+        for offer in offers
+    ]
+    payload = "\n".join(lines) + "\n"
+    (corpus / "profiles.jsonl").write_text(payload, encoding="utf-8", newline="\n")
+    (corpus / "manifest.json").write_text(
+        json.dumps({"profiles": len(offers), "data_date": "2026-12-16"}),
+        encoding="utf-8",
+        newline="\n",
+    )
+    loaded_taxonomy = taxonomy.load_taxonomy()
+
+    def case(identifier, cv_text, split, mismatch=False):
+        extracted = sorted(extract.extract_cv(cv_text, loaded_taxonomy).skill_names)
+        return {
+            "id": identifier,
+            "text": cv_text,
+            "entry": {
+                "id": identifier,
+                "split": split,
+                "language": "en",
+                "style": "prose",
+                "kind": "signal",
+                "expected_role": "Data Engineer",
+                "expected_seniority": "Mid-Senior",
+                "expected_country": "Spain",
+                "expected_skills": ["Excel"] if mismatch else extracted,
+                "expected_abstention": False,
+                "years_experience": 4,
+            },
+        }
+
+    cases = [
+        case("cal-1", "Python SQL Spark", "calibration"),
+        case("val-1", "Python SQL Spark", "validation"),
+        case("test-1", "Python SQL", "test", mismatch=True),
+    ]
+    bank = tmp_path / "bank"
+    bank.mkdir()
+    (bank / "cvs.jsonl").write_text(
+        "\n".join(
+            json.dumps(
+                {"content": item["text"], "id": item["id"]},
+                sort_keys=True,
+                separators=(",", ":"),
+            )
+            for item in cases
+        )
+        + "\n",
+        encoding="utf-8",
+        newline="\n",
+    )
+    (bank / "manifest.json").write_text(
+        json.dumps(
+            {
+                "bank_version": "tmp_cli_calibration_bank",
+                "holdout_seed": 20261227,
+                "cases": [item["entry"] for item in cases],
+                "eval_splits": ["calibration", "validation"],
+                "relevance_rule": "skills_role_bounded_v1",
+                "cvs_file": "cvs.jsonl",
+                "taxonomy_version": "v1",
+            },
+            indent=2,
+        ),
+        encoding="utf-8",
+        newline="\n",
+    )
+    grid = evaluate.load_calibration_grid(
+        CONFIG_DIR, grid_version="calibration_grid_v2"
+    )
+    grid["candidates"] = [grid["candidates"][0], grid["candidates"][1]]
+    grid["budget"] = {
+        "max_candidates": 2,
+        "max_feature_variants": 1,
+        "max_validation_candidates": 1,
+    }
+    grid["selection"]["max_validation_candidates"] = 1
+    grid["selection"]["min_segment_n"] = 1
+    grid_path = tmp_path / "grid.json"
+    grid_path.write_text(json.dumps(grid), encoding="utf-8")
+    return corpus, bank, grid_path
+
+
+def test_cli_calibrate_report_is_canonical_and_never_measures_test(tmp_path, capsys):
+    # The harness defaults to the grid backing the persisted selection.
+    assert evaluate.CALIBRATION_DEFAULT_GRID_VERSION == "calibration_grid_v2b"
+    with pytest.raises(SystemExit) as excinfo:
+        cli.main(["calibrate", "--help"])
+    assert excinfo.value.code == 0
+    help_output = capsys.readouterr().out
+    assert "calibration_grid_v2b.json" in help_output
+    assert "calibration_grid_v2.json" in help_output
+    corpus, bank, grid_path = _cli_calibration_fixture(tmp_path)
+    first_path = tmp_path / "calibration_report_1.json"
+    base_argv = [
+        "calibrate",
+        "--config-dir",
+        str(PACKAGE_DIR),
+        "--corpus",
+        str(corpus),
+        "--bank",
+        str(bank),
+        "--grid",
+        str(grid_path),
+    ]
+    code = cli.main(base_argv + ["--output", str(first_path)])
+    captured = capsys.readouterr()
+    assert code == 0, captured.err
+    assert "Calibración válida" in captured.out
+    assert "test_medido=false" in captured.out
+    payload = first_path.read_bytes()
+    second_path = tmp_path / "calibration_report_2.json"
+    code = cli.main(base_argv + ["--output", str(second_path)])
+    capsys.readouterr()
+    assert code == 0
+    assert second_path.read_bytes() == payload
+    report = json.loads(payload.decode("utf-8"))
+    assert report["test_split_measured"] is False
+    assert report["splits_used"] == ["calibration", "validation"]
+    assert report["bank_cases_excluded"] == {"test": 1}
+    assert report["bank_cases_used"] == {"calibration": 1, "validation": 1}
+    assert "test-1" not in payload.decode("utf-8")
+    assert payload == contract.canonical_json_bytes(report)
+    code = cli.main(base_argv)
+    captured = capsys.readouterr()
+    assert code == 0
+    assert captured.out.strip().encode("utf-8") == payload
+    assert "Calibración válida" in captured.err
+    code, out, err = _run(
+        [
+            "calibrate",
+            "--config-dir",
+            str(PACKAGE_DIR),
+            "--corpus",
+            str(corpus),
+            "--bank",
+            str(tmp_path / "missing-bank"),
+            "--grid",
+            str(grid_path),
+        ],
+        capsys,
+    )
+    assert code == 2
+    assert "Calibración imposible" in err
+    bad_grid = tmp_path / "bad_grid.json"
+    bad_grid.write_text('{"grid_version": "calibration_grid_v2"}', encoding="utf-8")
+    code, out, err = _run(
+        base_argv[:-1] + [str(bad_grid)],
+        capsys,
+    )
+    assert code == 2
+    assert "rejilla de calibración inválida" in err
+
+
+def test_cli_eval_accepts_versioned_v2_configs_and_rejects_invalid(tmp_path, capsys):
+    report_path = tmp_path / "v2_eval_report.json"
+    code = cli.main(
+        [
+            "eval",
+            "--bank",
+            str(BANK_DIR),
+            "--artifact",
+            str(ARTIFACT_PATH),
+            "--split",
+            "validation",
+            "--retrieval-config",
+            str(CONFIG_DIR / "retrieval_v2.json"),
+            "--rerank-config",
+            str(CONFIG_DIR / "rerank_v2.json"),
+            "--report",
+            str(report_path),
+        ]
+    )
+    captured = capsys.readouterr()
+    assert code == 0, captured.err
+    assert "Evaluación válida" in captured.out
+    report = json.loads(report_path.read_text(encoding="utf-8"))
+    expected = evaluate.evaluate_bank(
+        evaluate.load_bank(BANK_DIR),
+        contract.loads_strict(ARTIFACT_PATH.read_text(encoding="utf-8")),
+        taxonomy.load_taxonomy(),
+        evaluate.get_default_thresholds_config(),
+        splits=["validation"],
+        retrieval_config=json.loads(
+            (CONFIG_DIR / "retrieval_v2.json").read_text(encoding="utf-8")
+        ),
+        rerank_config=json.loads(
+            (CONFIG_DIR / "rerank_v2.json").read_text(encoding="utf-8")
+        ),
+    ).report
+    assert report["metrics"] == expected["metrics"]
+    bad_retrieval = tmp_path / "bad_retrieval.json"
+    bad_retrieval.write_text('{"retrieval_version": "retrieval_v1"}', encoding="utf-8")
+    code, out, err = _run(
+        [
+            "eval",
+            "--bank",
+            str(BANK_DIR),
+            "--artifact",
+            str(ARTIFACT_PATH),
+            "--split",
+            "validation",
+            "--retrieval-config",
+            str(bad_retrieval),
+        ],
+        capsys,
+    )
+    assert code == 2
+    assert "config de retrieval inválida" in err
+    bad_rerank = tmp_path / "bad_rerank.json"
+    bad_rerank.write_text('{"rerank_version": "rerank_v2"}', encoding="utf-8")
+    code, out, err = _run(
+        [
+            "eval",
+            "--bank",
+            str(BANK_DIR),
+            "--artifact",
+            str(ARTIFACT_PATH),
+            "--split",
+            "validation",
+            "--rerank-config",
+            str(bad_rerank),
+        ],
+        capsys,
+    )
+    assert code == 2
+    assert "config de rerank inválida" in err
+
+
+def test_cli_validate_checks_v2_configs_grid_and_selection_record(capsys, tmp_path):
+    package = tmp_path / "pkg"
+    config_dir = package / "config"
+    config_dir.mkdir(parents=True)
+    for name in (
+        "contract_v1.json",
+        "features_v1.json",
+        "ranking_v1.json",
+        "retrieval_v1.json",
+        "rerank_v1.json",
+        "salary_v1.json",
+        "taxonomy_v1.json",
+        "skill_aliases_v1.json",
+        "features_v2.json",
+        "ranking_v2.json",
+        "retrieval_v2.json",
+        "rerank_v2.json",
+        "calibration_grid_v2.json",
+        "calibration_grid_v2b.json",
+        "calibration_selection_v2.json",
+    ):
+        shutil.copyfile(CONFIG_DIR / name, config_dir / name)
+    argv = [
+        "validate",
+        "--config-dir",
+        str(package),
+        "--artifact",
+        str(ARTIFACT_PATH),
+    ]
+    code, out, err = _run(argv, capsys)
+    assert code == 0, err
+    assert "Contrato válido" in out
+    (config_dir / "rerank_v2.json").write_text(
+        '{"rerank_version": "rerank_v2"}', encoding="utf-8"
+    )
+    code, out, err = _run(argv, capsys)
+    assert code == 1
+    assert "rerank_v2.json" in out
+    shutil.copyfile(CONFIG_DIR / "rerank_v2.json", config_dir / "rerank_v2.json")
+    (config_dir / "ranking_v2.json").write_text("{not json", encoding="utf-8")
+    code, out, err = _run(argv, capsys)
+    assert code == 2
+    assert "Validación imposible" in err
+    shutil.copyfile(CONFIG_DIR / "ranking_v2.json", config_dir / "ranking_v2.json")
+    (config_dir / "features_v2.json").write_text(
+        '{"features_version": "v2"}', encoding="utf-8"
+    )
+    code, out, err = _run(argv, capsys)
+    assert code == 1
+    assert "features_v2.json" in out
+    shutil.copyfile(CONFIG_DIR / "features_v2.json", config_dir / "features_v2.json")
+    grid_path = config_dir / "calibration_grid_v2.json"
+    grid_payload = json.loads(grid_path.read_text(encoding="utf-8"))
+    grid_payload["allowed_splits"] = ["calibration", "test"]
+    grid_path.write_text(json.dumps(grid_payload), encoding="utf-8")
+    code, out, err = _run(argv, capsys)
+    assert code == 1
+    assert "allowed_splits" in out
+    shutil.copyfile(CONFIG_DIR / "calibration_grid_v2.json", grid_path)
+    # Unknown base config version in a grid -> finding.
+    grid_payload = json.loads(grid_path.read_text(encoding="utf-8"))
+    for candidate in grid_payload["candidates"]:
+        if candidate["id"] == "features_dim8":
+            candidate["features"] = "features_v9"
+    grid_path.write_text(json.dumps(grid_payload), encoding="utf-8")
+    code, out, err = _run(argv, capsys)
+    assert code == 1
+    assert "calibration_grid_v2.json.candidates[" in out
+    assert "config base no soportada" in out
+    shutil.copyfile(CONFIG_DIR / "calibration_grid_v2.json", grid_path)
+    selection_path = config_dir / "calibration_selection_v2.json"
+    selection_payload = json.loads(selection_path.read_text(encoding="utf-8"))
+    selection_payload["report_sha256"] = "not-a-hash"
+    selection_path.write_text(json.dumps(selection_payload), encoding="utf-8")
+    code, out, err = _run(argv, capsys)
+    assert code == 1
+    assert "calibration_selection_v2.json" in out
+    # Forged grid hash and unknown selected candidate -> findings (cross-check
+    # against the referenced grid and the persisted v2 configs).
+    original_selection = (
+        CONFIG_DIR / "calibration_selection_v2.json"
+    ).read_text(encoding="utf-8")
+    forged = json.loads(original_selection)
+    forged["grid_sha256"] = "0" * 64
+    selection_path.write_text(json.dumps(forged), encoding="utf-8")
+    code, out, err = _run(argv, capsys)
+    assert code == 1
+    assert "grid_sha256" in out
+    forged = json.loads(original_selection)
+    forged["selected_candidate"] = "no_existe"
+    selection_path.write_text(json.dumps(forged), encoding="utf-8")
+    code, out, err = _run(argv, capsys)
+    assert code == 1
+    assert "selected_candidate" in out
+    shutil.copyfile(
+        CONFIG_DIR / "calibration_selection_v2.json", selection_path
+    )
+    code, out, err = _run(argv, capsys)
+    assert code == 0, err
