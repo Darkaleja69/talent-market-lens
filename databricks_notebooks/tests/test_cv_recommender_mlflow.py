@@ -270,7 +270,12 @@ def test_train_candidate_logs_valid_versioned_artifact_and_report(
     assert artifact["embedding_dim"] == 4
     assert artifact["seed"] == 42
     assert artifact["gate_status"] == "challenger"
-    assert artifact["model"] == fixture_artifact["model"]
+    expected_model = copy.deepcopy(fixture_artifact["model"])
+    # The fixture artifact now carries the v2 ranking version (T-16); the
+    # training fixture still uses the v1 default config, and only the version
+    # label differs (the numeric weights are identical).
+    expected_model["ranking_weights"]["version"] = "ranking_v1"
+    assert artifact["model"] == expected_model
     assert "features_version" not in artifact
     assert "features_version" not in artifact["model"]
     assert (

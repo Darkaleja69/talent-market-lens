@@ -636,7 +636,7 @@
   - **Evidencia:** `evidence/t15-ranking-improvement.md`. **Coste: 0 €**
     (offline). **Estimación:** 4–6 h.
 
-- [ ] **T-16 — Paridad exacta de la página pública, fixtures dorados y artefactos**
+- [x] **T-16 — Paridad exacta de la página pública, fixtures dorados y artefactos**
   - **Objetivo:** propagar las configs/lógica `v2` al motor JS y mantener la
     paridad exacta y el contrato público.
   - **Qué se hace y qué aprende:**

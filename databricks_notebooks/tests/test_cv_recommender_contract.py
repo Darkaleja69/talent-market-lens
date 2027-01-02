@@ -1221,14 +1221,15 @@ def test_cli_convergence_rejects_unreadable_or_invalid_config(tmp_path, capsys):
 def test_contract_accepts_v2_versioned_configs_and_calibration_selection(config):
     artifact, _, raw = _load_valid()
     assert contract.validate_artifact(artifact, config, raw_bytes=raw, today=TODAY) == []
-    # The artifact contract does not pin v1 version strings: an artifact that
-    # declares the v2 ranking version still validates when its hash matches.
-    v2_artifact = copy.deepcopy(artifact)
-    v2_artifact["ranking_version"] = "ranking_v2"
-    _resign(v2_artifact)
-    v2_raw = contract.canonical_json_bytes(v2_artifact)
-    assert contract.validate_artifact(v2_artifact, config, raw_bytes=v2_raw, today=TODAY) == []
-    assert v2_artifact["ranking_version"] != artifact["ranking_version"]
+    assert artifact["ranking_version"] == "ranking_v2"
+    # The artifact contract does not pin version strings: a legacy artifact
+    # that declares ranking_v1 still validates when its hash matches (rollback).
+    legacy_artifact = copy.deepcopy(artifact)
+    legacy_artifact["ranking_version"] = "ranking_v1"
+    _resign(legacy_artifact)
+    legacy_raw = contract.canonical_json_bytes(legacy_artifact)
+    assert contract.validate_artifact(legacy_artifact, config, raw_bytes=legacy_raw, today=TODAY) == []
+    assert legacy_artifact["ranking_version"] != artifact["ranking_version"]
     config_dir = PACKAGE_DIR / "config"
     persisted = {
         "features": features.load_features_config(config_dir, "v2"),

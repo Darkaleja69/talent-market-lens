@@ -1,5 +1,5 @@
 {
-  "content_sha256": "d1fecfbba1448016aff70d49f500463e04f228f3617a37b7973c2890fc9d1696",
+  "content_sha256": "e3382ee79fb8879d4b97141eb7dec6fbf04ac37d6cd8da1eaf298a8151d07d9a",
   "data_date": "2026-12-16",
   "embedding_dim": 4,
   "gate_metrics": {
@@ -114,7 +114,8 @@
       "bm25": 0.6,
       "skill_match": 0.2,
       "srp": 60,
-      "vector": 0.4
+      "vector": 0.4,
+      "version": "ranking_v2"
     },
     "role_vocab": [
       "Data Analyst & BI",
@@ -164,7 +165,7 @@
     ]
   },
   "model_version": "v20261216-1a2b3c4d",
-  "ranking_version": "ranking_v1",
+  "ranking_version": "ranking_v2",
   "schema_version": 1,
   "seed": 42,
   "taxonomy_version": "taxonomy_v1",

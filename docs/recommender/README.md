@@ -14,8 +14,8 @@ analítica de terceros: HTML + ES modules nativos.
 | `styles.css` | Estilos con la paleta del sitio. |
 | `app.js` | Controlador de la UI: lee el CV en memoria, orquesta extracción/recomendación y renderiza con `textContent` (nunca `innerHTML` ni snippets de texto del CV). Carga `pdf.js` de forma perezosa solo si el CV es PDF. |
 | `text.js` | Normalización ES/EN, `redactPii`, extracción determinista de skills con offsets, idioma y tasa de desconocidas. Réplica de `taxonomy.py`/`extract.py`. |
-| `engine.js` | Recuperación híbrida BM25+coseno, reranking versionado, salario con abstención y informe. Réplica de `retrieval.py`/`ranking.py`/`salary.py`/`report.py`, con redondeo decimal half-even como Python `round`. |
-| `engine_config.js` | Parámetros versionados `retrieval_v1`/`rerank_v1`/`salary_v1`, espejo de `databricks_notebooks/cv_recommender/config/`. El test Node comprueba igualdad con los JSON del core. |
+| `engine.js` | Recuperación híbrida BM25+coseno (`weighted_sum` y `rrf`; `skill_weighting` solo `uniform`, `idf` opcional no activo se rechaza), reranking versionado (`rerank_v1`/`rerank_v2`), salario con abstención e informe. Réplica de `retrieval.py`/`ranking.py`/`salary.py`/`report.py`, con redondeo decimal half-even como Python `round`. |
+| `engine_config.js` | Parámetros versionados `retrieval_v1`/`rerank_v1`/`salary_v1` y `retrieval_v2`/`rerank_v2`, espejo de `databricks_notebooks/cv_recommender/config/`. El artefacto selecciona el juego por su `ranking_version` (`ranking_v1` → v1, `ranking_v2` → v2; un artefacto v1 antiguo hace rollback a v1 sin tocar código). El test Node comprueba igualdad con los JSON del core. |
 | `pdf_text.js` | Extracción de texto PDF en memoria con el `pdf.js` vendorizado y las reglas de limpieza de `pdf_extract.py` (límites 5 MiB/50 páginas, cabeceras/pies repetidos, números de página solo multipágina, guiones de corte). |
 | `parquet.js` | Lector Parquet mínimo sin dependencias para la presentación de `fact_offers.parquet` (SNAPPY/UNCOMPRESSED, PLAIN/RLE_DICTIONARY, columnas opcionales, data page v1/v2, tipos del export). Si no puede leer el export, la vista degrada con aviso. |
 | `data.js` | Carga exclusivamente ficheros fijos del mismo origen (`../data/recommender.json`, `../data/meta.json`, `../data/fact_offers.parquet`). |
@@ -33,7 +33,12 @@ analítica de terceros: HTML + ES modules nativos.
   `docs/dashboard/README.md`. El motor funciona **solo** con este artefacto:
   la taxonomía y los alias se reconstruyen de `skill_vocab`/`skill_aliases`
   (las formas sensibles a caja `Go`/`R` se derivan como en el core) y los
-  perfiles de oferta de `offer_index`.
+  perfiles de oferta de `offer_index`. El motor selecciona la versión de
+  configs (`retrieval_v1`/`rerank_v1` o `retrieval_v2`/`rerank_v2`) según
+  `ranking_version` del artefacto; `features_v2`/`ranking_v2` viven en el
+  propio artefacto (`model.bm25`, `model.embeddings`, `model.ranking_weights`).
+  El camino Python mantiene `get_default_*` en v1 y selecciona v2 de forma
+  explícita por parámetro/CLI; la página replica el contrato del artefacto.
 - **Export (`../data/`):** `meta.json` aporta la fecha del export; 
   `fact_offers.parquet` aporta solo presentación (`title`, `company_name`,
   `job_url` y pistas de ubicación/fecha) y los enlaces de aplicación. Si falta
@@ -94,12 +99,15 @@ de tests no se publica en GitHub Pages.
 
 Requiere un Node compatible con `pdf.js` 6.5.438 (probado con Node 24;
 `engines` del paquete: `>=22.13.0 || >=24`). El test Node comprueba:
-configuración espejo, taxonomía desde el artefacto
+configuración espejo (v1 y v2), taxonomía desde el artefacto
 (`Go`/`R` sensibles a caja), paridad exacta de extracción e informe para los 19
 CV sintéticos `.txt`, caso sintético de PII, abstención sin señal, matriz de 7
 PDFs con `pdf.js` y paridad normalizada (skills/idioma/top-5/puntuaciones/
-salario/abstención), lectura del fixture Parquet de presentación, límites de
-PDF, redondeo y ausencia de APIs de red/almacenamiento en los módulos puros.
+salario/abstención), muestra variada del banco v2 (13 casos de
+`calibration`/`validation`, nunca `test`), rollback `ranking_v1`, rechazo de
+versiones no soportadas y de `skill_weighting="idf"`, lectura del fixture
+Parquet de presentación, límites de PDF, redondeo y ausencia de APIs de
+red/almacenamiento en los módulos puros.
 Si Node no está disponible en un entorno, el test Python lo marca como
 `skip` documentado y mantiene las comprobaciones estáticas de contrato.
 
@@ -115,13 +123,20 @@ python -m http.server 8000 --directory docs
 
 - Generador: `databricks_notebooks/cv_recommender/fixtures/site_golden/generate_golden.py`
   (stdlib + core Python; los casos PDF usan `pdf_extract` con `pypdf` como la
-  CLI). Regenerar con:
+  CLI). Selecciona los configs v2 de forma explícita según la
+  `ranking_version` del artefacto (equivalente al motor JS). Regenerar con:
   `python databricks_notebooks/cv_recommender/fixtures/site_golden/generate_golden.py`.
-- Salida versionada: `golden.json` (19 CV `.txt`, 7 PDFs de la matriz de T-10,
-  1 caso PII sintético y 7 escenarios de `preferences`/`filters`/`rrf`/`top_k`
-  no estándar con abstención `no_candidates`), con `extraction`, `report`
-  canónicos del core, `report_normalized` (sin offsets dependientes de la
-  extracción PDF) y hashes.
+- Artefacto fixture: `fixtures/synthetic_cvs/artifact_fixture.json` se
+  regenera con
+  `python databricks_notebooks/cv_recommender/fixtures/synthetic_cvs/generate_artifact_fixture.py`
+  (`features_v2` + `ranking_v2`, misma metadata sintética `2026-12-16`).
+- Salida versionada (`site_golden_v2`): `golden.json` (19 CV `.txt`, 7 PDFs de
+  la matriz de T-10, 1 caso PII sintético, 8 escenarios de
+  `preferences`/`filters`/`rrf`/`top_k` no estándar con abstención
+  `no_candidates`, 13 casos variados del banco v2 de `calibration`/`validation`
+  —nunca `test`— y 2 casos de rollback `ranking_v1`), con `extraction`,
+  `report` canónicos del core, `report_normalized` (sin offsets dependientes de
+  la extracción PDF) y hashes.
 - `fact_offers_fixture.parquet.b64` es un Parquet sintético (PyArrow, 16
   ofertas del fixture) con `title`/`company_name`/`job_url` `example.invalid`
   para probar el enriquecido de presentación; no contiene datos reales.

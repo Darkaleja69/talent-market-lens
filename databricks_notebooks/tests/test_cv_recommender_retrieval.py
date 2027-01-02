@@ -1299,7 +1299,7 @@ def test_report_ranking_json_versions_validation_and_deterministic_bytes(
     assert report_payload["report_version"] == "report_v1"
     assert report_payload["model_version"] == artifact["model_version"]
     assert report_payload["data_date"] == artifact["data_date"]
-    assert report_payload["ranking_version"] == "ranking_v1"
+    assert report_payload["ranking_version"] == "ranking_v2"
     assert report_payload["retrieval_version"] == "retrieval_v1"
     assert report_payload["rerank_version"] == "rerank_v1"
     assert report_payload["salary_version"] == "salary_v1"
@@ -1692,7 +1692,7 @@ def test_ranking_artifact_fixture_and_bare_model_are_compatible(
         data_date=artifact["data_date"],
     )
     assert bare_ranking.ranking_version is None
-    assert full_ranking.ranking_version == "ranking_v1"
+    assert full_ranking.ranking_version == "ranking_v2"
     assert bare_ranking.recommendations == full_ranking.recommendations
     assert bare_ranking.cv_skill_spans == full_ranking.cv_skill_spans
     assert all(

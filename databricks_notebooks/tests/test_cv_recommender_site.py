@@ -26,7 +26,9 @@ from cv_recommender import (  # noqa: E402
     contract,
     extract,
     public_artifact_check,
+    ranking,
     report,
+    retrieval,
     schema,
     taxonomy,
 )
@@ -37,6 +39,9 @@ PACKAGE_DIR = NOTEBOOKS_DIR / "cv_recommender"
 CONFIG_DIR = PACKAGE_DIR / "config"
 FIXTURES_DIR = PACKAGE_DIR / "fixtures"
 BANK_DIR = FIXTURES_DIR / "synthetic_cvs"
+BANK_V2_DIR = FIXTURES_DIR / "synthetic_cvs_v2"
+BANK_V2_CVS_PATH = BANK_V2_DIR / "cvs.jsonl"
+BANK_V2_MANIFEST_PATH = BANK_V2_DIR / "manifest.json"
 PDF_DIR = BANK_DIR / "pdf"
 ARTIFACT_PATH = BANK_DIR / "artifact_fixture.json"
 APPLY_URLS_PATH = BANK_DIR / "apply_urls_fixture.json"
@@ -462,24 +467,56 @@ def test_privacy_public_artifact_checker_rejects_forbidden_keys_without_echo():
 
 
 # --- Golden fixtures --------------------------------------------------------
+def _v2_configs():
+    return (
+        retrieval.load_retrieval_config(CONFIG_DIR, "retrieval_v2"),
+        ranking.load_rerank_config(CONFIG_DIR, "rerank_v2"),
+    )
+
+
+def _v1_configs():
+    return (
+        retrieval.load_retrieval_config(CONFIG_DIR, "retrieval_v1"),
+        ranking.load_rerank_config(CONFIG_DIR, "rerank_v1"),
+    )
+
+
+def _bank_v2_text(case_id):
+    suffix = f'"id":"{case_id}"}}'
+    lines = BANK_V2_CVS_PATH.read_text(encoding="utf-8").splitlines()
+    matches = [line for line in lines if line.endswith(suffix)]
+    assert len(matches) == 1, case_id
+    return contract.loads_strict(matches[0])["content"]
+
+
 def test_golden_generator_is_reproducible_and_matches_core():
     committed = GOLDEN_PATH.read_bytes()
     generator = _golden_generator()
     payload = generator.build_golden()
     assert generator.golden_bytes(payload) == committed
-    assert payload["golden_version"] == "site_golden_v1"
+    assert payload["golden_version"] == "site_golden_v2"
     assert payload["counts"] == {
         "cases": 19,
         "pdf_cases": 7,
         "pii_cases": 1,
-        "scenario_cases": 7,
+        "scenario_cases": 8,
+        "bank_v2_cases": 13,
+        "v1_compat_cases": 2,
     }
     assert payload["artifact"]["sha256"] == _sha256(ARTIFACT_PATH.read_bytes())
+    assert payload["artifact"]["ranking_version"] == "ranking_v2"
+    assert payload["config_selection"] == {
+        "artifact_ranking_version": "ranking_v2",
+        "retrieval_version": "retrieval_v2",
+        "rerank_version": "rerank_v2",
+        "salary_version": "salary_v1",
+    }
     assert payload["apply_urls"]["sha256"] == _sha256(APPLY_URLS_PATH.read_bytes())
     assert payload["presentation_fixture"]["sha256"] == _sha256(
         PRESENTATION_B64_PATH.read_bytes()
     )
-    # Spot-check one text case against a direct core call.
+    retrieval_v2, rerank_v2 = _v2_configs()
+    # Spot-check one text case against a direct core call with explicit v2 configs.
     entry = next(item for item in payload["cases"] if item["source"].endswith("cv-ae-en.txt"))
     text = (BANK_DIR / "cv-ae-en.txt").read_text(encoding="utf-8")
     extraction = extract.extract_cv(
@@ -490,9 +527,14 @@ def test_golden_generator_is_reproducible_and_matches_core():
         extraction.to_cv_query(),
         backend="pure",
         apply_urls=_load_json(APPLY_URLS_PATH),
+        retrieval_config=retrieval_v2,
+        rerank_config=rerank_v2,
     )
     assert entry["extraction"] == extraction.to_dict()
     assert entry["report"] == expected_report
+    assert entry["report"]["ranking_version"] == "ranking_v2"
+    assert entry["report"]["retrieval_version"] == "retrieval_v2"
+    assert entry["report"]["rerank_version"] == "rerank_v2"
     # Scenario spot-check: rrf + non-default top_k built directly with the core.
     scenario = next(
         item for item in payload["scenario_cases"] if item["id"] == "scenario:rrf_top3"
@@ -503,16 +545,57 @@ def test_golden_generator_is_reproducible_and_matches_core():
         query,
         top_k=scenario["options"]["top_k"],
         retrieval_config=scenario["options"]["retrieval_config"],
+        rerank_config=rerank_v2,
         apply_urls=_load_json(APPLY_URLS_PATH),
         backend="pure",
     )
     assert scenario["report"] == rebuilt
+    # Bank v2 sample spot-check and v1 rollback spot-check.
+    bank_entry = next(
+        item for item in payload["bank_v2_cases"] if item["case_id"] == "cv2-0001"
+    )
+    bank_text = _bank_v2_text("cv2-0001")
+    bank_extraction = extract.extract_cv(
+        extract.redact_pii(bank_text), taxonomy.load_taxonomy()
+    )
+    bank_report = report.build_report(
+        _artifact(),
+        bank_extraction.to_cv_query(),
+        backend="pure",
+        apply_urls=_load_json(APPLY_URLS_PATH),
+        retrieval_config=retrieval_v2,
+        rerank_config=rerank_v2,
+    )
+    assert bank_entry["text_sha256"] == _sha256(bank_text.encode("utf-8"))
+    assert bank_entry["report"] == bank_report
+    v1_retrieval, v1_rerank = _v1_configs()
+    v1_entry = next(
+        item
+        for item in payload["v1_compat_cases"]
+        if item["source"].endswith("cv-ae-en.txt")
+    )
+    compat_artifact = copy.deepcopy(_artifact())
+    compat_artifact["ranking_version"] = "ranking_v1"
+    compat_artifact["model"]["ranking_weights"]["version"] = "ranking_v1"
+    compat_artifact["content_sha256"] = contract.content_hash(compat_artifact)
+    compat_report = report.build_report(
+        compat_artifact,
+        extraction.to_cv_query(),
+        backend="pure",
+        apply_urls=_load_json(APPLY_URLS_PATH),
+        retrieval_config=v1_retrieval,
+        rerank_config=v1_rerank,
+    )
+    assert v1_entry["report"] == compat_report
+    assert v1_entry["report"]["ranking_version"] == "ranking_v1"
+    assert v1_entry["report"]["retrieval_version"] == "retrieval_v1"
+    assert v1_entry["report"]["rerank_version"] == "rerank_v1"
 
 
 def test_golden_scenarios_cover_preferences_filters_rrf_and_topk():
     golden = _golden()
     scenarios = golden["scenario_cases"]
-    assert len(scenarios) == 7
+    assert len(scenarios) == 8
     by_id = {item["id"]: item for item in scenarios}
     expected_ids = {
         "scenario:preferences_location_seniority",
@@ -521,6 +604,7 @@ def test_golden_scenarios_cover_preferences_filters_rrf_and_topk():
         "scenario:preferences_filters_override",
         "scenario:filters_abstention",
         "scenario:rrf_top3",
+        "scenario:rrf_v2_top3",
         "scenario:top_k_8",
     }
     assert expected_ids == set(by_id)
@@ -554,11 +638,27 @@ def test_golden_scenarios_cover_preferences_filters_rrf_and_topk():
     assert preference_keys == expected_keys
     assert filter_keys == expected_keys
     assert by_id["scenario:rrf_top3"]["options"]["retrieval_config"]["fusion_method"] == "rrf"
+    assert by_id["scenario:rrf_top3"]["options"]["retrieval_config"]["retrieval_version"] == "retrieval_v1"
+    assert by_id["scenario:rrf_v2_top3"]["options"]["retrieval_config"]["fusion_method"] == "rrf"
+    assert by_id["scenario:rrf_v2_top3"]["options"]["retrieval_config"]["retrieval_version"] == "retrieval_v2"
     assert by_id["scenario:rrf_top3"]["options"]["top_k"] == 3
+    assert by_id["scenario:rrf_v2_top3"]["options"]["top_k"] == 3
     assert by_id["scenario:top_k_8"]["options"]["top_k"] == 8
     assert by_id["scenario:filters_abstention"]["report"]["abstained"] is True
     assert by_id["scenario:filters_abstention"]["report"]["reason"] == "no_candidates"
     assert by_id["scenario:preferences_filters_override"]["report"]["abstained"] is False
+    for entry in scenarios:
+        report_payload = entry["report"]
+        assert report_payload["ranking_version"] == "ranking_v2"
+        assert report_payload["rerank_version"] == "rerank_v2"
+        expected_retrieval = (
+            entry["options"]["retrieval_config"]["retrieval_version"]
+            if entry["options"]["retrieval_config"] is not None
+            else "retrieval_v2"
+        )
+        assert report_payload["retrieval_version"] == expected_retrieval
+        for record in report_payload["recommendations"]:
+            assert record["score_breakdown"]["version"] == "rerank_v2"
 
 
 def test_golden_fixtures_cover_txt_pdf_matrix_and_no_signal_pdf():
@@ -579,6 +679,9 @@ def test_golden_fixtures_cover_txt_pdf_matrix_and_no_signal_pdf():
         assert entry["report"]["model_version"] == "v20261216-1a2b3c4d"
         assert entry["report"]["data_date"] == "2026-12-16"
         assert entry["report"]["report_version"] == "report_v1"
+        assert entry["report"]["ranking_version"] == "ranking_v2"
+        assert entry["report"]["retrieval_version"] == "retrieval_v2"
+        assert entry["report"]["rerank_version"] == "rerank_v2"
         assert entry["report_normalized"]["abstained"] == entry["report"]["abstained"]
     for entry in golden["pdf_cases"]:
         assert entry["equivalent_txt"]
@@ -589,6 +692,89 @@ def test_golden_fixtures_cover_txt_pdf_matrix_and_no_signal_pdf():
     assert any(entry["report"]["abstained"] for entry in golden["cases"])
 
 
+def test_golden_bank_v2_sample_and_v1_compat_cover_rollback_and_no_test_split():
+    golden = _golden()
+    manifest = _load_json(BANK_V2_MANIFEST_PATH)
+    manifest_by_id = {case["id"]: case for case in manifest["cases"]}
+    bank_cases = golden["bank_v2_cases"]
+    assert len(bank_cases) == 13
+    assert golden["counts"]["bank_v2_cases"] == 13
+    languages, styles, seniorities, roles, kinds = set(), set(), set(), set(), set()
+    for entry in bank_cases:
+        assert entry["kind"] == "bank_v2"
+        assert entry["split"] in ("calibration", "validation")
+        assert entry["split"] != "test"
+        case = manifest_by_id[entry["case_id"]]
+        assert case["split"] == entry["split"]
+        assert case["split"] in ("calibration", "validation")
+        assert entry["source"] == f"synthetic_cvs_v2/cvs.jsonl#{entry['case_id']}"
+        text = _bank_v2_text(entry["case_id"])
+        assert entry["text_sha256"] == _sha256(text.encode("utf-8"))
+        assert entry["redacted_sha256"] == _sha256(
+            extract.redact_pii(text).encode("utf-8")
+        )
+        assert entry["language"] == case["language"]
+        assert entry["style"] == case["style"]
+        assert entry["expected_role"] == case.get("expected_role")
+        assert entry["expected_seniority"] == case.get("expected_seniority")
+        assert entry["expected_kind"] == case["kind"]
+        report_payload = entry["report"]
+        assert report_payload["ranking_version"] == "ranking_v2"
+        assert report_payload["retrieval_version"] == "retrieval_v2"
+        assert report_payload["rerank_version"] == "rerank_v2"
+        assert report_payload["abstained"] is entry["expected_abstention"]
+        for record in report_payload["recommendations"]:
+            assert schema.validate_recommendation(record) == []
+            assert record["score_breakdown"]["version"] == "rerank_v2"
+        assert "snippet" not in json.dumps(report_payload, ensure_ascii=False)
+        languages.add(entry["language"])
+        styles.add(entry["style"])
+        seniorities.add(entry["expected_seniority"])
+        roles.add(entry["expected_role"])
+        kinds.add(entry["expected_kind"])
+    assert languages == {"es", "en", "bilingual"}
+    assert styles == {
+        "ats_compact",
+        "bullets",
+        "career_change",
+        "long",
+        "mixed",
+        "negations",
+        "multirole",
+        "noisy",
+        "prose",
+        "short",
+    }
+    assert seniorities == {"Junior", "Mid", "Senior", "Executive", None}
+    assert roles == {
+        "Analytics Engineer",
+        "Data (Other)",
+        "Data Analyst & BI",
+        "Data Engineer",
+        "Data Scientist",
+        "Machine Learning & AI",
+        "Other",
+        None,
+    }
+    assert kinds == {"signal", "ood", "no_signal"}
+    assert any(entry["report"]["abstained"] for entry in bank_cases)
+    v1_cases = golden["v1_compat_cases"]
+    assert len(v1_cases) == 2
+    assert golden["counts"]["v1_compat_cases"] == 2
+    for entry in v1_cases:
+        assert entry["kind"] == "v1_compat"
+        assert entry["artifact_overrides"] == {
+            "ranking_version": "ranking_v1",
+            "model.ranking_weights.version": "ranking_v1",
+        }
+        report_payload = entry["report"]
+        assert report_payload["ranking_version"] == "ranking_v1"
+        assert report_payload["retrieval_version"] == "retrieval_v1"
+        assert report_payload["rerank_version"] == "rerank_v1"
+        for record in report_payload["recommendations"]:
+            assert record["score_breakdown"]["version"] == "rerank_v1"
+
+
 def test_golden_fixtures_keep_artifact_allowlist_and_no_internal_or_real_pii():
     artifact = _artifact()
     config = contract.load_config(PACKAGE_DIR)
@@ -596,6 +782,8 @@ def test_golden_fixtures_keep_artifact_allowlist_and_no_internal_or_real_pii():
         artifact, config, raw_bytes=ARTIFACT_PATH.read_bytes(), today="2026-12-20"
     ) == []
     assert len(ARTIFACT_PATH.read_bytes()) <= 2_097_152
+    assert artifact["ranking_version"] == "ranking_v2"
+    assert artifact["model"]["ranking_weights"]["version"] == "ranking_v2"
     expected_keys = set(contract.OFFER_INDEX_ALLOWED)
     for item in artifact["model"]["offer_index"]:
         assert set(item) <= expected_keys

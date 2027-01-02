@@ -9,7 +9,7 @@
  * breaks. All public parameters come from the artifact (`model`) and the
  * versioned constants in `engine_config.js`.
  */
-import { ENGINE_CONFIG } from "./engine_config.js";
+import { ENGINE_CONFIG, configsForRankingVersion } from "./engine_config.js";
 import {
   buildTaxonomy,
   cpCompare,
@@ -193,12 +193,38 @@ export function validateArtifactBasics(artifact) {
   if (artifact.taxonomy_version !== ENGINE_CONFIG.expected.taxonomy_version) {
     fail("artefacto inválido: taxonomy_version no soportada por el motor");
   }
-  if (artifact.ranking_version !== ENGINE_CONFIG.expected.ranking_version) {
+  if (configsForRankingVersion(artifact.ranking_version) === null) {
     fail("artefacto inválido: ranking_version no soportada por el motor");
   }
   if (!artifact.model || typeof artifact.model !== "object" || Array.isArray(artifact.model)) {
     fail("artefacto inválido: model debe ser un objeto JSON");
   }
+}
+
+/**
+ * Resolve the versioned engine configs for an artifact (T-16).
+ *
+ * The full contract artifact selects `ranking_v1`/`ranking_v2` through its
+ * `ranking_version` field; a bare `model` mapping (without metadata) keeps the
+ * v1 default for backwards compatibility. `options.rankingVersion` overrides
+ * the artifact field explicitly. Unsupported versions fail instead of falling
+ * back silently.
+ */
+export function resolveEngineConfigs(artifact, options = {}) {
+  const override = options.rankingVersion;
+  let selected = null;
+  if (typeof override === "string" && override.trim()) {
+    selected = override.trim();
+  } else if (artifact && typeof artifact === "object" && !Array.isArray(artifact)
+    && typeof artifact.ranking_version === "string" && artifact.ranking_version.trim()) {
+    selected = artifact.ranking_version;
+  }
+  if (selected === null) return ENGINE_CONFIG.ranking_versions.ranking_v1;
+  const configs = configsForRankingVersion(selected);
+  if (configs === null) {
+    fail("artefacto inválido: ranking_version no soportada por el motor");
+  }
+  return configs;
 }
 
 export function resolveArtifact(artifact) {
@@ -721,7 +747,15 @@ function normalizeCvQuery(query) {
 }
 
 export function retrieve(artifact, query, options = {}) {
-  const cfg = options.retrievalConfig || ENGINE_CONFIG.retrieval;
+  const selectedConfigs = resolveEngineConfigs(artifact, options);
+  const cfg = options.retrievalConfig || selectedConfigs.retrieval;
+  const method = cfg.fusion_method;
+  if (method !== "weighted_sum" && method !== "rrf") {
+    fail("configuración de retrieval inválida: fusion_method no soportado");
+  }
+  if (cfg.skill_weighting !== undefined && cfg.skill_weighting !== "uniform") {
+    fail("configuración de retrieval no soportada: skill_weighting distinto de uniform");
+  }
   const topN = options.topN === null || options.topN === undefined ? cfg.default_top_n : options.topN;
   if (!isInt(topN) || topN < 1) fail("top_n debe ser un entero >= 1");
   const tables = options.tables || modelTables(artifact);
@@ -785,7 +819,6 @@ export function retrieve(artifact, query, options = {}) {
   const jobIds = eligible.map((profile) => profile.job_id);
   const bm25Ranks = signalRanks(bm25Values, jobIds);
   const vectorRanks = signalRanks(cosines, jobIds);
-  const method = cfg.fusion_method;
   const rrfK = Number(cfg.rrf_k);
   const scoreScale = method === "rrf"
     ? (weightBm25 + weightVector) / Number(rrfK + 1)
@@ -1037,8 +1070,9 @@ export function rerank(artifact, query, retrievalResult, options = {}) {
     || !Array.isArray(retrievalResult.candidates)) {
     fail("resultado de retrieval inválido");
   }
-  const cfg = ENGINE_CONFIG.rerank;
-  const salaryCfg = ENGINE_CONFIG.salary;
+  const selectedConfigs = resolveEngineConfigs(artifact, options);
+  const cfg = options.rerankConfig || selectedConfigs.rerank;
+  const salaryCfg = options.salaryConfig || selectedConfigs.salary;
   const resolvedTopK = options.topK === null || options.topK === undefined ? cfg.top_k : options.topK;
   if (!isInt(resolvedTopK) || resolvedTopK < 1) fail("top_k debe ser un entero >= 1");
   const cv = normalizeCvQuery(query);
@@ -1237,8 +1271,9 @@ export function rerank(artifact, query, retrievalResult, options = {}) {
 
 // --- Report -----------------------------------------------------------------
 export function buildReport(artifact, query, options = {}) {
-  const retrievalCfg = options.retrievalConfig || ENGINE_CONFIG.retrieval;
-  const rerankCfg = ENGINE_CONFIG.rerank;
+  const selectedConfigs = resolveEngineConfigs(artifact, options);
+  const retrievalCfg = options.retrievalConfig || selectedConfigs.retrieval;
+  const rerankCfg = options.rerankConfig || selectedConfigs.rerank;
   const effectiveTopK = options.topK === null || options.topK === undefined
     ? rerankCfg.top_k
     : options.topK;
@@ -1262,7 +1297,7 @@ export function buildReport(artifact, query, options = {}) {
     tables,
     filters: options.filters,
     topN: resolvedRetrievalTopN,
-    retrievalConfig: options.retrievalConfig,
+    retrievalConfig: options.retrievalConfig || selectedConfigs.retrieval,
   });
   const rankingResult = rerank(artifact, query, retrievalResult, {
     offers: profiles,
@@ -1272,6 +1307,8 @@ export function buildReport(artifact, query, options = {}) {
     applyUrls: options.applyUrls,
     modelVersion: options.modelVersion,
     dataDate: options.dataDate,
+    rerankConfig: options.rerankConfig || selectedConfigs.rerank,
+    salaryConfig: options.salaryConfig || selectedConfigs.salary,
   });
   return {
     report_version: "report_v1",

@@ -406,7 +406,7 @@ def test_cli_model_info_reports_artifact_summary(capsys, tmp_path):
     assert info["model_version"] == "v20261216-1a2b3c4d"
     assert info["data_date"] == "2026-12-16"
     assert info["gate_status"] == "challenger"
-    assert info["ranking_version"] == "ranking_v1"
+    assert info["ranking_version"] == "ranking_v2"
     assert info["taxonomy_version"] == "v1"
     assert info["offers_indexed"] == 16
     assert info["skill_vocab_size"] == 95
