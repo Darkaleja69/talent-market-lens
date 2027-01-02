@@ -858,6 +858,22 @@ def validate_artifact(artifact, config, raw_bytes=None, today=None, meta=None):
         errors.extend(schema.check_sha256(artifact["content_sha256"], "content_sha256"))
     if "model" in artifact:
         _validate_model(artifact["model"], config, artifact, errors)
+        model = artifact.get("model")
+        ranking_weights = (
+            model.get("ranking_weights") if isinstance(model, dict) else None
+        )
+        if isinstance(ranking_weights, dict) and isinstance(
+            ranking_weights.get("version"), str
+        ):
+            ranking_version = artifact.get("ranking_version")
+            if (
+                isinstance(ranking_version, str)
+                and ranking_weights["version"] != ranking_version
+            ):
+                errors.append(
+                    "model.ranking_weights.version: no coincide con ranking_version "
+                    "del artefacto"
+                )
     expected_hash = None
     try:
         expected_hash = content_hash(artifact)

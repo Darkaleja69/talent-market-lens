@@ -107,7 +107,7 @@ def _build_artifact(template, sections):
     artifact["data_date"] = "2026-12-16"
     artifact["trained_at"] = "2026-12-16T02:30:00Z"
     artifact["git_commit"] = "1a2b3c4"
-    artifact["ranking_version"] = "ranking_v1"
+    artifact["ranking_version"] = sections["model"]["ranking_weights"]["version"]
     artifact["thresholds_version"] = "thresholds_v1"
     artifact["gate_status"] = "challenger"
     artifact["gate_metrics"] = {
@@ -127,10 +127,14 @@ def test_embedding_config_loads_versions_and_matches_taxonomy(tax):
     config = features.load_features_config(CONFIG_DIR)
     assert config == features.get_default_features_config()
     assert set(config) == {"features_version", "taxonomy_version", "bm25", "embedding"}
-    assert features.FEATURES_VERSION == "v1"
-    assert config["features_version"] == "v1"
-    assert config["taxonomy_version"] == taxonomy_module.TAXONOMY_VERSION == "v1"
+    assert features.FEATURES_VERSION == "v2"
+    assert config["features_version"] == "v2"
+    assert config["taxonomy_version"] == taxonomy_module.TAXONOMY_VERSION == "v2"
     assert tax.taxonomy_version == config["taxonomy_version"]
+    # v1 stays loadable explicitly for rollback and legacy fixtures.
+    v1 = features.load_features_config(CONFIG_DIR, "v1")
+    assert v1["features_version"] == "v1"
+    assert v1["taxonomy_version"] == "v1"
     assert config["bm25"] == {"k1": 1.5, "b": 0.75}
     embedding_config = config["embedding"]
     assert set(embedding_config) == {"dim", "seed", "scale", "max_iters", "tolerance"}
@@ -157,8 +161,10 @@ def test_embedding_config_rejects_unknown_keys_and_invalid_types(tmp_path):
 
     cases.append(mutate(lambda c: c.update({"extra": 1})))
     cases.append(mutate(lambda c: c.pop("bm25")))
-    cases.append(mutate(lambda c: c.update({"features_version": "v2"})))
-    cases.append(mutate(lambda c: c.update({"taxonomy_version": "v2"})))
+    cases.append(mutate(lambda c: c.update({"features_version": "v3"})))
+    # features_version v2 is bound to taxonomy_version v2 (v1 is incoherent).
+    cases.append(mutate(lambda c: c.update({"taxonomy_version": "v1"})))
+    cases.append(mutate(lambda c: c.update({"taxonomy_version": "v3"})))
     cases.append(mutate(lambda c: c.update({"taxonomy_version": "taxonomy_v1"})))
     cases.append(mutate(lambda c: c["bm25"].update({"extra": 1})))
     cases.append(mutate(lambda c: c["bm25"].pop("b")))
@@ -645,7 +651,7 @@ def test_profile_skill_role_cooccurrence_matrix_counts_and_order(tax):
     assert first == second
     assert first["skills"] == list(tax.skill_names)
     assert first["roles"] == ["Data Analyst & BI", "Data Engineer"]
-    assert len(first["matrix"]) == 95
+    assert len(first["matrix"]) == len(tax.skill_names) == 140
     assert all(len(row) == 2 for row in first["matrix"])
     index = {name: position for position, name in enumerate(first["skills"])}
 
@@ -718,8 +724,8 @@ def test_embedding_output_shape_matches_vocab_and_dimension(
     result = embedding.build_embeddings(
         profiles, taxonomy=tax, config=features_config, backend="pure"
     )
-    assert result["features_version"] == "v1"
-    assert result["taxonomy_version"] == "v1"
+    assert result["features_version"] == "v2"
+    assert result["taxonomy_version"] == "v2"
     assert result["embedding_dim"] == features_config["embedding"]["dim"] == 4
     assert result["seed"] == features_config["embedding"]["seed"] == 42
     assert result["scale"] == features_config["embedding"]["scale"] == 1000
@@ -728,7 +734,7 @@ def test_embedding_output_shape_matches_vocab_and_dimension(
     assert set(result["embeddings"]) == {"skill", "role"}
     skill_vectors = result["embeddings"]["skill"]
     role_vectors = result["embeddings"]["role"]
-    assert len(skill_vectors) == len(tax.skill_vocab()) == 95
+    assert len(skill_vectors) == len(tax.skill_vocab()) == 140
     assert len(role_vectors) == len(result["role_vocab"]) == 7
     for vector in skill_vectors + role_vectors:
         assert isinstance(vector, list)
@@ -943,8 +949,8 @@ def test_embedding_model_sections_are_reproducible_and_pass_contract(
         "backend",
         "model",
     }
-    assert sections["features_version"] == "v1"
-    assert sections["taxonomy_version"] == "v1"
+    assert sections["features_version"] == "v2"
+    assert sections["taxonomy_version"] == "v2"
     assert sections["embedding_dim"] == 4
     assert sections["seed"] == 42
     assert sections["backend"] == "pure"
@@ -962,7 +968,7 @@ def test_embedding_model_sections_are_reproducible_and_pass_contract(
         "offer_index",
         "ranking_weights",
     }
-    assert len(model["skill_vocab"]) == 95
+    assert len(model["skill_vocab"]) == 140
     assert model["role_vocab"] == list(EXPECTED_ROLES)
     assert model["country_vocab"] == [
         "Ireland",
@@ -988,7 +994,7 @@ def test_embedding_model_sections_are_reproducible_and_pass_contract(
 
     with_sas = copy.deepcopy(artifact)
     with_sas["model"]["skill_vocab"].append(
-        {"id": 95, "name": "SAS", "category": "BI & Analytics"}
+        {"id": 140, "name": "SAS", "category": "BI & Analytics"}
     )
     with_sas["model"]["skill_aliases"]["SAS"] = ["sas"]
     with_sas["model"]["bm25"]["idf"]["SAS"] = 1.25
@@ -1133,20 +1139,22 @@ def test_bm25_query_weights_are_linear_and_validated():
 def test_embedding_features_v2_config_is_versioned_and_reproducible(
     offers, tax, features_config
 ):
-    v1 = features_config
+    v1 = features.load_features_config(CONFIG_DIR, "v1")
     v2 = features.load_features_config(CONFIG_DIR, "v2")
     raw = (CONFIG_DIR / "features_v2.json").read_text(encoding="utf-8")
     assert "\r" not in raw and "/Users/" not in raw
     assert features.validate_features_config(v2) == []
     assert v1["features_version"] == "v1"
     assert v2["features_version"] == "v2"
-    assert v2["taxonomy_version"] == v1["taxonomy_version"] == "v1"
+    assert v1["taxonomy_version"] == "v1"
+    assert v2["taxonomy_version"] == "v2"
     assert set(v2) == {"features_version", "taxonomy_version", "bm25", "embedding"}
-    # v2 keeps the v1 baseline values (features_dim8 was not selected) and is
-    # served by an explicit version argument; v1 stays the default.
+    # v2 keeps the v1 feature parameters (features_dim8 was not selected) and
+    # activates taxonomy v2; it is the default since T-17 while v1 stays loadable.
     assert v2["bm25"] == v1["bm25"]
     assert v2["embedding"] == v1["embedding"]
-    assert features.get_default_features_config() == v1
+    assert features.get_default_features_config() == v2 == features_config
+    assert features.get_features_config("v1") == v1
     assert features.get_features_config("v2") == v2
     copied = features.get_features_config("v2")
     copied["bm25"]["k1"] = 99.0
@@ -1155,23 +1163,37 @@ def test_embedding_features_v2_config_is_versioned_and_reproducible(
         offers, taxonomy=tax, config=v2, backend="pure"
     )
     assert sections["features_version"] == "v2"
+    assert sections["taxonomy_version"] == "v2"
     assert sections["embedding_dim"] == v2["embedding"]["dim"]
     assert sections["model"]["bm25"]["k1"] == v2["bm25"]["k1"]
     repeat = embedding.build_model_sections(
         offers, taxonomy=tax, config=v2, backend="pure"
     )
     assert _canonical_json(sections) == _canonical_json(repeat)
-    assert sections["model"] == embedding.build_model_sections(
-        offers, taxonomy=tax, config=v1, backend="pure"
-    )["model"]
+    # Cross-taxonomy build is rejected instead of silently mixing configs.
+    with pytest.raises(features.FeaturesError):
+        embedding.build_model_sections(
+            offers,
+            taxonomy=taxonomy_module.load_taxonomy(taxonomy_version="v1"),
+            config=v2,
+            backend="pure",
+        )
+    v1_sections = embedding.build_model_sections(
+        offers,
+        taxonomy=taxonomy_module.load_taxonomy(taxonomy_version="v1"),
+        config=v1,
+        backend="pure",
+    )
+    assert v1_sections["model"]["bm25"] == sections["model"]["bm25"]
+    assert v1_sections["model"]["offer_index"] == sections["model"]["offer_index"]
 
 
 def test_embedding_features_versioned_loader_rejects_mismatches(tmp_path):
-    v2 = features.load_features_config(CONFIG_DIR, "v2")
+    v1 = features.load_features_config(CONFIG_DIR, "v1")
     mismatch = tmp_path / "mismatch"
     mismatch.mkdir()
-    (mismatch / "features_v1.json").write_text(
-        json.dumps(v2, ensure_ascii=False), encoding="utf-8"
+    (mismatch / "features_v2.json").write_text(
+        json.dumps(v1, ensure_ascii=False), encoding="utf-8"
     )
     with pytest.raises(features.FeaturesError):
         features.load_features_config(mismatch)

@@ -107,6 +107,41 @@ def _validate_recommender_configs(config_directory):
             findings.append(f"{name}: debe ser un objeto JSON")
             continue
         findings.extend(validator(payload, name))
+    validated_thresholds = {}
+    for version in evaluate.THRESHOLDS_VERSIONS:
+        name = evaluate.THRESHOLDS_CONFIG_FILENAMES[version]
+        path = config_directory / name
+        if not path.is_file():
+            continue
+        try:
+            payload = contract.loads_strict(path.read_text(encoding="utf-8-sig"))
+        except (OSError, ValueError) as exc:
+            return [], f"no se pudo leer {name}: {exc}"
+        if not isinstance(payload, dict):
+            findings.append(f"{name}: debe ser un objeto JSON")
+            continue
+        findings.extend(evaluate.validate_thresholds_config(payload, name))
+        if payload.get("thresholds_version") == version:
+            validated_thresholds[version] = payload
+    for publish_version in publish.PUBLISH_VERSIONS:
+        name = publish.PUBLISH_CONFIG_FILENAMES[publish_version]
+        path = config_directory / name
+        if not path.is_file():
+            continue
+        try:
+            payload = contract.loads_strict(path.read_text(encoding="utf-8-sig"))
+        except (OSError, ValueError) as exc:
+            return [], f"no se pudo leer {name}: {exc}"
+        if not isinstance(payload, dict):
+            findings.append(f"{name}: debe ser un objeto JSON")
+            continue
+        paired_thresholds = None
+        for thresholds_version, paired in publish.THRESHOLDS_PUBLISH_VERSIONS.items():
+            if paired == publish_version:
+                paired_thresholds = validated_thresholds.get(thresholds_version)
+        findings.extend(
+            publish.validate_publish_config(payload, paired_thresholds, name)
+        )
     for grid_version, grid_name in sorted(evaluate.CALIBRATION_GRID_FILES.items()):
         grid_path = config_directory / grid_name
         if not grid_path.is_file():
@@ -344,6 +379,7 @@ def _eval(args):
         for error in contract_errors:
             print(f"  - {error}", file=sys.stderr)
         return 2
+    thresholds = None
     try:
         if args.thresholds:
             thresholds, _ = _read_json_object(args.thresholds)
@@ -359,8 +395,6 @@ def _eval(args):
                 for error in threshold_errors:
                     print(f"  - {error}", file=sys.stderr)
                 return 2
-        else:
-            thresholds = evaluate.get_default_thresholds_config()
     except (OSError, ValueError) as exc:
         return impossible(f"no se pudieron cargar los umbrales: {exc}")
     try:
@@ -416,8 +450,20 @@ def _eval(args):
         for error in artifact_errors:
             print(f"  - {error}", file=sys.stderr)
         return 2
+    if thresholds is None:
+        artifact_thresholds = artifact.get("thresholds_version")
+        if artifact_thresholds in evaluate.THRESHOLDS_VERSIONS:
+            thresholds = evaluate.get_thresholds_config(artifact_thresholds)
+        else:
+            thresholds = evaluate.get_default_thresholds_config()
     try:
-        loaded_taxonomy = taxonomy.load_taxonomy()
+        artifact_taxonomy = artifact.get("taxonomy_version")
+        if artifact_taxonomy in taxonomy.SUPPORTED_TAXONOMY_VERSIONS:
+            loaded_taxonomy = taxonomy.load_taxonomy(
+                taxonomy_version=artifact_taxonomy
+            )
+        else:
+            loaded_taxonomy = taxonomy.load_taxonomy()
     except (OSError, ValueError) as exc:
         return impossible(f"no se pudo cargar la taxonomía: {exc}")
     try:
@@ -784,7 +830,13 @@ def _match(args):
         except (OSError, ValueError) as exc:
             return _match_impossible(f"mapa de enlaces inválido: {exc}")
     try:
-        loaded_taxonomy = taxonomy.load_taxonomy()
+        artifact_taxonomy = artifact.get("taxonomy_version")
+        if artifact_taxonomy in taxonomy.SUPPORTED_TAXONOMY_VERSIONS:
+            loaded_taxonomy = taxonomy.load_taxonomy(
+                taxonomy_version=artifact_taxonomy
+            )
+        else:
+            loaded_taxonomy = taxonomy.load_taxonomy()
     except (OSError, ValueError) as exc:
         return _match_impossible(f"no se pudo cargar la taxonomía: {exc}")
     try:
@@ -1059,7 +1111,10 @@ def build_parser():
     eval_parser.add_argument("--artifact", required=True, help="recommender.json a evaluar")
     eval_parser.add_argument(
         "--thresholds",
-        help="JSON de umbrales (por defecto config/thresholds_v1.json del paquete)",
+        help=(
+            "JSON de umbrales (por defecto la versión declarada por el artefacto; "
+            "si no, thresholds_v2.json del paquete)"
+        ),
     )
     eval_parser.add_argument(
         "--require-thresholds",
@@ -1098,11 +1153,17 @@ def build_parser():
     )
     eval_parser.add_argument(
         "--retrieval-config",
-        help="JSON de config de retrieval (por defecto retrieval_v1.json del paquete)",
+        help=(
+            "JSON de config de retrieval (por defecto la versión emparejada con "
+            "ranking_version del artefacto: retrieval_v2 para ranking_v2)"
+        ),
     )
     eval_parser.add_argument(
         "--rerank-config",
-        help="JSON de config de rerank (por defecto rerank_v1.json del paquete)",
+        help=(
+            "JSON de config de rerank (por defecto la versión emparejada con "
+            "ranking_version del artefacto: rerank_v2 para ranking_v2)"
+        ),
     )
     eval_parser.set_defaults(func=_eval)
 
@@ -1131,7 +1192,7 @@ def build_parser():
     match_parser.add_argument(
         "--top-k",
         type=int,
-        help="número de recomendaciones (por defecto top_k de rerank_v1.json = 5)",
+        help="número de recomendaciones (por defecto top_k del rerank del artefacto = 5)",
     )
     match_parser.add_argument(
         "--json",

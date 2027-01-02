@@ -21,13 +21,22 @@ from pathlib import Path
 from typing import Any, Mapping, Sequence
 
 from cv_recommender import contract, schema
-from cv_recommender.taxonomy import TAXONOMY_VERSION, Taxonomy, get_default_taxonomy
+from cv_recommender.taxonomy import (
+    TAXONOMY_VERSION,
+    SUPPORTED_TAXONOMY_VERSIONS,
+    Taxonomy,
+    get_default_taxonomy,
+)
 
-FEATURES_VERSION = "v1"
-# Versioned features configs supported by the loaders (v1 stays the default).
+# Since T-17 the default features config is v2 (activated with taxonomy v2).
+FEATURES_VERSION = "v2"
+# Versioned features configs supported by the loaders; v1 stays selectable for
+# rollback and legacy fixtures.
 FEATURES_VERSIONS = ("v1", "v2")
 FEATURES_CONFIG_FILENAMES = {"v1": "features_v1.json", "v2": "features_v2.json"}
 FEATURES_CONFIG_FILENAME = FEATURES_CONFIG_FILENAMES[FEATURES_VERSION]
+# Each features version is bound to one taxonomy version (coherence check).
+FEATURES_TAXONOMY_VERSIONS = {"v1": "v1", "v2": "v2"}
 CONFIG_DIR = Path(__file__).resolve().parent / "config"
 MAX_VOCAB_LABEL_LENGTH = 80
 
@@ -149,12 +158,25 @@ def validate_features_config(payload: Any, source: str = FEATURES_CONFIG_FILENAM
     for key in payload:
         if key not in allowed:
             errors.append(f"{source}.{key}: campo no permitido")
-    if "features_version" in payload and payload["features_version"] not in FEATURES_VERSIONS:
+    features_version = payload.get("features_version")
+    if "features_version" in payload and features_version not in FEATURES_VERSIONS:
         errors.append(
             f"{source}.features_version: debe ser uno de {', '.join(FEATURES_VERSIONS)}"
         )
-    if "taxonomy_version" in payload and payload["taxonomy_version"] != TAXONOMY_VERSION:
-        errors.append(f"{source}.taxonomy_version: debe ser '{TAXONOMY_VERSION}'")
+    taxonomy_version = payload.get("taxonomy_version")
+    if "taxonomy_version" in payload:
+        if taxonomy_version not in SUPPORTED_TAXONOMY_VERSIONS:
+            errors.append(
+                f"{source}.taxonomy_version: debe ser uno de "
+                f"{', '.join(SUPPORTED_TAXONOMY_VERSIONS)}"
+            )
+        elif features_version in FEATURES_VERSIONS:
+            expected_taxonomy = FEATURES_TAXONOMY_VERSIONS[features_version]
+            if taxonomy_version != expected_taxonomy:
+                errors.append(
+                    f"{source}.taxonomy_version: debe ser '{expected_taxonomy}' "
+                    f"para features_version '{features_version}'"
+                )
     if "bm25" in payload:
         errors.extend(_validate_bm25_config(payload["bm25"], f"{source}.bm25"))
     if "embedding" in payload:
@@ -167,8 +189,8 @@ def load_features_config(
 ) -> dict:
     """Load and validate ``features_v1.json``/``features_v2.json`` strictly.
 
-    The default version stays ``v1``; an explicit ``features_version`` selects
-    the matching versioned file and requires the payload to declare it.
+    The default version is ``v2``; ``v1`` remains selectable explicitly. The
+    chosen file must declare its own version and the coherent taxonomy version.
     """
     if features_version not in FEATURES_VERSIONS:
         raise FeaturesError(
@@ -208,7 +230,7 @@ def _bundled_features_config(features_version: str = FEATURES_VERSION) -> dict:
 
 
 def get_default_features_config() -> dict:
-    """Return an independent copy of the bundled v1 features configuration."""
+    """Return an independent copy of the bundled default (v2) features config."""
     return copy.deepcopy(_bundled_features_config(FEATURES_VERSION))
 
 

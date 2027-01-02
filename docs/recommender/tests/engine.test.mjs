@@ -470,6 +470,27 @@ test("engine rejects unsupported ranking versions and optional idf weighting", (
   assert.throws(() => validateArtifactBasics(bad), /ranking_version no soportada/u);
   assert.throws(() => resolveEngineConfigs(bad), /ranking_version no soportada/u);
   assert.throws(() => createRecommender(bad), /ranking_version no soportada/u);
+  // INFO-1: ranking_weights.version must match the artifact ranking_version.
+  const incoherent = JSON.parse(JSON.stringify(artifact));
+  incoherent.model.ranking_weights.version = "ranking_v1";
+  assert.throws(
+    () => validateArtifactBasics(incoherent),
+    /ranking_weights\.version no coincide con ranking_version/u,
+  );
+  assert.throws(
+    () => createRecommender(incoherent),
+    /ranking_weights\.version no coincide con ranking_version/u,
+  );
+  // T-17: taxonomy v2 artifacts are accepted; unknown versions are rejected.
+  const taxonomyV2 = JSON.parse(JSON.stringify(artifact));
+  taxonomyV2.taxonomy_version = "v2";
+  assert.doesNotThrow(() => validateArtifactBasics(taxonomyV2));
+  const badTaxonomy = JSON.parse(JSON.stringify(artifact));
+  badTaxonomy.taxonomy_version = "v9";
+  assert.throws(
+    () => validateArtifactBasics(badTaxonomy),
+    /taxonomy_version no soportada/u,
+  );
   const query = extractionToCvQuery(
     recommender.extract(fs.readFileSync(`${BANK_DIR}cv-ae-en.txt`, "utf8")),
   );

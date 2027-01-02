@@ -358,18 +358,21 @@ def test_corpus_policy_stratification_balances_small_max_offers(policy):
 
 # --- Taxonomy v2 -----------------------------------------------------------
 def test_taxonomy_v2_is_versioned_and_v1_stays_unchanged():
-    tax_v1 = taxonomy.load_taxonomy()
-    assert taxonomy.TAXONOMY_VERSION == "v1"
+    tax_v1 = taxonomy.load_taxonomy(taxonomy_version="v1")
+    assert taxonomy.TAXONOMY_VERSION == "v2"
     assert tax_v1.taxonomy_version == "v1"
     assert len(tax_v1.skills) == 95
     assert taxonomy.get_default_taxonomy() is taxonomy.get_default_taxonomy()
-    assert taxonomy.get_default_taxonomy().taxonomy_version == "v1"
+    assert taxonomy.get_default_taxonomy().taxonomy_version == "v2"
     tax_v2 = taxonomy.load_taxonomy(taxonomy_version="v2")
     assert tax_v2.taxonomy_version == "v2"
     assert taxonomy.get_default_taxonomy("v2") is taxonomy.get_default_taxonomy(
         taxonomy_version="v2"
     )
     assert taxonomy.get_default_taxonomy("v2").taxonomy_version == "v2"
+    assert taxonomy.load_taxonomy().taxonomy_version == "v2"
+    assert taxonomy.load_taxonomy().skill_names == taxonomy.get_default_taxonomy().skill_names
+    assert taxonomy.get_default_taxonomy("v1").taxonomy_version == "v1"
     # v1 catalog is preserved verbatim as the first 95 skills of v2.
     assert tax_v2.skills[: len(tax_v1.skills)] == tax_v1.skills
     assert tax_v2.categories == tax_v1.categories
@@ -519,7 +522,7 @@ def test_taxonomy_v2_es_en_aliases_are_deterministic_and_conflict_free(tmp_path)
 
 
 def test_taxonomy_v2_extracts_more_occurrences_on_bank_v2_texts(bank_v2):
-    tax_v1 = taxonomy.load_taxonomy()
+    tax_v1 = taxonomy.load_taxonomy(taxonomy_version="v1")
     tax_v2 = taxonomy.load_taxonomy(taxonomy_version="v2")
     v1_occurrences = 0
     v2_occurrences = 0
@@ -801,7 +804,7 @@ def test_bank_v2_abbreviations_resolve_in_v2_and_appear_broadly(bank_v2):
 
 def test_bank_v2_v1_negations_and_variable_skill_order(bank_v2):
     module = _load_generator_module()
-    tax_v1 = taxonomy.load_taxonomy()
+    tax_v1 = taxonomy.load_taxonomy(taxonomy_version="v1")
     negated_skills = tuple(module.V1_NEGATED_SKILLS)
     assert {"Power BI", "Spark", "Docker"} <= set(negated_skills)
     negative_cases = [case for case in bank_v2.cases if case.style == "negations"]
@@ -973,7 +976,7 @@ def test_bank_v2_fixture_is_not_git_ignored():
 
 def test_bank_v2_validation_split_evaluates_with_fixture_artifact(bank_v2):
     artifact = contract.loads_strict(ARTIFACT_FIXTURE.read_text(encoding="utf-8"))
-    tax = taxonomy.load_taxonomy()
+    tax = taxonomy.load_taxonomy(taxonomy_version=artifact["taxonomy_version"])
     started = time.perf_counter()
     outcome = evaluate.evaluate_bank(
         bank_v2, artifact, tax, None, splits=["validation"], diagnostics=True

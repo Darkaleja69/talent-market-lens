@@ -18,7 +18,7 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from cv_recommender import contract, features, monitor, schema  # noqa: E402
+from cv_recommender import contract, evaluate, features, monitor, schema  # noqa: E402
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 NOTEBOOKS_DIR = REPO_ROOT / "databricks_notebooks"
@@ -258,6 +258,50 @@ def test_ops_row_builds_valid_row_with_metrics_counts_hashes_and_cost(env):
     canonical = monitor.canonical_ops_json(row)
     assert contract.canonical_json_bytes(row) == canonical
     assert json.loads(canonical.decode("utf-8"))["run_id"] == RUN_ID
+
+
+def test_ops_row_v2_thresholds_and_taxonomy_alerts(env):
+    thresholds_v2 = evaluate.load_thresholds_config(CONFIG_DIR, "thresholds_v2")
+    baseline_metrics = dict(thresholds_v2["baseline"]["metrics"])
+    row = _build(
+        env,
+        taxonomy_version="v2",
+        thresholds_version="thresholds_v2",
+        bank_version="synthetic_cvs_v2",
+        thresholds=thresholds_v2,
+        metrics=baseline_metrics,
+        counts={
+            "offers_total": 38863,
+            "offers_corpus": 2000,
+            "offers_indexed": len(env.offers),
+            "offers_skipped": 0,
+            "skills_taxonomy": 140,
+        },
+    )
+    assert monitor.validate_operations_row(row, env.config) == []
+    assert row["taxonomy_version"] == "v2"
+    assert row["thresholds_version"] == "thresholds_v2"
+    assert row["bank_version"] == "synthetic_cvs_v2"
+    assert row["skills_taxonomy"] == 140
+    assert row["alerts"] == []
+    assert row["alert_level"] == "none"
+    noisy = _build(
+        env,
+        taxonomy_version="v2",
+        thresholds_version="thresholds_v2",
+        bank_version="synthetic_cvs_v2",
+        thresholds=thresholds_v2,
+        metrics=dict(baseline_metrics, unknown_skill_rate=0.15),
+        counts={
+            "offers_total": 38863,
+            "offers_corpus": 2000,
+            "offers_indexed": len(env.offers),
+            "offers_skipped": 0,
+            "skills_taxonomy": 140,
+        },
+    )
+    assert "threshold_failed:unknown_skill_rate" in noisy["alerts"]
+    assert noisy["alert_level"] == "warning"
 
 
 def test_ops_row_rejects_missing_extra_keys_and_bad_types(env):

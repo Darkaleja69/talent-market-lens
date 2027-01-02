@@ -46,7 +46,10 @@ EXPECTED_CATEGORIES = {
 
 @pytest.fixture(scope="module")
 def tax():
-    return taxonomy_module.load_taxonomy()
+    # Legacy extraction regressions are pinned to the v1 catalog; T-17 activates
+    # taxonomy v2 by default (covered by the corpus v2 tests and the default
+    # assertions below).
+    return taxonomy_module.load_taxonomy(taxonomy_version="v1")
 
 
 @pytest.fixture(scope="module")
@@ -115,7 +118,7 @@ def test_taxonomy_config_matches_prepare_gold_catalog_and_counts():
 
 
 def test_taxonomy_version_and_alias_config_alignment(tax):
-    assert taxonomy_module.TAXONOMY_VERSION == "v1"
+    assert taxonomy_module.TAXONOMY_VERSION == "v2"
     assert tax.taxonomy_version == "v1"
     taxonomy_payload = _read_json(CONFIG_DIR / "taxonomy_v1.json")
     aliases_payload = _read_json(CONFIG_DIR / "skill_aliases_v1.json")
@@ -123,8 +126,11 @@ def test_taxonomy_version_and_alias_config_alignment(tax):
     assert aliases_payload["taxonomy_version"] == "v1"
     assert len(tax.skills) == 95
     assert len(tax.categories) == 9
-    assert taxonomy_module.get_default_taxonomy() is taxonomy_module.get_default_taxonomy()
-    fresh = taxonomy_module.load_taxonomy(CONFIG_DIR)
+    default_taxonomy = taxonomy_module.get_default_taxonomy()
+    assert default_taxonomy is taxonomy_module.get_default_taxonomy()
+    assert default_taxonomy.taxonomy_version == "v2"
+    assert len(default_taxonomy.skills) == 140
+    fresh = taxonomy_module.load_taxonomy(CONFIG_DIR, taxonomy_version="v1")
     assert fresh.taxonomy_version == tax.taxonomy_version
     assert fresh.skill_names == tax.skill_names
     assert fresh.skill_vocab() == tax.skill_vocab()
@@ -132,6 +138,9 @@ def test_taxonomy_version_and_alias_config_alignment(tax):
     assert fresh.match_aliases() == tax.match_aliases()
     raw = (CONFIG_DIR / "skill_aliases_v1.json").read_text(encoding="utf-8")
     assert "\r" not in raw
+    v2_payload = _read_json(CONFIG_DIR / "taxonomy_v2.json")
+    assert v2_payload["taxonomy_version"] == "v2"
+    assert len(v2_payload["skills"]) == 140
 
 
 def test_taxonomy_alias_config_rules_and_artifact_contract_shape(tax, contract_config):
@@ -248,7 +257,7 @@ def test_taxonomy_conflict_detection_and_loader_rejection(tmp_path):
         json.dumps(aliases, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
     )
     with pytest.raises(taxonomy_module.AliasConflictError):
-        taxonomy_module.load_taxonomy(tmp_path)
+        taxonomy_module.load_taxonomy(tmp_path, taxonomy_version="v1")
     real_aliases = _read_json(CONFIG_DIR / "skill_aliases_v1.json")
     case_sensitive = _read_json(CONFIG_DIR / "taxonomy_v1.json")
     assert taxonomy_module.find_alias_conflicts(
@@ -268,7 +277,7 @@ def test_taxonomy_loader_rejects_duplicate_keys_and_unnormalized_aliases(tmp_pat
     duplicate = original.replace('"aliases": {', '"aliases": {"Python": ["x"],', 1)
     aliases_path.write_text(duplicate, encoding="utf-8")
     with pytest.raises(taxonomy_module.TaxonomyError) as excinfo:
-        taxonomy_module.load_taxonomy(tmp_path)
+        taxonomy_module.load_taxonomy(tmp_path, taxonomy_version="v1")
     assert "duplicada" in str(excinfo.value)
     payload = _read_json(CONFIG_DIR / "skill_aliases_v1.json")
     payload["aliases"]["Python"] = ["Gestión"]
@@ -276,7 +285,7 @@ def test_taxonomy_loader_rejects_duplicate_keys_and_unnormalized_aliases(tmp_pat
         json.dumps(payload, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
     )
     with pytest.raises(taxonomy_module.TaxonomyError) as excinfo:
-        taxonomy_module.load_taxonomy(tmp_path)
+        taxonomy_module.load_taxonomy(tmp_path, taxonomy_version="v1")
     assert "no normalizado" in str(excinfo.value)
     with pytest.raises(taxonomy_module.TaxonomyError):
         taxonomy_module.load_taxonomy(tmp_path / "missing_dir")
@@ -912,7 +921,9 @@ def test_extraction_determinism_repeated_calls_and_canonical_json(tax):
         text = _read_fixture(name)
         first = extract.extract_cv(text, taxonomy=tax)
         second = extract.extract_cv(text, taxonomy=tax)
-        fresh = extract.extract_cv(text, taxonomy=taxonomy_module.load_taxonomy(CONFIG_DIR))
+        fresh = extract.extract_cv(
+            text, taxonomy=taxonomy_module.load_taxonomy(CONFIG_DIR, taxonomy_version="v1")
+        )
         assert first == second == fresh
         assert _canonical_json(first.to_dict()) == _canonical_json(second.to_dict())
         assert _canonical_json(first.to_cv_query()) == _canonical_json(second.to_cv_query())
@@ -921,6 +932,7 @@ def test_extraction_determinism_repeated_calls_and_canonical_json(tax):
     default_first = extract.extract_cv(_read_fixture("synthetic_cv_es.txt"))
     default_second = extract.extract_cv(_read_fixture("synthetic_cv_es.txt"))
     assert default_first == default_second
+    assert default_first.taxonomy_version == "v2"
 
 
 def test_extraction_determinism_offline_no_disk_or_network_imports(tax, monkeypatch):
@@ -984,7 +996,8 @@ def test_extraction_determinism_offline_no_disk_or_network_imports(tax, monkeypa
     result = extract.extract_cv(text, taxonomy=tax)
     assert result == expected
     assert _canonical_json(result.to_dict()) == _canonical_json(expected.to_dict())
-    assert extract.extract_cv(text, taxonomy=default_taxonomy) == expected
-    assert extract.extract_cv(text) == expected
+    assert default_taxonomy.taxonomy_version == "v2"
+    assert extract.extract_cv(text, taxonomy=default_taxonomy).skill_names == expected.skill_names
+    assert extract.extract_cv(text).skill_names == expected.skill_names
     assert extract.redact_pii("ana@example.invalid") == "[EMAIL]"
     assert extract.detect_language("Experiencia en Python y SQL") == "es"

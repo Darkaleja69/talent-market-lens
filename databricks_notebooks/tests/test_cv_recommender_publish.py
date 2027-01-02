@@ -24,6 +24,7 @@ from cv_recommender import (  # noqa: E402
     cli,
     contract,
     evaluate,
+    extract,
     features,
     mlflow_tracking,
     publish,
@@ -96,15 +97,79 @@ def _calibration_only_bank():
 
 @pytest.fixture(scope="module")
 def env():
+    thresholds = evaluate.load_thresholds_config(CONFIG_DIR, "thresholds_v1")
     environment = SimpleNamespace(
         offers=json.loads(OFFERS_FIXTURE.read_text(encoding="utf-8")),
         bank=_calibration_only_bank(),
-        tax=taxonomy.load_taxonomy(),
+        # The frozen v1 fixture bank/artifact regression anchors use v1 configs;
+        # T-17 activates v2 by default (covered by the v2 gate tests below).
+        tax=taxonomy.load_taxonomy(taxonomy_version="v1"),
         contract_config=contract.load_config(PACKAGE_DIR),
-        features_config=features.load_features_config(CONFIG_DIR),
-        thresholds=evaluate.load_thresholds_config(CONFIG_DIR),
-        ranking_config=training.load_ranking_config(CONFIG_DIR),
-        publish_config=publish.load_publish_config(CONFIG_DIR),
+        features_config=features.load_features_config(CONFIG_DIR, "v1"),
+        thresholds=thresholds,
+        ranking_config=training.load_ranking_config(CONFIG_DIR, "ranking_v1"),
+        publish_config=publish.load_publish_config(CONFIG_DIR, thresholds=thresholds),
+    )
+    environment.result = training.train_candidate(
+        environment.offers,
+        environment.bank,
+        environment.tax,
+        contract_config=environment.contract_config,
+        features_config=environment.features_config,
+        thresholds=environment.thresholds,
+        ranking_config=environment.ranking_config,
+        data_date=TRAIN_DATA_DATE,
+        git_commit=TRAIN_COMMIT,
+        trained_at=TRAINED_AT,
+        backend="pure",
+        today=TODAY,
+    )
+    return environment
+
+
+def _v2_calibration_only_bank():
+    """V2 taxonomy-labelled v1 fixture bank (all cases in calibration).
+
+    The two v1 OOD cases mention Kafka, which taxonomy v2 legitimately
+    recognises as Apache Kafka; they are excluded so the v2 candidate fixture
+    keeps an honest abstention_accuracy of 1.0 for the gate tests.
+    """
+    loaded = evaluate.load_bank(BANK_DIR)
+    tax = taxonomy.load_taxonomy(taxonomy_version="v2")
+    cases = []
+    for case in loaded.cases:
+        if case.case_id in ("ood-en", "ood-es"):
+            continue
+        extraction = extract.extract_cv(case.text, tax)
+        cases.append(
+            dataclasses.replace(
+                case,
+                expected_skills=tuple(extraction.skill_names),
+                split="calibration",
+            )
+        )
+    return evaluate.SyntheticBank(
+        bank_version="synthetic_cvs_v2",
+        holdout_seed=loaded.holdout_seed,
+        cases=tuple(cases),
+        eval_splits=("calibration", "validation"),
+        relevance_rule=loaded.relevance_rule,
+        taxonomy_version="v2",
+    )
+
+
+@pytest.fixture(scope="module")
+def v2_env():
+    thresholds = evaluate.load_thresholds_config(CONFIG_DIR, "thresholds_v2")
+    environment = SimpleNamespace(
+        offers=json.loads(OFFERS_FIXTURE.read_text(encoding="utf-8")),
+        bank=_v2_calibration_only_bank(),
+        tax=taxonomy.load_taxonomy(taxonomy_version="v2"),
+        contract_config=contract.load_config(PACKAGE_DIR),
+        features_config=features.load_features_config(CONFIG_DIR, "v2"),
+        thresholds=thresholds,
+        ranking_config=training.load_ranking_config(CONFIG_DIR, "ranking_v2"),
+        publish_config=publish.load_publish_config(CONFIG_DIR, thresholds=thresholds),
     )
     environment.result = training.train_candidate(
         environment.offers,
@@ -312,7 +377,8 @@ def _file_map(root):
 
 # --- Configuration and gate ------------------------------------------------
 def test_meta_publish_config_v1_is_versioned_and_matches_thresholds(env):
-    config = publish.load_publish_config(CONFIG_DIR)
+    config = publish.load_publish_config(CONFIG_DIR, thresholds=env.thresholds)
+    assert config == env.publish_config
     assert publish.validate_publish_config(config, env.thresholds) == []
     assert config["publish_version"] == "publish_v1"
     comparison = config["champion_comparison"]
@@ -333,6 +399,47 @@ def test_meta_publish_config_v1_is_versioned_and_matches_thresholds(env):
     assert features.scan_forbidden_content(config) == []
 
 
+def test_meta_publish_config_v2_defaults_pair_with_thresholds_v2(v2_env):
+    thresholds = evaluate.load_thresholds_config(CONFIG_DIR)
+    assert thresholds["thresholds_version"] == "thresholds_v2"
+    config = publish.load_publish_config(CONFIG_DIR)
+    assert config == v2_env.publish_config
+    assert config["publish_version"] == publish.PUBLISH_VERSION == "publish_v2"
+    assert publish.validate_publish_config(config, thresholds) == []
+    comparison = config["champion_comparison"]
+    assert set(comparison) == set(thresholds["metric_bounds"])
+    assert comparison["unknown_skill_rate"] == {
+        "direction": "lower_is_better",
+        "tolerance": 0.01,
+    }
+    assert comparison["determinism_ok"] == {
+        "direction": "must_be_true",
+        "tolerance": 0.0,
+    }
+    for metric in (
+        "recall_at_10",
+        "precision_at_5",
+        "mrr",
+        "ndcg_at_10",
+        "skill_coverage",
+        "abstention_accuracy",
+    ):
+        assert comparison[metric] == {
+            "direction": "higher_is_better",
+            "tolerance": 0.01,
+        }
+    assert features.scan_forbidden_content(config) == []
+    # Versions are paired and unknown versions are rejected.
+    bad_version = copy.deepcopy(config)
+    bad_version["publish_version"] = "publish_v3"
+    assert publish.validate_publish_config(bad_version, thresholds)
+    mismatched = copy.deepcopy(config)
+    mismatched["publish_version"] = "publish_v1"
+    assert publish.validate_publish_config(mismatched, thresholds)
+    with pytest.raises(publish.PublishError):
+        publish.load_publish_config(CONFIG_DIR, thresholds=thresholds, publish_version="publish_v3")
+
+
 def test_meta_publish_config_rejects_bad_direction_tolerance_and_extra_keys(env):
     bad_direction = copy.deepcopy(env.publish_config)
     bad_direction["champion_comparison"]["unknown_skill_rate"]["direction"] = "higher_is_better"
@@ -345,8 +452,12 @@ def test_meta_publish_config_rejects_bad_direction_tolerance_and_extra_keys(env)
     assert any("tolerance" in error for error in errors)
 
     bad_version = copy.deepcopy(env.publish_config)
-    bad_version["publish_version"] = "publish_v2"
+    bad_version["publish_version"] = "publish_v3"
     assert publish.validate_publish_config(bad_version, env.thresholds)
+    # v2 publish config is not coherent with thresholds_v1 (paired versions).
+    mismatched = copy.deepcopy(env.publish_config)
+    mismatched["publish_version"] = "publish_v2"
+    assert publish.validate_publish_config(mismatched, env.thresholds)
 
     extra_metric = copy.deepcopy(env.publish_config)
     extra_metric["champion_comparison"]["artifact_size_bytes"] = {
@@ -392,6 +503,128 @@ def test_gate_passes_without_champion_and_rejects_threshold_failures(env):
     )
     assert failed_det.passed is False
     assert any("determinism_ok" in failure for failure in failed_det.threshold_failures)
+
+
+def test_gate_v2_promotes_rejects_and_compares_champion_tolerance(v2_env):
+    thresholds = v2_env.thresholds
+    publish_config = v2_env.publish_config
+    baseline = dict(thresholds["baseline"]["metrics"])
+    decision = publish.assess_gate(
+        baseline,
+        thresholds,
+        publish_config,
+        candidate_version="v20261216-00000002",
+    )
+    assert decision.passed is True
+    assert decision.gate_status == "promoted"
+    assert decision.threshold_failures == ()
+    assert decision.regressions == ()
+    low_recall = dict(baseline, recall_at_10=0.1)
+    failed = publish.assess_gate(
+        low_recall,
+        thresholds,
+        publish_config,
+        candidate_version="v20261216-00000002",
+    )
+    assert failed.passed is False
+    assert failed.gate_status == "rejected"
+    assert any("recall_at_10" in failure for failure in failed.threshold_failures)
+    noisy_unknown = dict(baseline, unknown_skill_rate=0.15)
+    failed_unknown = publish.assess_gate(
+        noisy_unknown,
+        thresholds,
+        publish_config,
+        candidate_version="v20261216-00000002",
+    )
+    assert failed_unknown.passed is False
+    assert any("unknown_skill_rate" in failure for failure in failed_unknown.threshold_failures)
+    not_deterministic = dict(baseline, determinism_ok=False)
+    failed_det = publish.assess_gate(
+        not_deterministic,
+        thresholds,
+        publish_config,
+        candidate_version="v20261216-00000002",
+    )
+    assert failed_det.passed is False
+    assert any("determinism_ok" in failure for failure in failed_det.threshold_failures)
+    champion = _champion(metrics=baseline)
+    within = dict(baseline, recall_at_10=baseline["recall_at_10"] - 0.01)
+    assert publish.assess_gate(
+        within,
+        thresholds,
+        publish_config,
+        candidate_version="v20261216-00000002",
+        champion=champion,
+    ).passed is True
+    regressed = dict(baseline, recall_at_10=baseline["recall_at_10"] - 0.011)
+    decision_regressed = publish.assess_gate(
+        regressed,
+        thresholds,
+        publish_config,
+        candidate_version="v20261216-00000002",
+        champion=champion,
+    )
+    assert decision_regressed.passed is False
+    assert any("recall_at_10" in item for item in decision_regressed.regressions)
+
+
+def test_meta_v2_build_publishes_versioned_meta_latest_and_is_idempotent(
+    v2_env, tmp_path
+):
+    storage = publish.FileSystemPublicationStorage(tmp_path)
+    first = _call_build(v2_env, storage)
+    assert first.status == "published", first.reason
+    assert first.gate_status == "promoted"
+    assert first.decision["publish_version"] == "publish_v2"
+    result = v2_env.result
+    assert result.artifact["taxonomy_version"] == "v2"
+    assert result.artifact["ranking_version"] == "ranking_v2"
+    assert result.artifact["thresholds_version"] == "thresholds_v2"
+    assert result.artifact["model"]["ranking_weights"]["version"] == "ranking_v2"
+    files = _file_map(tmp_path)
+    versioned = publish.versioned_artifact_path(v2_env.contract_config, result.model_version)
+    meta_path = publish.versioned_meta_path(v2_env.contract_config, result.model_version)
+    assert set(files) == {
+        versioned,
+        meta_path,
+        publish.public_artifact_path(v2_env.contract_config, EXPORT_PREFIX),
+        publish.latest_path(v2_env.contract_config),
+    }
+    meta = json.loads(files[meta_path].decode("utf-8"))
+    assert meta["taxonomy_version"] == "v2"
+    assert meta["ranking_version"] == "ranking_v2"
+    assert meta["thresholds_version"] == "thresholds_v2"
+    assert meta["gate_status"] == "promoted"
+    latest = json.loads(files[publish.latest_path(v2_env.contract_config)].decode("utf-8"))
+    assert latest["thresholds_version"] == "thresholds_v2"
+    assert latest["model_version"] == result.model_version
+    published_artifact = json.loads(files[versioned].decode("utf-8"))
+    assert published_artifact["gate_status"] == "promoted"
+    champion = publish.load_champion_from_storage(
+        storage, v2_env.contract_config, today=TODAY
+    )
+    assert champion is not None and champion.version == result.model_version
+    assert champion.metrics == {
+        key: value
+        for key, value in result.report["metrics"].items()
+        if key != "determinism_ok"
+    }
+    second = _call_build(v2_env, storage)
+    assert second.status == "published", second.reason
+    assert _file_map(tmp_path) == files
+    assert second.publication["version_created"] is False
+    # A v2 candidate below the v2 thresholds is rejected without publication.
+    rejected_storage = publish.FileSystemPublicationStorage(tmp_path / "rejected")
+    rejected = _call_build(
+        v2_env,
+        rejected_storage,
+        result_obj=_with_metrics(v2_env.result, recall_at_10=0.1),
+    )
+    assert rejected.status == "rejected"
+    assert rejected.gate_status == "rejected"
+    assert rejected.publication is None
+    assert any("recall_at_10" in item for item in rejected.decision["threshold_failures"])
+    assert _file_map(tmp_path / "rejected") == {}
 
 
 def test_gate_champion_tolerance_rules_and_inclusive_boundary(env):
@@ -944,6 +1177,7 @@ def test_fail_soft_gate_config_error_degrades_before_training(env, tmp_path):
     assert outcome.status == "degraded"
     assert outcome.publication is None
     assert "configuración de publicación inválida" in outcome.reason
+    assert outcome.decision["publish_version"] == "publish_v1"
     assert called == []
     assert _file_map(tmp_path) == files_before
 

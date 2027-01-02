@@ -1,8 +1,10 @@
 """Canonical skill taxonomy and ES/EN alias normalization (spec 017, T-03).
 
-Pure standard library and offline. The canonical catalog is a versioned copy
-of ``Prepare_Gold.SKILL_CATALOG`` (the offline snapshot of ``dim_skill_list``)
-and the ES/EN alias map lives in ``config/skill_aliases_v1.json``. Alias
+Pure standard library and offline. The canonical catalog is versioned: v2
+(140 skills, default since T-17) extends the v1 snapshot of
+``Prepare_Gold.SKILL_CATALOG`` (95 skills) and keeps v1 loadable for rollback.
+The ES/EN alias maps live in ``config/skill_aliases_v1.json`` and
+``config/skill_aliases_v2.json``. Alias
 conflicts are rejected with a readable error; helper APIs expose conflict
 detection, coverage and contract-shaped exports for the public artifact.
 """
@@ -16,13 +18,12 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Mapping, Sequence
 
-TAXONOMY_VERSION = "v1"
+TAXONOMY_VERSION = "v2"
 CONFIG_DIR = Path(__file__).resolve().parent / "config"
 TAXONOMY_FILENAME = "taxonomy_v1.json"
 ALIASES_FILENAME = "skill_aliases_v1.json"
-# Version -> (taxonomy filename, aliases filename). v1 stays the default so the
-# notebook/job keep using the active catalog until features_v2/calibration
-# explicitly activates v2 (T-15/T-17).
+# Version -> (taxonomy filename, aliases filename). Since T-17 the default
+# catalog is v2 (140 skills); v1 stays loadable for rollback and legacy tests.
 TAXONOMY_FILES = {
     "v1": (TAXONOMY_FILENAME, ALIASES_FILENAME),
     "v2": ("taxonomy_v2.json", "skill_aliases_v2.json"),
@@ -590,9 +591,10 @@ def load_taxonomy(
 ) -> Taxonomy:
     """Load and validate the versioned taxonomy and its alias files.
 
-    ``taxonomy_version=None`` keeps the default ``v1`` behaviour;
-    ``"v2"`` loads ``taxonomy_v2.json`` and ``skill_aliases_v2.json`` with the
-    same strict validations. Unknown versions raise :class:`TaxonomyError`.
+    ``taxonomy_version=None`` loads the default ``v2`` catalog;
+    ``"v1"`` loads ``taxonomy_v1.json``/``skill_aliases_v1.json`` for rollback
+    and legacy fixtures. Both use the same strict validations; unknown versions
+    raise :class:`TaxonomyError`.
     """
     version = _resolve_taxonomy_version(taxonomy_version)
     taxonomy_filename, aliases_filename = TAXONOMY_FILES[version]
@@ -629,5 +631,5 @@ def _bundled_taxonomy(version: str) -> Taxonomy:
 
 
 def get_default_taxonomy(taxonomy_version: str | None = None) -> Taxonomy:
-    """Load and cache the taxonomy bundled in ``config/`` (default ``v1``)."""
+    """Load and cache the taxonomy bundled in ``config/`` (default ``v2``)."""
     return _bundled_taxonomy(_resolve_taxonomy_version(taxonomy_version))

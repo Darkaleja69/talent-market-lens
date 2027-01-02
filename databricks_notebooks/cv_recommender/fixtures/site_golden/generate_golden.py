@@ -353,7 +353,9 @@ def build_golden() -> dict:
     artifact = _read_json(ARTIFACT_PATH)
     apply_urls = _read_json(APPLY_URLS_PATH)
     manifest = _read_json(MANIFEST_PATH)
-    tax = taxonomy.load_taxonomy()
+    # The golden fixtures pin the legacy v1 taxonomy of the artifact fixture
+    # (site_golden_v2); taxonomy v2 is covered by the core/CLI tests.
+    tax = taxonomy.load_taxonomy(taxonomy_version="v1")
     ranking_version = artifact["ranking_version"]
     retrieval_cfg, rerank_cfg = _configs_for_ranking_version(ranking_version)
     if artifact["model"]["ranking_weights"].get("version") != ranking_version:

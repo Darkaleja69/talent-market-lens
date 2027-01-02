@@ -100,9 +100,22 @@ def build_report(
     explicit ``retrieval_top_n`` smaller than ``top_k`` is rejected. Fewer than
     ``top_k`` candidates can still be returned when filters/corpus are smaller.
     """
+    ranking_version = (
+        artifact.get("ranking_version") if isinstance(artifact, Mapping) else None
+    )
     try:
-        resolved_retrieval_cfg = retrieval.resolve_retrieval_config(retrieval_config)
-        resolved_rerank_cfg = ranking.resolve_rerank_config(rerank_config)
+        if retrieval_config is None:
+            resolved_retrieval_cfg = retrieval.retrieval_config_for_ranking_version(
+                ranking_version
+            )
+        else:
+            resolved_retrieval_cfg = retrieval.resolve_retrieval_config(retrieval_config)
+        if rerank_config is None:
+            resolved_rerank_cfg = ranking.rerank_config_for_ranking_version(
+                ranking_version
+            )
+        else:
+            resolved_rerank_cfg = ranking.resolve_rerank_config(rerank_config)
     except (retrieval.RetrievalError, ranking.RankingError) as exc:
         raise ReportError(str(exc)) from None
     if top_k is None:
@@ -135,7 +148,7 @@ def build_report(
             query,
             offers=profiles,
             filters=filters,
-            config=retrieval_config,
+            config=resolved_retrieval_cfg,
             top_n=resolved_retrieval_top_n,
             backend=backend,
         )
@@ -144,7 +157,7 @@ def build_report(
             query,
             retrieval_result,
             offers=profiles,
-            config=rerank_config,
+            config=resolved_rerank_cfg,
             salary_config=salary_config,
             top_k=top_k,
             as_of=as_of,

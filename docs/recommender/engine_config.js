@@ -117,7 +117,10 @@ export const ENGINE_CONFIG = {
   },
   expected: {
     schema_version: 1,
+    // Kept for backwards compatibility (legacy v1 default); the engine accepts
+    // both taxonomy versions since T-17 activated the v2 catalog (140 skills).
     taxonomy_version: "v1",
+    taxonomy_versions: ["v1", "v2"],
   },
 };
 

@@ -1,6 +1,6 @@
 {
   "features_version": "v2",
-  "taxonomy_version": "v1",
+  "taxonomy_version": "v2",
   "bm25": {
     "k1": 1.5,
     "b": 0.75

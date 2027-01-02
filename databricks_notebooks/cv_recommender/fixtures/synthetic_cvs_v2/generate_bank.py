@@ -1026,7 +1026,7 @@ def build_bank(
     )
     profiles, _real_manifest = _load_real_corpus(source_dir)
     weight_info = _distribution_weights(profiles)
-    tax = taxonomy.load_taxonomy(PACKAGE_DIR / "config")
+    tax = taxonomy.load_taxonomy(PACKAGE_DIR / "config", taxonomy_version="v1")
     countries = sorted(weight_info["countries"])
     category_index = {
         category: index for index, category in enumerate(tax.categories)

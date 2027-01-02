@@ -1226,10 +1226,20 @@ def test_contract_accepts_v2_versioned_configs_and_calibration_selection(config)
     # that declares ranking_v1 still validates when its hash matches (rollback).
     legacy_artifact = copy.deepcopy(artifact)
     legacy_artifact["ranking_version"] = "ranking_v1"
+    legacy_artifact["model"]["ranking_weights"]["version"] = "ranking_v1"
     _resign(legacy_artifact)
     legacy_raw = contract.canonical_json_bytes(legacy_artifact)
     assert contract.validate_artifact(legacy_artifact, config, raw_bytes=legacy_raw, today=TODAY) == []
     assert legacy_artifact["ranking_version"] != artifact["ranking_version"]
+    # INFO-1: ranking_weights.version must be coherent with ranking_version.
+    incoherent = copy.deepcopy(artifact)
+    incoherent["model"]["ranking_weights"]["version"] = "ranking_v1"
+    _resign(incoherent)
+    incoherent_raw = contract.canonical_json_bytes(incoherent)
+    errors = contract.validate_artifact(
+        incoherent, config, raw_bytes=incoherent_raw, today=TODAY
+    )
+    assert any("model.ranking_weights.version" in error for error in errors)
     config_dir = PACKAGE_DIR / "config"
     persisted = {
         "features": features.load_features_config(config_dir, "v2"),

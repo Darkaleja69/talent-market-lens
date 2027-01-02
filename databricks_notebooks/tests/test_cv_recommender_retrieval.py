@@ -254,7 +254,7 @@ def test_hybrid_weighted_sum_matches_documented_formula(artifact, offers):
     result = retrieval.retrieve(artifact, query, top_n=16, backend="pure")
     assert result.abstained is False
     assert result.abstention_reason is None
-    assert result.retrieval_version == "retrieval_v1"
+    assert result.retrieval_version == "retrieval_v2"
     assert result.fusion_method == "weighted_sum"
     assert result.query_skills == ("Python", "SQL")
     assert result.unknown_skills == ()
@@ -558,8 +558,8 @@ def test_ranking_expected_topk_breakdown_and_order_deterministic(
     assert result.abstained is False
     assert result.abstention_reason is None
     assert result.top_k == rerank_config["top_k"] == 5
-    assert result.rerank_version == "rerank_v1"
-    assert result.retrieval_version == "retrieval_v1"
+    assert result.rerank_version == "rerank_v2"
+    assert result.retrieval_version == "retrieval_v2"
     assert result.salary_version == "salary_v1"
     assert [item["job_id"] for item in result.recommendations] == AE_TOP5
     for index, record in enumerate(result.recommendations, start=1):
@@ -567,16 +567,16 @@ def test_ranking_expected_topk_breakdown_and_order_deterministic(
         assert record["rank"] == index
         assert schema.validate_recommendation(record) == []
         breakdown = record["score_breakdown"]
-        assert breakdown["version"] == "rerank_v1"
+        assert breakdown["version"] == "rerank_v2"
         assert set(breakdown) == {"version", "total", *WEIGHT_KEYS}
         assert record["score"] == breakdown["total"]
         accumulated = 0.0
         for key in WEIGHT_KEYS:
             accumulated += breakdown[key]
         assert _round6(accumulated) == breakdown["total"]
-        assert breakdown["seniority"] == 0.04
-        assert breakdown["location"] == 0.035
-        assert breakdown["salary"] == 0.025
+        assert breakdown["seniority"] == 0.03
+        assert breakdown["location"] == 0.02
+        assert breakdown["salary"] == 0.015
         assert schema.validate_salary_range(record["salary_range"]) == []
     again = ranking.rerank(artifact, ae_query, retrieved)
     assert contract.canonical_json_bytes(result.to_dict()) == contract.canonical_json_bytes(
@@ -737,14 +737,14 @@ def test_ranking_role_seniority_location_salary_freshness_components(
     ).days
     freshness_component = _round6(math.pow(2.0, -age_days / 180.0))
     expected = {
-        "hybrid": _round6(0.35 * hybrid_component),
-        "skills_matched": _round6(0.25 * 1.0),
+        "hybrid": _round6(0.55 * hybrid_component),
+        "skills_matched": _round6(0.18 * 1.0),
         "skills_missing": _round6(-0.1 * (5.0 / 8.0)),
-        "role": _round6(0.15 * role_component),
-        "seniority": _round6(0.08 * 1.0),
-        "location": _round6(0.07 * 1.0),
-        "salary": _round6(0.05 * 1.0),
-        "freshness": _round6(0.05 * freshness_component),
+        "role": _round6(0.10 * role_component),
+        "seniority": _round6(0.06 * 1.0),
+        "location": _round6(0.04 * 1.0),
+        "salary": _round6(0.03 * 1.0),
+        "freshness": _round6(0.04 * freshness_component),
     }
     for key, value in expected.items():
         assert breakdown[key] == value, key
@@ -753,7 +753,7 @@ def test_ranking_role_seniority_location_salary_freshness_components(
         total += expected[key]
     assert record["score"] == _round6(total)
     assert breakdown["total"] == record["score"]
-    assert breakdown["freshness"] == 0.043528
+    assert breakdown["freshness"] == _round6(0.04 * freshness_component)
 
 
 def test_ranking_seniority_bands_years_and_as_of_freshness_injectable(
@@ -765,10 +765,10 @@ def test_ranking_seniority_bands_years_and_as_of_freshness_injectable(
         artifact, query, retrieved, top_k=16, as_of="2026-12-16"
     )
     by_id = {item["job_id"]: item for item in first.recommendations}
-    assert by_id["synth-offer-02"]["score_breakdown"]["seniority"] == 0.08
-    assert by_id["synth-offer-01"]["score_breakdown"]["seniority"] == 0.04
+    assert by_id["synth-offer-02"]["score_breakdown"]["seniority"] == 0.06
+    assert by_id["synth-offer-01"]["score_breakdown"]["seniority"] == 0.03
     assert by_id["synth-offer-04"]["score_breakdown"]["seniority"] == 0.0
-    assert by_id["synth-offer-14"]["score_breakdown"]["freshness"] == 0.025
+    assert by_id["synth-offer-14"]["score_breakdown"]["freshness"] == 0.02
     later = ranking.rerank(
         artifact, query, retrieved, top_k=16, as_of="2027-12-16"
     )
@@ -778,7 +778,7 @@ def test_ranking_seniority_bands_years_and_as_of_freshness_injectable(
         < by_id["synth-offer-01"]["score_breakdown"]["freshness"]
     )
     assert later_by_id["synth-offer-01"]["score"] < by_id["synth-offer-01"]["score"]
-    assert later_by_id["synth-offer-14"]["score_breakdown"]["freshness"] == 0.025
+    assert later_by_id["synth-offer-14"]["score_breakdown"]["freshness"] == 0.02
     assert all(schema.validate_recommendation(item) == [] for item in later.recommendations)
     with pytest.raises(ranking.RankingError):
         ranking.rerank(artifact, query, retrieved, as_of="not-a-date")
@@ -1160,7 +1160,8 @@ def test_hybrid_filter_config_validation_rejects_invalid_retrieval_config(
 ):
     cfg = retrieval.load_retrieval_config(CONFIG_DIR)
     assert retrieval.validate_retrieval_config(cfg) == []
-    assert cfg["retrieval_version"] == "retrieval_v1"
+    assert cfg["retrieval_version"] == "retrieval_v2"
+    assert retrieval.load_retrieval_config(CONFIG_DIR, "retrieval_v1")["retrieval_version"] == "retrieval_v1"
     assert cfg["fusion_method"] == "weighted_sum"
     assert cfg["weights"] is None
     assert cfg["rrf_k"] == 60
@@ -1209,7 +1210,8 @@ def test_ranking_config_validation_rejects_invalid_rerank_config(
 ):
     cfg = ranking.load_rerank_config(CONFIG_DIR)
     assert ranking.validate_rerank_config(cfg) == []
-    assert cfg["rerank_version"] == "rerank_v1"
+    assert cfg["rerank_version"] == "rerank_v2"
+    assert ranking.load_rerank_config(CONFIG_DIR, "rerank_v1")["rerank_version"] == "rerank_v1"
     assert cfg["top_k"] == 5
     assert cfg["weights"]["skills_missing"] == -0.1
     assert cfg["neutral_component"] == 0.5
@@ -1300,8 +1302,8 @@ def test_report_ranking_json_versions_validation_and_deterministic_bytes(
     assert report_payload["model_version"] == artifact["model_version"]
     assert report_payload["data_date"] == artifact["data_date"]
     assert report_payload["ranking_version"] == "ranking_v2"
-    assert report_payload["retrieval_version"] == "retrieval_v1"
-    assert report_payload["rerank_version"] == "rerank_v1"
+    assert report_payload["retrieval_version"] == "retrieval_v2"
+    assert report_payload["rerank_version"] == "rerank_v2"
     assert report_payload["salary_version"] == "salary_v1"
     assert report_payload["top_k"] == 5
     assert report_payload["abstained"] is False
@@ -1754,7 +1756,7 @@ def test_hybrid_ranking_idf_skill_weighting_formula_and_parity(
     )
     weighted = retrieval.retrieve(artifact, ae_query, config=cfg, top_n=16, backend="pure")
     uniform = retrieval.retrieve(artifact, ae_query, top_n=16, backend="pure")
-    assert weighted.retrieval_version == "retrieval_v1"
+    assert weighted.retrieval_version == "retrieval_v2"
     assert weighted.fusion_method == "weighted_sum"
     assert weighted.abstained is False
     w_bm25 = tables["ranking_weights"]["bm25"]
@@ -1803,25 +1805,29 @@ def test_hybrid_ranking_idf_skill_weighting_formula_and_parity(
 def test_ranking_v2_configs_validate_and_rerank_deterministically(
     artifact, ae_query, retrieval_config, rerank_config
 ):
+    retrieval_v1 = retrieval.load_retrieval_config(CONFIG_DIR, "retrieval_v1")
+    rerank_v1 = ranking.load_rerank_config(CONFIG_DIR, "rerank_v1")
     retrieval_v2 = retrieval.load_retrieval_config(CONFIG_DIR, "retrieval_v2")
     rerank_v2 = ranking.load_rerank_config(CONFIG_DIR, "rerank_v2")
     assert retrieval.validate_retrieval_config(retrieval_v2) == []
     assert ranking.validate_rerank_config(rerank_v2) == []
     assert retrieval_v2["retrieval_version"] == "retrieval_v2"
     assert rerank_v2["rerank_version"] == "rerank_v2"
-    # v1 stays the default and is untouched.
-    assert retrieval.get_default_retrieval_config() == retrieval_config
-    assert ranking.get_default_rerank_config() == rerank_config
+    # T-17 activates v2 as the default; v1 stays selectable for rollback.
+    assert retrieval.get_default_retrieval_config() == retrieval_v2 == retrieval_config
+    assert ranking.get_default_rerank_config() == rerank_v2 == rerank_config
+    assert retrieval.get_retrieval_config("retrieval_v1") == retrieval_v1
+    assert ranking.get_rerank_config("rerank_v1") == rerank_v1
     assert retrieval.get_retrieval_config("retrieval_v2") == retrieval_v2
     assert ranking.get_rerank_config("rerank_v2") == rerank_v2
     # The v2 bundle keeps the v1 retrieval baseline and selects calibrated
     # rerank weights; the rest of the rerank parameters stay untouched.
-    for key in retrieval_config:
+    for key in retrieval_v1:
         if key != "retrieval_version":
-            assert retrieval_v2[key] == retrieval_config[key]
-    assert rerank_v2["weights"] != rerank_config["weights"]
+            assert retrieval_v2[key] == retrieval_v1[key]
+    assert rerank_v2["weights"] != rerank_v1["weights"]
     for key in ("top_k", "neutral_component", "freshness_half_life_days", "seniority_bands"):
-        assert rerank_v2[key] == rerank_config[key]
+        assert rerank_v2[key] == rerank_v1[key]
     positive_total = sum(
         value for key, value in rerank_v2["weights"].items() if key != "skills_missing"
     )

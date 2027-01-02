@@ -96,6 +96,8 @@
 | T-18 | RF-15,16 | CI/docs/runbook/costs/AGENTS propuesto; tests de docs y CI | `pytest .../test_cv_recommender_docs.py` + workflows |
 | T-19 | RF-9,10,11,13,16 | Promoción/validación prod con aprobación y comprobación real | `bundle deploy/run -t prod` + evidencia |
 | T-20 | RF-15,16 | Convergencia `--require-green`, cierre y revisión final | CLI `convergence --check --require-green` |
+| T-21 | RF-3,7,17 | Análisis de tokens desconocidos y taxonomía/alias v3 (solo cal+val): reducción de `unknown_skill_rate` sin degradar ranking, con `n` e IC bootstrap y tests offline | `pytest .../test_cv_recommender_extraction.py` + `features.py` + `eval.py` + calibración offline |
+| T-22 | RF-2,7,9,11,17 | Catálogo de skills en gold alineado con taxonomía v3, holdout nuevo reservado medido una vez y decisión de umbrales v3 (run dev/publicación solo con aprobación) | `pytest .../test_cv_recommender_corpus.py` + `eval.py` + `publish.py` + `bundle validate -t dev` |
 
 ## Bloque A — Fundaciones: decidir, modelar y preparar datos (T-01 a T-04)
 
@@ -661,7 +663,7 @@
   - **Evidencia:** `evidence/t16-parity.md`. **Coste: 0 €** (offline; sin red ni
     despliegue). **Estimación:** 3–4 h.
 
-- [ ] **T-17 — Umbrales v2, gate en verde y publicación/monitorización en dev**
+- [x] **T-17 — Umbrales v2, gate en verde y publicación/monitorización en dev**
   - **Objetivo:** calibrar umbrales defendibles con la evaluación realista y
     conseguir un candidato promovido y publicado en dev antes del cierre.
   - **Qué se hace y qué aprende:**
@@ -776,11 +778,104 @@
   - **Evidencia:** `evidence/t20-close.md`. **Coste: 0 €.** **Estimación:**
     1–2 h. **Punto de parada: revisión final del grupo.**
 
+## Bloque E — Ampliación de cobertura de vocabulario, taxonomía y catálogo (T-21 a T-22)
+
+> **Orden explícito:** T-21 y T-22 nacen del residual aceptado de T-17
+> (`unknown_skill_rate=0,080527 > 0,08` en el `test` ya medido, +0,05 pp, sin
+> re-tuning sobre `test`) y de la petición de la persona del 2027-01-02.
+> **T-21 depende de T-17** (puede ejecutarse tras T-17/T-18) y **T-22 depende de
+> T-21 y de T-18** (y de T-19 si se hace el run dev opcional tras prod); **T-20
+> cierra al final** tras T-18/T-19/T-21/T-22 y su comprobación final las
+> incluye. Sin re-tuning contra el `test` ya medido en T-17: el diseño parte de
+> `calibration`/`validation` y, si se quiere medir mejora, de un holdout nuevo
+> reservado (T-22).
+
+- [ ] **T-21 — Análisis de tokens desconocidos y taxonomía/alias v3 (offline, 0 €)**
+  - **Objetivo:** reducir `unknown_skill_rate` atacando sus causas reales
+    (ruido léxico de rol/seniority/sección/siglas vs tecnologías ausentes) sin
+    tocar el split `test` ni degradar el ranking; partir solo de
+    `calibration`/`validation` y del corpus real saneado.
+  - **Qué se hace y qué aprende:**
+    - Analizar los tokens desconocidos solo en `calibration`+`validation`
+      (nunca `test`) y en el corpus real saneado (`fixtures/real_corpus/`):
+      clasificar ruido vs tecnologías/skills reales por rol e idioma, usando
+      como punto de partida el diagnóstico offline del Anexo A de
+      `evidence/t17-gate-dev.md` (sin reutilizar los tokens de `test`).
+    - Ampliar `config/taxonomy_v3.json` y `config/skill_aliases_v3.json`
+      (reglas/alias deterministas ES/EN, datos en inglés, sin PII; v1/v2
+      intactas y seleccionables) y valorar stopwords/reglas de ruido de
+      extracción; versionar `features_v3`/`ranking_v3`/`retrieval_v3`/`rerank_v3`
+      coherentes o justificar la reutilización de configs v2.
+    - Pre-registrar tolerancias antes de medir: reducción de
+      `unknown_skill_rate` en calibración+validación con `n` e IC bootstrap
+      deterministas, sin degradar `recall_at_10`/`precision_at_5`/`mrr`/
+      `ndcg_at_10`/`skill_coverage` más allá de la tolerancia pre-registrada
+      (global ±0,01, segmentos ±0,03 con `n≥20`, holdout ±0,02, abstención 0,
+      `determinism_ok=true`), banco v2 congelado coherente (`expected ⊆
+      extracted`).
+    - Tests offline nuevos (taxonomía/alias v3, rechazo de versiones
+      desconocidas, extracción y medición en calibración/validación; `test`
+      excluido antes de extraer/puntuar).
+    - *Aprendes que la cobertura de vocabulario se mejora con diagnóstico y
+      taxonomía versionada, sin re-tuning sobre el split reservado.*
+  - **Comprobación:**
+    `python -m pytest databricks_notebooks/tests/test_cv_recommender_extraction.py -q`,
+    `python -m pytest databricks_notebooks/tests/test_cv_recommender_features.py -q`,
+    `python -m pytest databricks_notebooks/tests/test_cv_recommender_eval.py -q`,
+    `python databricks_notebooks/cv_recommender/cli.py validate --config-dir databricks_notebooks/cv_recommender`,
+    medición reproducible en calibración+validación con `n` e IC bootstrap
+    (`test_medido=false`, `excluidos=test=100`) y `git diff --check`.
+  - **Evidencia:** `evidence/t21-vocab-taxonomy.md`. **Coste: 0 €** (offline;
+    sin red, Databricks, Spark, SQL ni runs). **Estimación:** 3–5 h.
+
+- [ ] **T-22 — Catálogo de skills en gold alineado, holdout nuevo y cierre de cobertura**
+  - **Objetivo:** alinear el catálogo de skills de gold con la taxonomía v3,
+    medir la mejora en un holdout nuevo reservado (no el `test` ya medido) y
+    decidir si procede recalibrar umbrales/gate (`thresholds_v3`/`publish_v3`).
+  - **Qué se hace y qué aprende:**
+    - Alinear `dim_skill_list`/catálogo de gold y `catalog_metadata` (95 filas
+      v1 frente a 140+ skills de taxonomía v2/v3) con la taxonomía v3 y el
+      probe `skill_catalog_matches_taxonomy` del build, sin romper el contrato
+      de columnas; tests offline de catálogo/metadata.
+    - Generar/evaluar un holdout nuevo reservado con pre-registro (banco/seed
+      congelado nuevo o split nuevo con su propio `manifest.json`/generador
+      determinista; no reutilizar el `test` medido en T-17 para ajustar ni
+      repetir; documentar origen, `n` e IC bootstrap) y medirlo una sola vez
+      con las configs v3; comparar contra el baseline v2 en calibración+
+      validación y en el holdout nuevo.
+    - Decidir si procede recalibrar umbrales/gate versionados
+      (`thresholds_v3`/`publish_v3`, cotas justificadas con calibración+
+      validación y tolerancias sin relajar) o mantener `thresholds_v2`; si
+      requiere run dev, solo con **aprobación explícita de la persona** y coste
+      acotado **≤ 0,30 €/run** anotado en `docs/costs.md` con factura real
+      `[NO VERIFICADO]` (y siempre dentro del techo global ≤ 2 €).
+    - Actualizar docs/runbook y la propuesta de `AGENTS.md` (T-18) o dejar nota
+      de traspaso si T-18 ya está cerrada; registrar decisión/evidencia en
+      `convergence.md`; nunca re-tuning contra el `test` ya medido.
+    - *Aprendes a cerrar un residual de cobertura con catálogo alineado,
+      holdout virgen y decisión de umbrales documentada.*
+  - **Comprobación:**
+    `python -m pytest databricks_notebooks/tests/test_cv_recommender_corpus.py -q`,
+    `python -m pytest databricks_notebooks/tests/test_cv_recommender_eval.py -q`,
+    `python -m pytest databricks_notebooks/tests/test_cv_recommender_publish.py -q`,
+    `python databricks_notebooks/cv_recommender/cli.py validate --config-dir databricks_notebooks/cv_recommender`,
+    `python databricks_notebooks/cv_recommender/cli.py convergence --check specs/017-CV-Recommender/convergence.md`,
+    medición única del holdout nuevo documentada (y
+    `databricks bundle validate -t dev --profile vs_code` si hay cambios de
+    bundle), `git diff --check`.
+  - **Evidencia:** `evidence/t22-catalog-holdout.md`. **Coste:** 0 € offline;
+    techo **≤ 0,30 €** solo si hay run dev con aprobación explícita (1 run
+    parcial; factura real `[NO VERIFICADO]`). **Estimación:** 3–5 h.
+
 ## Dependencias y orden
 
 ```text
-T-01 → T-02 → T-03 → T-04 → T-05 → T-06 → T-07 → T-08 → T-09 → T-10 → T-11 → T-12 → T-13 → T-14 → T-15 → T-16 → T-17 → T-18 → T-19 → T-20
+T-01 → T-02 → T-03 → T-04 → T-05 → T-06 → T-07 → T-08 → T-09 → T-10 → T-11 → T-12 → T-13 → T-14 → T-15 → T-16 → T-17 → T-18 → T-19 → T-21 → T-22 → T-20
 ```
+
+Orden: T-21 depende de T-17 y puede ejecutarse tras T-17/T-18; T-22 depende de
+T-21 y de T-18/T-19 según aplique; T-20 cierra al final tras T-18, T-19, T-21
+y T-22.
 
 - T-02 fija nombres definitivos de módulos, CLI y tests y actualiza
   `convergence.md`; T-03/T-04 dependen de T-02; T-05 depende de T-03/T-04;
@@ -792,13 +887,18 @@ T-01 → T-02 → T-03 → T-04 → T-05 → T-06 → T-07 → T-08 → T-09 →
   de T-14; T-16 depende de T-15 (y de T-14 si cambian contratos/fixtures);
   T-17 depende de T-13–T-16 y de petición explícita de la persona para los
   runs dev; T-18 depende de todo lo funcional (T-01–T-17); T-19 requiere
-  aprobación explícita de la persona; T-20 de todo.
+  aprobación explícita de la persona; **T-21 depende de T-17** (diagnóstico
+  de tokens/taxonomía v2 y residual aceptado de `test`) **y T-22 depende de
+  T-21** (y de T-18 para catálogo/docs; de T-19 si el run dev opcional se
+  hace tras prod); **T-20 es el cierre y depende de T-18, T-19, T-21 y
+  T-22**.
 - Puntos de parada obligatorios: tras T-04, T-08, T-12, T-17 y T-20, revisar
   `git log -p` del grupo contra `spec.md` antes de continuar.
 - Cambios en `AGENTS.md` y despliegues/ejecuciones de prod: aprobación previa
-  de la persona. Los runs de dev del bloque C2 (T-13 y T-17) se ejecutan con
-  petición explícita de la persona y se anotan en `docs/costs.md`. Merge a
-  `main`, tag y borrado de rama: solo con petición explícita.
+  de la persona. Los runs de dev del bloque C2 (T-13 y T-17) y el run dev
+  opcional de T-22 se ejecutan con petición explícita de la persona y se
+  anotan en `docs/costs.md`. Merge a `main`, tag y borrado de rama: solo con
+  petición explícita.
 
 ## Presupuesto acumulado
 
@@ -810,8 +910,9 @@ T-01 → T-02 → T-03 → T-04 → T-05 → T-06 → T-07 → T-08 → T-09 →
 | T-13–T-17 (calidad y calibración: 1 run auditoría + hasta 3 runs gate dev) | ~0,40–0,70 € | 0,85 € |
 | T-18 (docs/CI) | 0 € | 0 € |
 | T-19 (run prod con aprobación) | ~0,25–0,35 € | 0,40 € |
+| T-21–T-22 (taxonomía/catálogo y holdout nuevo) | 0 € offline (~0,25–0,30 € solo si hay run dev opcional con aprobación) | 0,30 € condicionado (no incrementa el techo global) |
 | T-20 (cierre) | 0 € | 0 € |
-| **Total** | **~1,1–1,5 €** | **≤ 2 €** (suma de techos parciales 2,00 €) |
+| **Total** | **~1,1–1,5 €** (hasta ~1,8 € con el run dev opcional de T-22) | **≤ 2 €** (techo global; el techo parcial condicionado de T-21–T-22 ≤0,30 € solo se usa con aprobación y si el acumulado sigue ≤2 €) |
 
 El techo operativo de esta spec es **2 €** para el conjunto; **0 ventanas de SQL
 warehouse** (warehouse `STOPPED`); 0 € de Vector Search, Model Serving o

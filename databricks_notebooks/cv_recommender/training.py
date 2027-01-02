@@ -21,8 +21,9 @@ from cv_recommender import taxonomy as taxonomy_module
 
 PACKAGE_DIR = Path(__file__).resolve().parent
 CONFIG_DIR = PACKAGE_DIR / "config"
-RANKING_VERSION = "ranking_v1"
-# Versioned ranking weight configs supported by the loaders (v1 is the default).
+# Since T-17 the default ranking config is v2 (activated with taxonomy v2).
+RANKING_VERSION = "ranking_v2"
+# Versioned ranking weight configs supported by the loaders; v1 stays selectable.
 RANKING_VERSIONS = ("ranking_v1", "ranking_v2")
 RANKING_CONFIG_FILENAME = RANKING_VERSION + ".json"
 _RANKING_ROOT_KEYS = ("ranking_version", "weights")
@@ -105,8 +106,8 @@ def load_ranking_config(
 ) -> dict:
     """Load and validate a versioned ranking config using strict JSON parsing.
 
-    The default stays ``ranking_v1.json``; an explicit ``ranking_version``
-    selects ``<version>.json`` and requires the payload to declare it.
+    The default is ``ranking_v2.json``; ``ranking_v1`` stays selectable for
+    rollback and legacy fixtures. The file must declare its own version.
     """
     if ranking_version not in RANKING_VERSIONS:
         raise TrainingError(
@@ -140,7 +141,7 @@ def _bundled_ranking_config(ranking_version: str = RANKING_VERSION) -> dict:
 
 
 def get_default_ranking_config() -> dict:
-    """Return an independent copy of the bundled v1 ranking configuration."""
+    """Return an independent copy of the bundled default (v2) ranking config."""
     return copy.deepcopy(_bundled_ranking_config(RANKING_VERSION))
 
 

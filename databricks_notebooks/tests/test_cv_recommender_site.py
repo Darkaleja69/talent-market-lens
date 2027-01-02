@@ -520,7 +520,7 @@ def test_golden_generator_is_reproducible_and_matches_core():
     entry = next(item for item in payload["cases"] if item["source"].endswith("cv-ae-en.txt"))
     text = (BANK_DIR / "cv-ae-en.txt").read_text(encoding="utf-8")
     extraction = extract.extract_cv(
-        extract.redact_pii(text), taxonomy.load_taxonomy()
+        extract.redact_pii(text), taxonomy.load_taxonomy(taxonomy_version="v1")
     )
     expected_report = report.build_report(
         _artifact(),
@@ -556,7 +556,7 @@ def test_golden_generator_is_reproducible_and_matches_core():
     )
     bank_text = _bank_v2_text("cv2-0001")
     bank_extraction = extract.extract_cv(
-        extract.redact_pii(bank_text), taxonomy.load_taxonomy()
+        extract.redact_pii(bank_text), taxonomy.load_taxonomy(taxonomy_version="v1")
     )
     bank_report = report.build_report(
         _artifact(),

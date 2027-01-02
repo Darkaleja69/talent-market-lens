@@ -2,7 +2,8 @@
 
 Pure standard library and offline. Consumes a ``retrieval.RetrievalResult`` and
 turns ranked candidates into schema-valid recommendations. Every weight and
-parameter comes from the versioned ``rerank_v1.json`` configuration; components
+parameter comes from the versioned rerank configuration (``rerank_v2.json`` by
+default since T-17; ``rerank_v1.json`` stays selectable for rollback); components
 are bounded to ``[0, 1]`` and combined as a weighted sum whose per-component
 contributions are exposed in ``score_breakdown``. Skill evidence is traced to
 the canonical CV skill name, the offer field and a deterministic position
@@ -26,10 +27,17 @@ from typing import Any, Mapping, Sequence
 
 from cv_recommender import contract, features, retrieval, salary, schema
 
-RERANK_VERSION = "rerank_v1"
-# Versioned rerank configs supported by the loaders (v1 stays the default).
+# Since T-17 the default rerank config is v2 (selected by T-15 calibration).
+RERANK_VERSION = "rerank_v2"
+# Versioned rerank configs supported by the loaders; v1 stays selectable.
 RERANK_VERSIONS = ("rerank_v1", "rerank_v2")
 RERANK_CONFIG_FILENAME = RERANK_VERSION + ".json"
+# Operational parity with the public page (docs/recommender/engine_config.js):
+# an artifact ranking_version selects its rerank config deterministically.
+RANKING_VERSION_RERANK = {
+    "ranking_v1": "rerank_v1",
+    "ranking_v2": "rerank_v2",
+}
 CONFIG_DIR = Path(__file__).resolve().parent / "config"
 SCORE_DIGITS = 6
 EVIDENCE_REFERENCE_MAX_LENGTH = 120
@@ -193,8 +201,8 @@ def load_rerank_config(
 ) -> dict:
     """Load and validate a versioned rerank config using strict JSON parsing.
 
-    The default stays ``rerank_v1.json``; an explicit ``rerank_version`` selects
-    ``<version>.json`` and requires the payload to declare it.
+    The default is ``rerank_v2.json``; ``rerank_v1.json`` stays selectable for
+    rollback and legacy fixtures. The file must declare its own version.
     """
     if rerank_version not in RERANK_VERSIONS:
         raise RankingError(
@@ -228,7 +236,7 @@ def _bundled_rerank_config(rerank_version: str = RERANK_VERSION) -> dict:
 
 
 def get_default_rerank_config() -> dict:
-    """Return an independent copy of the bundled v1 reranking configuration."""
+    """Return an independent copy of the bundled default (v2) rerank config."""
     return copy.deepcopy(_bundled_rerank_config(RERANK_VERSION))
 
 
@@ -252,6 +260,31 @@ def resolve_rerank_config(config: Mapping[str, Any] | None = None) -> dict:
     if errors:
         raise RankingError("; ".join(errors))
     return payload
+
+
+def rerank_config_for_ranking_version(
+    ranking_version: Any, config_dir: Path | str | None = None
+) -> dict:
+    """Return the rerank config paired with an artifact ``ranking_version``.
+
+    Mirrors the public page selection table (``ranking_v1`` -> ``rerank_v1``,
+    ``ranking_v2`` -> ``rerank_v2``). A missing metadata value falls back to the
+    bundled default; an unknown version is rejected.
+    """
+    if ranking_version is None:
+        if config_dir is not None:
+            return load_rerank_config(config_dir)
+        return get_default_rerank_config()
+    if not isinstance(ranking_version, str) or not ranking_version.strip():
+        raise RankingError("ranking_version inválida: debe ser texto no vacío")
+    selected = RANKING_VERSION_RERANK.get(ranking_version.strip())
+    if selected is None:
+        raise RankingError(
+            f"ranking_version no soportada por el motor: {ranking_version!r}"
+        )
+    if config_dir is not None:
+        return load_rerank_config(config_dir, selected)
+    return get_rerank_config(selected)
 
 
 # --- Metadata, dates and evidence -----------------------------------------

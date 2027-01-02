@@ -5,7 +5,9 @@ configuration, pure retrieval metric primitives, the deterministic skill
 holdout generator, the synthetic-bank loader/validator and the evaluation
 report. Since T-13 (``evaluation_version="eval_v2"``) the bank and the holdout
 are scored through the real ``retrieval.retrieve`` + ``ranking.rerank`` path
-with the versioned configs (``retrieval_v1``/``rerank_v1``/``salary_v1``), the
+with the versioned configs selected by the artifact ``ranking_version``
+(``retrieval_v2``/``rerank_v2``/``salary_v1`` by default since T-17;
+``retrieval_v1``/``rerank_v1``/``salary_v1`` for ``ranking_v1``), the
 holdout excludes the origin offer from the evaluation index (no self-leakage),
 and the report adds per-split/segment metrics with deterministic bootstrap
 intervals plus optional per-query diagnostics. Since T-15 the module also
@@ -29,10 +31,21 @@ from typing import Any, Mapping, Sequence
 
 from cv_recommender import contract, features, schema
 from cv_recommender.extract import extract_cv
-from cv_recommender.taxonomy import Taxonomy, get_default_taxonomy
+from cv_recommender.taxonomy import (
+    SUPPORTED_TAXONOMY_VERSIONS,
+    Taxonomy,
+    get_default_taxonomy,
+)
 
-THRESHOLDS_VERSION = "thresholds_v1"
-THRESHOLDS_CONFIG_FILENAME = "thresholds_v1.json"
+# Since T-17 the bundled default thresholds are v2 (calibrated on bank v2 with
+# v2 configs and taxonomy v2 in calibration/validation); v1 stays loadable.
+THRESHOLDS_VERSION = "thresholds_v2"
+THRESHOLDS_VERSIONS = ("thresholds_v1", "thresholds_v2")
+THRESHOLDS_CONFIG_FILENAMES = {
+    "thresholds_v1": "thresholds_v1.json",
+    "thresholds_v2": "thresholds_v2.json",
+}
+THRESHOLDS_CONFIG_FILENAME = THRESHOLDS_CONFIG_FILENAMES[THRESHOLDS_VERSION]
 CONFIG_DIR = Path(__file__).resolve().parent / "config"
 
 BANK_MANIFEST_FILENAME = "manifest.json"
@@ -115,6 +128,13 @@ _THRESHOLD_METRIC_KEY_SET = frozenset(THRESHOLD_METRIC_KEYS)
 
 _THRESHOLD_ROOT_KEYS = ("thresholds_version", "metric_bounds", "baseline")
 _BASELINE_KEYS = ("bank_version", "model_version", "metrics")
+_BASELINE_OPTIONAL_KEYS = ("splits", "taxonomy_version", "configs")
+_THRESHOLDS_V2_BASELINE_CONFIGS = {
+    "features": "features_v2",
+    "ranking": "ranking_v2",
+    "retrieval": "retrieval_v2",
+    "rerank": "rerank_v2",
+}
 
 
 class EvaluationError(ValueError):
@@ -212,15 +232,16 @@ def _validate_baseline_metrics(value: Any, prefix: str) -> list[str]:
     return errors
 
 
-def _validate_baseline(value: Any, prefix: str) -> list[str]:
+def _validate_baseline(value: Any, prefix: str, version: Any = None) -> list[str]:
     if not isinstance(value, dict):
         return [f"{prefix}: debe ser un objeto JSON"]
     errors: list[str] = []
+    allowed = _BASELINE_KEYS + _BASELINE_OPTIONAL_KEYS
     for key in _BASELINE_KEYS:
         if key not in value:
             errors.append(f"{prefix}.{key}: campo obligatorio ausente")
     for key in value:
-        if key not in _BASELINE_KEYS:
+        if key not in allowed:
             errors.append(f"{prefix}.{key}: campo no permitido")
     if "bank_version" in value:
         errors.extend(schema.check_string(value["bank_version"], f"{prefix}.bank_version"))
@@ -228,8 +249,54 @@ def _validate_baseline(value: Any, prefix: str) -> list[str]:
         model_version = value["model_version"]
         if not isinstance(model_version, str) or not schema.MODEL_VERSION_RE.match(model_version):
             errors.append(f"{prefix}.model_version: formato esperado vYYYYMMDD-xxxxxxxx")
+    if "splits" in value:
+        errors.extend(
+            _validate_splits_list(
+                value["splits"], f"{prefix}.splits", allow_test=False
+            )
+        )
+    if "taxonomy_version" in value:
+        taxonomy_version = value["taxonomy_version"]
+        if taxonomy_version not in SUPPORTED_TAXONOMY_VERSIONS:
+            errors.append(
+                f"{prefix}.taxonomy_version: debe ser uno de "
+                f"{', '.join(SUPPORTED_TAXONOMY_VERSIONS)}"
+            )
+    if "configs" in value:
+        configs = value["configs"]
+        if not isinstance(configs, dict):
+            errors.append(f"{prefix}.configs: debe ser un objeto JSON")
+        else:
+            for kind in ("features", "ranking", "retrieval", "rerank"):
+                if kind not in configs:
+                    errors.append(f"{prefix}.configs.{kind}: campo obligatorio ausente")
+            for kind, name in configs.items():
+                if kind not in ("features", "ranking", "retrieval", "rerank"):
+                    errors.append(f"{prefix}.configs.{kind}: campo no permitido")
+                elif not isinstance(name, str) or not name.strip():
+                    errors.append(f"{prefix}.configs.{kind}: debe ser texto no vacío")
     if "metrics" in value:
         errors.extend(_validate_baseline_metrics(value["metrics"], f"{prefix}.metrics"))
+    if not errors and version == "thresholds_v2":
+        expected_bank = "synthetic_cvs_v2"
+        if value.get("bank_version") != expected_bank:
+            errors.append(
+                f"{prefix}.bank_version: thresholds_v2 exige '{expected_bank}'"
+            )
+        if value.get("taxonomy_version") != "v2":
+            errors.append(
+                f"{prefix}.taxonomy_version: thresholds_v2 exige 'v2'"
+            )
+        if value.get("splits") != ["calibration", "validation"]:
+            errors.append(
+                f"{prefix}.splits: thresholds_v2 exige ['calibration', 'validation'] "
+                "(el split test está reservado)"
+            )
+        if value.get("configs") != _THRESHOLDS_V2_BASELINE_CONFIGS:
+            errors.append(
+                f"{prefix}.configs: thresholds_v2 exige "
+                f"{_THRESHOLDS_V2_BASELINE_CONFIGS}"
+            )
     return errors
 
 
@@ -248,15 +315,19 @@ def validate_thresholds_config(
             errors.append(f"{source}.{key}: campo no permitido")
     if "thresholds_version" in payload:
         version = payload["thresholds_version"]
-        if not isinstance(version, str) or version != THRESHOLDS_VERSION:
+        if not isinstance(version, str) or version not in THRESHOLDS_VERSIONS:
             errors.append(
                 f"{source}.thresholds_version: versión no soportada "
-                f"(se espera '{THRESHOLDS_VERSION}')"
+                f"(usa {', '.join(THRESHOLDS_VERSIONS)})"
             )
     if "metric_bounds" in payload:
         errors.extend(_validate_metric_bounds(payload["metric_bounds"], f"{source}.metric_bounds"))
     if "baseline" in payload:
-        errors.extend(_validate_baseline(payload["baseline"], f"{source}.baseline"))
+        errors.extend(
+            _validate_baseline(
+                payload["baseline"], f"{source}.baseline", payload.get("thresholds_version")
+            )
+        )
     if errors:
         return errors
     bounds = payload["metric_bounds"]
@@ -274,10 +345,20 @@ def validate_thresholds_config(
     return errors
 
 
-def load_thresholds_config(config_dir: Path | str | None = None) -> dict:
-    """Load and validate ``thresholds_v1.json`` using strict JSON parsing."""
+def load_thresholds_config(
+    config_dir: Path | str | None = None,
+    thresholds_version: str = THRESHOLDS_VERSION,
+) -> dict:
+    """Load and validate a versioned thresholds config using strict JSON.
+
+    The default is ``thresholds_v2``; ``thresholds_v1`` stays selectable.
+    """
+    if thresholds_version not in THRESHOLDS_VERSIONS:
+        raise EvaluationError(
+            "thresholds_version no soportada: usa " + " o ".join(THRESHOLDS_VERSIONS)
+        )
     base = Path(config_dir) if config_dir is not None else CONFIG_DIR
-    path = base / THRESHOLDS_CONFIG_FILENAME
+    path = base / THRESHOLDS_CONFIG_FILENAMES[thresholds_version]
     try:
         text = path.read_text(encoding="utf-8-sig")
     except OSError as exc:
@@ -290,17 +371,31 @@ def load_thresholds_config(config_dir: Path | str | None = None) -> dict:
     errors = validate_thresholds_config(payload, path.name)
     if errors:
         raise EvaluationError("; ".join(errors))
+    if payload.get("thresholds_version") != thresholds_version:
+        raise EvaluationError(
+            f"{path.name}.thresholds_version: el fichero declara "
+            f"'{payload.get('thresholds_version')}' y se esperaba '{thresholds_version}'"
+        )
     return payload
 
 
-@functools.lru_cache(maxsize=1)
-def _bundled_thresholds_config() -> dict:
-    return load_thresholds_config(CONFIG_DIR)
+@functools.lru_cache(maxsize=len(THRESHOLDS_VERSIONS))
+def _bundled_thresholds_config(thresholds_version: str = THRESHOLDS_VERSION) -> dict:
+    return load_thresholds_config(CONFIG_DIR, thresholds_version)
 
 
 def get_default_thresholds_config() -> dict:
-    """Return an independent copy of the bundled thresholds configuration."""
-    return copy.deepcopy(_bundled_thresholds_config())
+    """Return an independent copy of the bundled default (v2) thresholds."""
+    return copy.deepcopy(_bundled_thresholds_config(THRESHOLDS_VERSION))
+
+
+def get_thresholds_config(thresholds_version: str = THRESHOLDS_VERSION) -> dict:
+    """Return an independent copy of the bundled thresholds for a version."""
+    if thresholds_version not in THRESHOLDS_VERSIONS:
+        raise EvaluationError(
+            "thresholds_version no soportada: usa " + " o ".join(THRESHOLDS_VERSIONS)
+        )
+    return copy.deepcopy(_bundled_thresholds_config(thresholds_version))
 
 
 def _threshold_failures(metrics: Mapping[str, Any], thresholds: Mapping[str, Any]) -> list[str]:
@@ -375,6 +470,9 @@ class SyntheticBank:
     cases: tuple[BankCase, ...]
     eval_splits: tuple[str, ...] = DEFAULT_EVAL_SPLITS
     relevance_rule: str | None = None
+    # Taxonomy that labels ``expected_skills`` (legacy manifests without the
+    # field were labelled with v1; the frozen v2 bank declares "v1").
+    taxonomy_version: str | None = None
 
 
 def _validate_case_preferences(value: Any, prefix: str) -> list[str]:
@@ -774,12 +872,14 @@ def load_bank(bank_dir: Path | str) -> SyntheticBank:
             )
         )
     eval_splits = tuple(payload.get("eval_splits") or DEFAULT_EVAL_SPLITS)
+    taxonomy_version = payload.get("taxonomy_version") or "v1"
     return SyntheticBank(
         bank_version=payload["bank_version"],
         holdout_seed=payload["holdout_seed"],
         cases=tuple(cases),
         eval_splits=eval_splits,
         relevance_rule=payload.get("relevance_rule"),
+        taxonomy_version=taxonomy_version,
     )
 
 
@@ -1238,8 +1338,20 @@ def _build_scoring_context(
     if not schema.is_int(top_k) or top_k < 1:
         raise EvaluationError("top_k de evaluación debe ser un entero >= 1")
     try:
-        resolved_retrieval = retrieval_module.resolve_retrieval_config(retrieval_config)
-        resolved_rerank = ranking_module.resolve_rerank_config(rerank_config)
+        if retrieval_config is None:
+            resolved_retrieval = retrieval_module.retrieval_config_for_ranking_version(
+                artifact.get("ranking_version")
+            )
+        else:
+            resolved_retrieval = retrieval_module.resolve_retrieval_config(
+                retrieval_config
+            )
+        if rerank_config is None:
+            resolved_rerank = ranking_module.rerank_config_for_ranking_version(
+                artifact.get("ranking_version")
+            )
+        else:
+            resolved_rerank = ranking_module.resolve_rerank_config(rerank_config)
         resolved_salary = salary_module.resolve_salary_config(salary_config)
         tables = retrieval_module.model_tables(artifact)
         profiles = tuple(retrieval_module.offers_from_artifact(artifact))
@@ -1319,9 +1431,11 @@ def rank_query(
 
     ``offers`` overrides the artifact ``model.offer_index`` corpus (used by the
     leave-one-out holdout to exclude the origin offer). ``config`` /
-    ``rerank_config`` / ``salary_config`` accept explicit versioned configs and
-    default to the bundled ``retrieval_v1``/``rerank_v1``/``salary_v1`` files.
-    Returns a JSON-serializable dict with the ranked job ids (rerank order),
+    ``rerank_config`` / ``salary_config`` accept explicit versioned configs;
+    when omitted the retrieval/rerank pair is selected from the artifact
+    ``ranking_version`` (``ranking_v1`` -> v1, ``ranking_v2`` -> v2) for
+    operational parity with the public page. Returns a JSON-serializable dict
+    with the ranked job ids (rerank order),
     the abstention state and the candidate/retrieval metadata; no free text.
     """
     context = _build_scoring_context(
@@ -1627,13 +1741,25 @@ def _evaluate_once(
     extracted_by_case: dict[str, tuple[str, ...]] = {}
     query_by_case: dict[str, dict] = {}
     selected_cases: list[tuple[BankCase, str, dict[str, str]]] = []
+    declared_taxonomy = bank.taxonomy_version or "v1"
+    active_taxonomy = taxonomy.taxonomy_version
     for case in bank.cases:
         extraction = extract_cv(case.text, taxonomy)
         extracted = tuple(extraction.skill_names)
-        if set(extracted) != set(case.expected_skills):
+        expected_set = set(case.expected_skills)
+        # Same taxonomy: exact label match. Activated taxonomy newer than the
+        # bank labels (v1 -> v2): a richer catalog legitimately extracts extra
+        # skills, so every expected skill must be preserved (subset) while new
+        # canonical skills are allowed; missing expected skills remain an error.
+        if active_taxonomy == declared_taxonomy:
+            coherent = set(extracted) == expected_set
+        else:
+            coherent = expected_set.issubset(set(extracted))
+        if not coherent:
             raise EvaluationError(
                 f"banco inválido: {case.case_id}: las skills extraídas no coinciden "
-                "con expected_skills"
+                f"con expected_skills (taxonomía activa {active_taxonomy}, "
+                f"etiquetas del banco {declared_taxonomy})"
             )
         abstained = not extracted
         query_by_case[case.case_id] = extraction.to_cv_query()
@@ -2051,8 +2177,9 @@ def evaluate_bank(
 
     Bank signal queries and the leave-one-out skill holdout are scored with
     ``retrieval.retrieve`` + ``ranking.rerank`` and the versioned configs
-    (``retrieval_v1``/``rerank_v1``/``salary_v1``; ``backend="pure"`` by
-    default to stay offline and numpy-free). ``splits`` selects a subset of
+    selected from the artifact ``ranking_version`` (``ranking_v1`` -> v1,
+    ``ranking_v2`` -> v2; ``salary_v1``; ``backend="pure"`` by default to stay
+    offline and numpy-free), or explicit configs when provided. ``splits`` selects a subset of
     ``calibration``/``validation``/``test``; when omitted it evaluates
     ``bank.eval_splits`` (default calibration + validation, never ``test``
     implicitly) and ``segments`` filters bank cases by
@@ -2827,15 +2954,22 @@ def _selection_config_errors(
             errors.append(
                 f"{filename}.{version_key}: debe ser '{expected_version}'"
             )
+        # T-17 activates taxonomy v2 in features_v2 without changing the
+        # features/ranking/retrieval/rerank parameters selected in T-15; the
+        # taxonomy_version axis is versioned with the features bundle itself
+        # and validated by features.validate_features_config elsewhere.
+        ignored_keys = {version_key}
+        if kind == "features":
+            ignored_keys.add("taxonomy_version")
         expected = {
             key: value
             for key, value in resolved[kind].items()
-            if key != version_key
+            if key not in ignored_keys
         }
         actual = {
             key: value
             for key, value in persisted.items()
-            if key != version_key
+            if key not in ignored_keys
         }
         try:
             same = contract.canonical_json_bytes(expected) == contract.canonical_json_bytes(
@@ -3233,7 +3367,9 @@ def calibrate(
         raise EvaluationError(
             "configuración del contrato inválida: " + "; ".join(contract_errors)
         )
-    thresholds_config = load_thresholds_config(base_dir)
+    # The pre-registered T-15 calibration grid was measured with thresholds_v1
+    # and taxonomy v1; pinning them keeps its canonical report reproducible.
+    thresholds_config = load_thresholds_config(base_dir, "thresholds_v1")
     salary_path = base_dir / "salary_v1.json"
     salary_payload = None
     if salary_path.is_file():
@@ -3277,10 +3413,10 @@ def calibrate(
         cases=tuple(kept_cases),
         eval_splits=allowed_splits,
         relevance_rule=bank.relevance_rule,
+        taxonomy_version=bank.taxonomy_version,
     )
 
     corpus = load_calibration_corpus(corpus_dir, data_date)
-    loaded_taxonomy = get_default_taxonomy()
 
     resolved_candidates: dict[str, dict] = {}
     for candidate in grid["candidates"]:
@@ -3302,6 +3438,15 @@ def calibrate(
                 f"rejilla inválida: el candidato baseline '{baseline_id}' debe usar "
                 f"la configuración v1 de {kind}"
             )
+    candidate_taxonomies = {
+        cfg["features"]["taxonomy_version"]
+        for cfg in resolved_candidates.values()
+    }
+    if len(candidate_taxonomies) != 1:
+        raise EvaluationError(
+            "rejilla inválida: los candidatos deben compartir taxonomy_version"
+        )
+    loaded_taxonomy = get_default_taxonomy(candidate_taxonomies.pop())
 
     artifact_cache: dict[str, dict] = {}
 

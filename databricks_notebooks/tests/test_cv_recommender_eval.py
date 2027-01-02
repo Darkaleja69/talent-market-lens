@@ -34,6 +34,7 @@ from cv_recommender import (  # noqa: E402
     evaluate,
     features,
     ranking,
+    report,
     retrieval,
     salary,
     schema,
@@ -100,18 +101,19 @@ EVAL_V2_HOLDOUT_METRICS = {
     "leakage_free": True,
     "origin_excluded": True,
     "ranking_depth": 50,
-    "recall_at_10": 0.775058,
+    "recall_at_10": 0.782051,
     "precision_at_5": 0.509091,
     "mrr": 0.75303,
-    "ndcg_at_10": 0.678262,
+    "ndcg_at_10": 0.681996,
     "hidden_skill_recovery_at_5": 0.818182,
 }
-# Explicit evaluation of all three splits (kept for CLI --split regressions).
+# Explicit evaluation of all three splits (kept for CLI --split regressions);
+# T-17 selects rerank_v2 through the artifact ranking_version.
 EVAL_V2_ALL_SPLITS_METRICS = {
     "recall_at_10": 0.966667,
-    "precision_at_5": 0.413333,
+    "precision_at_5": 0.4,
     "mrr": 1.0,
-    "ndcg_at_10": 0.896947,
+    "ndcg_at_10": 0.896384,
     "skill_coverage": 0.827586,
     "unknown_skill_rate": 0.036364,
     "abstention_accuracy": 1.0,
@@ -149,7 +151,9 @@ FORBIDDEN_TEXT = (
 
 @pytest.fixture(scope="module")
 def tax():
-    return taxonomy.load_taxonomy()
+    # The frozen v1 fixture bank/artifact regression anchors keep taxonomy v1;
+    # T-17 activates taxonomy v2 by default (covered by the v2 tests below).
+    return taxonomy.load_taxonomy(taxonomy_version="v1")
 
 
 @pytest.fixture(scope="module")
@@ -159,7 +163,7 @@ def contract_config():
 
 @pytest.fixture(scope="module")
 def thresholds_config():
-    return evaluate.load_thresholds_config(CONFIG_DIR)
+    return evaluate.load_thresholds_config(CONFIG_DIR, "thresholds_v1")
 
 
 @pytest.fixture(scope="module")
@@ -337,10 +341,11 @@ def test_metrics_primitives_edge_cases_and_validation():
 
 # --- Thresholds configuration ----------------------------------------------
 def test_thresholds_config_is_strict_and_records_valid_baseline(thresholds_config):
-    loaded = evaluate.load_thresholds_config(CONFIG_DIR)
-    assert loaded == thresholds_config == evaluate.get_default_thresholds_config()
+    assert evaluate.THRESHOLDS_VERSION == "thresholds_v2"
+    loaded_v1 = evaluate.load_thresholds_config(CONFIG_DIR, "thresholds_v1")
+    assert loaded_v1 == thresholds_config == evaluate.get_thresholds_config("thresholds_v1")
     assert set(thresholds_config) == {"thresholds_version", "metric_bounds", "baseline"}
-    assert thresholds_config["thresholds_version"] == evaluate.THRESHOLDS_VERSION == "thresholds_v1"
+    assert thresholds_config["thresholds_version"] == "thresholds_v1"
     assert evaluate.validate_thresholds_config(thresholds_config) == []
     bounds = thresholds_config["metric_bounds"]
     assert set(bounds) == EVAL_METRIC_KEYS
@@ -364,10 +369,98 @@ def test_thresholds_config_is_strict_and_records_valid_baseline(thresholds_confi
             assert baseline["metrics"][metric] == pytest.approx(value)
     # Bounds satisfy the recorded baseline.
     assert evaluate.check_thresholds(baseline["metrics"], thresholds_config) == []
-    # The bundled config is returned as an independent copy.
+    # T-17 default: thresholds_v2 with explicit v2 provenance (bank, taxonomy,
+    # configs and calibration/validation splits; the test split is reserved).
+    default = evaluate.load_thresholds_config(CONFIG_DIR)
+    assert default == evaluate.get_default_thresholds_config()
+    assert default["thresholds_version"] == "thresholds_v2"
+    assert evaluate.validate_thresholds_config(default) == []
+    assert set(default["metric_bounds"]) == EVAL_METRIC_KEYS
+    assert default["metric_bounds"] == {
+        "recall_at_10": {"min": 0.25},
+        "precision_at_5": {"min": 0.22},
+        "mrr": {"min": 0.4},
+        "ndcg_at_10": {"min": 0.25},
+        "skill_coverage": {"min": 0.6},
+        "unknown_skill_rate": {"max": 0.08},
+        "abstention_accuracy": {"min": 0.9},
+        "determinism_ok": {"equals": True},
+    }
+    v2_baseline = default["baseline"]
+    assert v2_baseline["bank_version"] == "synthetic_cvs_v2"
+    assert v2_baseline["splits"] == ["calibration", "validation"]
+    assert v2_baseline["taxonomy_version"] == "v2"
+    assert v2_baseline["configs"] == {
+        "features": "features_v2",
+        "ranking": "ranking_v2",
+        "retrieval": "retrieval_v2",
+        "rerank": "rerank_v2",
+    }
+    assert evaluate.check_thresholds(v2_baseline["metrics"], default) == []
+    assert v2_baseline["metrics"]["unknown_skill_rate"] == pytest.approx(0.06591)
+    assert v2_baseline["metrics"]["abstention_accuracy"] == 1.0
+    assert v2_baseline["metrics"]["determinism_ok"] is True
+    # The bundled configs are returned as independent copies.
     mutated = evaluate.get_default_thresholds_config()
     mutated["metric_bounds"]["mrr"]["min"] = 0.0
-    assert evaluate.load_thresholds_config(CONFIG_DIR)["metric_bounds"]["mrr"]["min"] == 0.85
+    assert evaluate.load_thresholds_config(CONFIG_DIR)["metric_bounds"]["mrr"]["min"] == 0.4
+    mutated_v1 = evaluate.get_thresholds_config("thresholds_v1")
+    mutated_v1["metric_bounds"]["mrr"]["min"] = 0.0
+    assert evaluate.load_thresholds_config(CONFIG_DIR, "thresholds_v1")["metric_bounds"]["mrr"]["min"] == 0.85
+
+
+def test_thresholds_v2_validation_requires_v2_provenance_and_rejects_test_split():
+    default = evaluate.load_thresholds_config(CONFIG_DIR)
+    assert default["thresholds_version"] == "thresholds_v2"
+    assert evaluate.validate_thresholds_config(default) == []
+    v1 = evaluate.load_thresholds_config(CONFIG_DIR, "thresholds_v1")
+    assert evaluate.validate_thresholds_config(v1) == []
+
+    def mutated(mutator):
+        payload = copy.deepcopy(default)
+        mutator(payload)
+        return payload
+
+    bad_payloads = [
+        mutated(lambda c: c.update({"thresholds_version": "thresholds_v3"})),
+        mutated(lambda c: c["baseline"].update({"bank_version": "synthetic_cvs_v1"})),
+        mutated(lambda c: c["baseline"].update({"taxonomy_version": "v1"})),
+        mutated(
+            lambda c: c["baseline"].update(
+                {
+                    "configs": {
+                        "features": "features_v1",
+                        "ranking": "ranking_v2",
+                        "retrieval": "retrieval_v2",
+                        "rerank": "rerank_v2",
+                    }
+                }
+            )
+        ),
+        mutated(
+            lambda c: c["baseline"].update(
+                {"splits": ["calibration", "validation", "test"]}
+            )
+        ),
+        mutated(lambda c: c["baseline"].update({"splits": ["calibration"]})),
+        mutated(lambda c: c["baseline"].pop("splits")),
+        mutated(lambda c: c["baseline"].pop("taxonomy_version")),
+        mutated(lambda c: c["baseline"].pop("configs")),
+        mutated(lambda c: c["baseline"]["metrics"].update({"recall_at_10": 0.1})),
+        mutated(lambda c: c["metric_bounds"].update({"recall_at_10": {"min": 0.9}})),
+        mutated(lambda c: c["baseline"].update({"extra_provenance": True})),
+    ]
+    for payload in bad_payloads:
+        errors = evaluate.validate_thresholds_config(payload)
+        assert errors, payload
+    test_split_errors = evaluate.validate_thresholds_config(
+        mutated(
+            lambda c: c["baseline"].update(
+                {"splits": ["calibration", "validation", "test"]}
+            )
+        )
+    )
+    assert any("test" in error and "reservado" in error for error in test_split_errors)
 
 
 def test_thresholds_validation_rejects_bad_keys_types_versions_and_ranges(thresholds_config):
@@ -379,7 +472,7 @@ def test_thresholds_validation_rejects_bad_keys_types_versions_and_ranges(thresh
     cases = [
         mutate(lambda c: c.update({"extra": 1})),
         mutate(lambda c: c.pop("baseline")),
-        mutate(lambda c: c.update({"thresholds_version": "thresholds_v2"})),
+        mutate(lambda c: c.update({"thresholds_version": "thresholds_v3"})),
         mutate(lambda c: c.update({"thresholds_version": 1})),
         mutate(lambda c: c.update({"metric_bounds": []})),
         mutate(lambda c: c["metric_bounds"].pop("mrr")),
@@ -468,22 +561,26 @@ def test_thresholds_load_rejects_invalid_json_and_duplicate_keys(tmp_path, thres
     directory.mkdir()
     (directory / "thresholds_v1.json").write_text("{", encoding="utf-8")
     with pytest.raises(evaluate.EvaluationError):
-        evaluate.load_thresholds_config(directory)
+        evaluate.load_thresholds_config(directory, "thresholds_v1")
     (directory / "thresholds_v1.json").write_text(
         '{"thresholds_version": "thresholds_v1", "thresholds_version": "thresholds_v1"}',
         encoding="utf-8",
     )
     with pytest.raises(evaluate.EvaluationError):
-        evaluate.load_thresholds_config(directory)
+        evaluate.load_thresholds_config(directory, "thresholds_v1")
     bad = copy.deepcopy(thresholds_config)
     bad["unexpected"] = True
     _write_json(directory / "thresholds_v1.json", bad)
     with pytest.raises(evaluate.EvaluationError):
-        evaluate.load_thresholds_config(directory)
+        evaluate.load_thresholds_config(directory, "thresholds_v1")
     with pytest.raises(evaluate.EvaluationError):
-        evaluate.load_thresholds_config(tmp_path / "missing")
+        evaluate.load_thresholds_config(tmp_path / "missing", "thresholds_v1")
     _write_json(directory / "thresholds_v1.json", thresholds_config)
-    assert evaluate.load_thresholds_config(directory) == thresholds_config
+    assert evaluate.load_thresholds_config(directory, "thresholds_v1") == thresholds_config
+    with pytest.raises(evaluate.EvaluationError):
+        evaluate.load_thresholds_config(CONFIG_DIR, "thresholds_v3")
+    with pytest.raises(evaluate.EvaluationError):
+        evaluate.get_thresholds_config("thresholds_v3")
 
 
 def test_thresholds_check_failures_and_report_without_thresholds(
@@ -510,7 +607,7 @@ def test_thresholds_check_failures_and_report_without_thresholds(
     only = evaluate.check_thresholds(determinism_only, thresholds_config)
     assert len(only) == 1 and "determinism_ok" in only[0]
     invalid = copy.deepcopy(thresholds_config)
-    invalid["thresholds_version"] = "thresholds_v2"
+    invalid["thresholds_version"] = "thresholds_v3"
     with pytest.raises(evaluate.EvaluationError):
         evaluate.check_thresholds(BASELINE_METRICS, invalid)
     metrics = dict(BASELINE_METRICS)
@@ -849,7 +946,7 @@ def test_synthetic_bank_artifact_fixture_is_contract_valid_and_reproducible(
     assert len(artifact_raw) < 2_097_152
     assert artifact["taxonomy_version"] == "v1"
     assert artifact["taxonomy_version"] == tax.taxonomy_version
-    assert artifact["thresholds_version"] == evaluate.THRESHOLDS_VERSION
+    assert artifact["thresholds_version"] == "thresholds_v1"
     assert artifact["model_version"] == "v20261216-1a2b3c4d"
     assert schema.MODEL_VERSION_RE.match(artifact["model_version"])
     assert artifact["data_date"] == "2026-12-16"
@@ -862,7 +959,7 @@ def test_synthetic_bank_artifact_fixture_is_contract_valid_and_reproducible(
     sections = embedding.build_model_sections(
         profiles,
         taxonomy=tax,
-        config=features.load_features_config(CONFIG_DIR),
+        config=features.load_features_config(CONFIG_DIR, "v1"),
         backend="pure",
         ranking_weights=artifact["model"]["ranking_weights"],
     )
@@ -1013,7 +1110,7 @@ def test_holdout_queries_are_aggregated_with_bank_queries(
     assert report_holdout["queries"] == 11
     assert report_holdout["leakage_free"] is True
     assert report_holdout["hidden_skill_recovery_at_5"] == pytest.approx(0.818182, abs=1e-6)
-    assert report_holdout["recall_at_10"] == pytest.approx(0.775058, abs=1e-6)
+    assert report_holdout["recall_at_10"] == pytest.approx(0.782051, abs=1e-6)
     for name in ("recall_at_10", "precision_at_5", "mrr", "ndcg_at_10"):
         values = [
             query["metrics"][name]
@@ -1112,7 +1209,10 @@ def test_metrics_evaluation_report_is_schema_valid_and_baseline_metrics(
             assert report["holdout_metrics"][key] == pytest.approx(expected, abs=1e-6)
     assert _canonical(report) == _canonical(
         evaluate.evaluate_bank(
-            bank, artifact, taxonomy.load_taxonomy(), evaluate.load_thresholds_config(CONFIG_DIR)
+            bank,
+            artifact,
+            taxonomy.load_taxonomy(taxonomy_version="v1"),
+            evaluate.load_thresholds_config(CONFIG_DIR, "thresholds_v1"),
         ).report
     )
 
@@ -1132,7 +1232,7 @@ def test_metrics_determinism_ok_and_cross_process_hashseed(
         "bank = evaluate.load_bank(sys.argv[2])\n"
         "raw = open(sys.argv[3], 'rb').read()\n"
         "artifact = contract.loads_strict(raw.decode('utf-8'))\n"
-        "tax = taxonomy.load_taxonomy()\n"
+        "tax = taxonomy.load_taxonomy(taxonomy_version=artifact['taxonomy_version'])\n"
         "outcome = evaluate.evaluate_bank(bank, artifact, tax, None)\n"
         "print(json.dumps({'report': outcome.report, 'details': outcome.details}, "
         "sort_keys=True, ensure_ascii=False, separators=(',', ':'), allow_nan=False))\n"
@@ -1183,8 +1283,8 @@ def test_metrics_real_path_ranking_is_bounded_and_tie_breaks_by_job_id(artifact,
     ranked = result["ranked_job_ids"]
     assert len(ranked) == 16
     assert len(set(ranked)) == 16
-    assert result["retrieval_version"] == "retrieval_v1"
-    assert result["rerank_version"] == "rerank_v1"
+    assert result["retrieval_version"] == "retrieval_v2"
+    assert result["rerank_version"] == "rerank_v2"
     assert result["salary_version"] == "salary_v1"
     # Deterministic and identical to calling the real retrieve+rerank path.
     assert evaluate.rank_query(artifact, query, tax)["ranked_job_ids"] == ranked
@@ -1522,7 +1622,7 @@ def test_threshold_cli_eval_returns_two_on_impossible_inputs(
     mismatch_path = tmp_path / "thresholds_mismatch.json"
     _write_json(
         mismatch_path,
-        _valid_artifact(artifact, thresholds_version="thresholds_v2"),
+        _valid_artifact(artifact, thresholds_version="thresholds_v9"),
     )
     tax_mismatch_path = tmp_path / "taxonomy_mismatch.json"
     _write_json(
@@ -2209,8 +2309,8 @@ def test_cli_eval_split_and_diagnostics_options(tmp_path, capsys):
     expected = evaluate.evaluate_bank(
         evaluate.load_bank(BANK_DIR),
         contract.loads_strict(ARTIFACT_FIXTURE.read_bytes().decode("utf-8")),
-        taxonomy.load_taxonomy(),
-        evaluate.get_default_thresholds_config(),
+        taxonomy.load_taxonomy(taxonomy_version="v1"),
+        evaluate.load_thresholds_config(CONFIG_DIR, "thresholds_v1"),
         splits=["validation"],
         diagnostics=True,
     ).report
@@ -3032,9 +3132,9 @@ def test_eval_small_index_skips_no_relevant_and_training_reserves_test(
     # explicit eval_splits works and never allows test.
     train_base = dict(
         contract_config=contract.load_config(PACKAGE_DIR),
-        features_config=features.load_features_config(CONFIG_DIR),
+        features_config=features.load_features_config(CONFIG_DIR, "v1"),
         thresholds=thresholds_config,
-        ranking_config=training.load_ranking_config(CONFIG_DIR),
+        ranking_config=training.load_ranking_config(CONFIG_DIR, "ranking_v1"),
         data_date="2026-12-16",
         git_commit="1a2b3c4",
         trained_at="2026-12-16T02:30:00Z",
@@ -3744,16 +3844,135 @@ def test_calibration_grid_rejects_test_split_unbounded_and_version_overrides():
     assert evaluate.validate_calibration_grid({})
 
 
+def test_eval_taxonomy_v2_artifact_and_bank_label_superset_compatibility(offers):
+    tax_v2 = taxonomy.load_taxonomy(taxonomy_version="v2")
+    thresholds_v2 = evaluate.load_thresholds_config(CONFIG_DIR, "thresholds_v2")
+    contract_config = contract.load_config(PACKAGE_DIR)
+    artifact, raw = training.build_calibration_artifact(
+        offers,
+        tax_v2,
+        features_config=features.load_features_config(CONFIG_DIR, "v2"),
+        ranking_config=training.load_ranking_config(CONFIG_DIR, "ranking_v2"),
+        thresholds_config=thresholds_v2,
+        contract_config=contract_config,
+        bank_version="synthetic_cvs_v2",
+        data_date="2026-12-16",
+        backend="pure",
+    )
+    assert artifact["taxonomy_version"] == "v2"
+    assert artifact["ranking_version"] == "ranking_v2"
+    assert artifact["thresholds_version"] == "thresholds_v2"
+    assert artifact["model"]["ranking_weights"]["version"] == "ranking_v2"
+    assert contract.validate_artifact(
+        artifact, contract_config, raw_bytes=raw, today=TODAY
+    ) == []
+    good_case = evaluate.BankCase(
+        case_id="tax-v2-subset",
+        file="cvs.jsonl",
+        language="en",
+        kind="signal",
+        expected_role="Data Engineer",
+        expected_skills=("Python",),
+        expected_country="Spain",
+        expect_abstention=False,
+        text="Python SQL Spark",
+        split="calibration",
+    )
+    bank_v1_labels = evaluate.SyntheticBank(
+        bank_version="synthetic_cvs_v2",
+        holdout_seed=20261227,
+        cases=(good_case,),
+        eval_splits=("calibration", "validation"),
+        relevance_rule="skills_role_bounded_v1",
+        taxonomy_version="v1",
+    )
+    outcome = evaluate.evaluate_bank(bank_v1_labels, artifact, tax_v2, None)
+    assert outcome.report["metrics"]["determinism_ok"] is True
+    assert outcome.details["cases"][0]["extracted_skills"] == ["Python", "SQL", "Spark"]
+    # Missing expected skills under the active taxonomy remain a bank error.
+    missing_case = dataclasses.replace(good_case, expected_skills=("Kotlin",))
+    bad_bank = evaluate.SyntheticBank(
+        bank_version="synthetic_cvs_v2",
+        holdout_seed=20261227,
+        cases=(missing_case,),
+        eval_splits=("calibration", "validation"),
+        relevance_rule="skills_role_bounded_v1",
+        taxonomy_version="v1",
+    )
+    with pytest.raises(evaluate.EvaluationError) as excinfo:
+        evaluate.evaluate_bank(bad_bank, artifact, tax_v2, None)
+    assert "expected_skills" in str(excinfo.value)
+
+
+def test_eval_and_report_select_configs_by_artifact_ranking_version(artifact, tax):
+    query = {
+        "language": "en",
+        "skills": [
+            {"skill": "Python", "evidence": {"start": 0, "end": 6, "snippet_redacted": ""}},
+            {"skill": "SQL", "evidence": {"start": 7, "end": 10, "snippet_redacted": ""}},
+        ],
+        "years_experience": None,
+        "preferences": None,
+        "taxonomy_version": "v1",
+    }
+    v2_payload = report.build_report(artifact, query, backend="pure")
+    assert v2_payload["ranking_version"] == "ranking_v2"
+    assert v2_payload["retrieval_version"] == "retrieval_v2"
+    assert v2_payload["rerank_version"] == "rerank_v2"
+    compat = copy.deepcopy(artifact)
+    compat["ranking_version"] = "ranking_v1"
+    compat["model"]["ranking_weights"]["version"] = "ranking_v1"
+    compat["content_sha256"] = contract.content_hash(compat)
+    v1_payload = report.build_report(compat, query, backend="pure")
+    assert v1_payload["ranking_version"] == "ranking_v1"
+    assert v1_payload["retrieval_version"] == "retrieval_v1"
+    assert v1_payload["rerank_version"] == "rerank_v1"
+    v2_rank = evaluate.rank_query(artifact, query, tax)
+    assert v2_rank["retrieval_version"] == "retrieval_v2"
+    assert v2_rank["rerank_version"] == "rerank_v2"
+    v1_rank = evaluate.rank_query(compat, query, tax)
+    assert v1_rank["retrieval_version"] == "retrieval_v1"
+    assert v1_rank["rerank_version"] == "rerank_v1"
+    unknown = copy.deepcopy(artifact)
+    unknown["ranking_version"] = "ranking_v9"
+    unknown["model"]["ranking_weights"]["version"] = "ranking_v9"
+    unknown["content_sha256"] = contract.content_hash(unknown)
+    with pytest.raises(report.ReportError):
+        report.build_report(unknown, query, backend="pure")
+    with pytest.raises(evaluate.EvaluationError):
+        evaluate.rank_query(unknown, query, tax)
+
+
+def test_real_notebook_activates_v2_configs_taxonomy_thresholds_and_publish():
+    notebook = json.loads(
+        (NOTEBOOKS_DIR / "cv_recommender_build.ipynb").read_text(encoding="utf-8")
+    )
+    combined = "\n".join(
+        "".join(cell.get("source", []))
+        for cell in notebook["cells"]
+        if cell.get("cell_type") == "code"
+    )
+    for token in (
+        'features.load_features_config(config_dir, "v2")',
+        'evaluate.load_thresholds_config(config_dir, "thresholds_v2")',
+        'training.load_ranking_config(config_dir, "ranking_v2")',
+        'publish.load_publish_config(config_dir, thresholds, "publish_v2")',
+        'taxonomy.load_taxonomy(config_dir, taxonomy_version="v2")',
+        '"publish_version": "publish_v2"',
+    ):
+        assert token in combined, token
+
+
 def test_calibration_grid_overrides_resolve_to_validated_configs():
     grid = evaluate.load_calibration_grid(
         CONFIG_DIR, grid_version="calibration_grid_v2"
     )
     by_id = {candidate["id"]: candidate for candidate in grid["candidates"]}
     base = evaluate.resolve_grid_candidate(by_id["baseline_v1"], CONFIG_DIR)
-    assert base["features"] == features.load_features_config(CONFIG_DIR)
-    assert base["ranking"] == training.load_ranking_config(CONFIG_DIR)
-    assert base["retrieval"] == retrieval.load_retrieval_config(CONFIG_DIR)
-    assert base["rerank"] == ranking.load_rerank_config(CONFIG_DIR)
+    assert base["features"] == features.load_features_config(CONFIG_DIR, "v1")
+    assert base["ranking"] == training.load_ranking_config(CONFIG_DIR, "ranking_v1")
+    assert base["retrieval"] == retrieval.load_retrieval_config(CONFIG_DIR, "retrieval_v1")
+    assert base["rerank"] == ranking.load_rerank_config(CONFIG_DIR, "rerank_v1")
     weighted = evaluate.resolve_grid_candidate(by_id["weighted_sum_70_30"], CONFIG_DIR)
     assert weighted["ranking"]["weights"] == {"bm25": 0.7, "vector": 0.3}
     assert weighted["ranking"]["ranking_version"] == "ranking_v1"
@@ -4037,6 +4256,10 @@ def test_calibration_selection_record_matches_grid_and_v2_configs(tmp_path):
     for kind, (version_key, version_value) in version_bumps.items():
         expected = copy.deepcopy(resolved[kind])
         expected[version_key] = version_value
+        if kind == "features":
+            # T-17 activates taxonomy v2 in features_v2 without changing the
+            # feature parameters selected in T-15.
+            expected["taxonomy_version"] = "v2"
         assert persisted[kind] == expected
         assert contract.canonical_json_bytes(persisted[kind]) == contract.canonical_json_bytes(
             expected
@@ -4055,7 +4278,13 @@ def test_calibration_selection_record_matches_grid_and_v2_configs(tmp_path):
     assert training.validate_ranking_config(persisted["ranking"]) == []
     assert retrieval.validate_retrieval_config(persisted["retrieval"]) == []
     assert ranking.validate_rerank_config(persisted["rerank"]) == []
-    assert persisted["rerank"]["weights"] != ranking.load_rerank_config(CONFIG_DIR)["weights"]
+    assert (
+        persisted["rerank"]["weights"]
+        != ranking.load_rerank_config(CONFIG_DIR, "rerank_v1")["weights"]
+    )
+    assert persisted["rerank"]["weights"] == ranking.load_rerank_config(
+        CONFIG_DIR, "rerank_v2"
+    )["weights"]
     for mutator in (
         lambda s: s.update({"selection_version": "calibration_selection_v1"}),
         lambda s: s.update({"grid_version": "calibration_grid_v9"}),

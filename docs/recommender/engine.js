@@ -190,7 +190,10 @@ export function validateArtifactBasics(artifact) {
   if (parseIsoDateDays(artifact.data_date) === null) {
     fail("artefacto inválido: data_date debe ser una fecha YYYY-MM-DD");
   }
-  if (artifact.taxonomy_version !== ENGINE_CONFIG.expected.taxonomy_version) {
+  const supportedTaxonomies = Array.isArray(ENGINE_CONFIG.expected.taxonomy_versions)
+    ? ENGINE_CONFIG.expected.taxonomy_versions
+    : [ENGINE_CONFIG.expected.taxonomy_version];
+  if (!supportedTaxonomies.includes(artifact.taxonomy_version)) {
     fail("artefacto inválido: taxonomy_version no soportada por el motor");
   }
   if (configsForRankingVersion(artifact.ranking_version) === null) {
@@ -198,6 +201,12 @@ export function validateArtifactBasics(artifact) {
   }
   if (!artifact.model || typeof artifact.model !== "object" || Array.isArray(artifact.model)) {
     fail("artefacto inválido: model debe ser un objeto JSON");
+  }
+  const weights = artifact.model.ranking_weights;
+  if (weights && typeof weights === "object" && !Array.isArray(weights)
+    && typeof weights.version === "string"
+    && weights.version !== artifact.ranking_version) {
+    fail("artefacto inválido: model.ranking_weights.version no coincide con ranking_version");
   }
 }
 

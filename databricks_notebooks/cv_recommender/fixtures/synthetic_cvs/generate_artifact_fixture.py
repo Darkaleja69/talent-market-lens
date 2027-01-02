@@ -1,8 +1,9 @@
 """Deterministic generator for the synthetic evaluation artifact fixture (spec 017, T-16).
 
 Rebuilds ``fixtures/synthetic_cvs/artifact_fixture.json`` from the synthetic
-offers fixture with the versioned v2 model/configs (``features_v2.json`` +
-``ranking_v2.json``) while preserving the synthetic fixture metadata
+offers fixture with the frozen v1 taxonomy fixture and ranking_v2 weights
+(``features_v1.json`` has identical bm25/embedding parameters to v2, so the
+model bytes stay unchanged) while preserving the synthetic fixture metadata
 (``model_version``/``data_date``/``gate_metrics`` identifiers stay stable so
 existing offline tests remain comparable). The model is built with the pure
 backend and canonical JSON bytes, so two runs are byte-identical and the
@@ -42,8 +43,10 @@ def build_artifact_payload() -> dict:
     """Build the deterministic contract artifact payload with v2 configs."""
     base = contract.loads_strict(ARTIFACT_PATH.read_text(encoding="utf-8"))
     offers = contract.loads_strict(OFFERS_PATH.read_text(encoding="utf-8"))
-    tax = taxonomy.load_taxonomy(CONFIG_DIR)
-    features_config = features.load_features_config(CONFIG_DIR, "v2")
+    # The frozen fixture keeps taxonomy v1 (its taxonomy_version metadata and
+    # skill vocab); features_v1 carries the same bm25/embedding parameters.
+    tax = taxonomy.load_taxonomy(CONFIG_DIR, taxonomy_version="v1")
+    features_config = features.load_features_config(CONFIG_DIR, "v1")
     ranking_config = training.load_ranking_config(CONFIG_DIR, RANKING_VERSION)
     ranking_weights = training.ranking_weights_from_config(ranking_config)
     profiles = features.build_offer_profiles(offers, tax)

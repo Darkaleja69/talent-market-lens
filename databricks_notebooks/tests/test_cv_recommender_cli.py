@@ -27,11 +27,15 @@ from cv_recommender import (  # noqa: E402
     contract,
     evaluate,
     extract,
+    features,
     pdf_extract,
+    ranking,
     report,
+    retrieval,
     salary,
     schema,
     taxonomy,
+    training,
 )
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
@@ -86,7 +90,9 @@ def artifact():
 
 @pytest.fixture(scope="module")
 def tax():
-    return taxonomy.load_taxonomy()
+    # The frozen CLI fixture artifact/bank keep taxonomy v1; T-17 activates v2
+    # by default (covered by the CLI v2 artifact tests).
+    return taxonomy.load_taxonomy(taxonomy_version="v1")
 
 
 @pytest.fixture(scope="module")
@@ -110,7 +116,9 @@ def _run(argv, capsys):
 
 def _expected_report(artifact, cv_text, *, apply_urls=None, top_k=None):
     redacted = extract.redact_pii(cv_text)
-    query = extract.extract_cv(redacted, taxonomy.load_taxonomy()).to_cv_query()
+    query = extract.extract_cv(
+        redacted, taxonomy.load_taxonomy(taxonomy_version="v1")
+    ).to_cv_query()
     return report.build_report(
         artifact,
         query,
@@ -615,8 +623,8 @@ def test_cli_eval_default_splits_help_and_v2_bank(capsys, tmp_path):
     expected = evaluate.evaluate_bank(
         evaluate.load_bank(BANK_DIR),
         contract.loads_strict(ARTIFACT_PATH.read_text(encoding="utf-8")),
-        taxonomy.load_taxonomy(),
-        evaluate.get_default_thresholds_config(),
+        taxonomy.load_taxonomy(taxonomy_version="v1"),
+        evaluate.load_thresholds_config(CONFIG_DIR, "thresholds_v1"),
     ).report
     assert report == expected
     # Default selection is calibration + validation (never test implicitly).
@@ -645,14 +653,14 @@ def test_cli_eval_default_splits_help_and_v2_bank(capsys, tmp_path):
     expected_test = evaluate.evaluate_bank(
         evaluate.load_bank(BANK_DIR),
         contract.loads_strict(ARTIFACT_PATH.read_text(encoding="utf-8")),
-        taxonomy.load_taxonomy(),
-        evaluate.get_default_thresholds_config(),
+        taxonomy.load_taxonomy(taxonomy_version="v1"),
+        evaluate.load_thresholds_config(CONFIG_DIR, "thresholds_v1"),
         splits=["test"],
     ).report
     assert test_report == expected_test
     assert test_report["metrics"]["recall_at_10"] == pytest.approx(1.0, abs=1e-6)
     assert test_report["metrics"]["precision_at_5"] == pytest.approx(
-        0.4, abs=1e-6
+        0.36, abs=1e-6
     )
 
     # The synthetic bank v2 evaluates through the CLI with explicit validation.
@@ -1358,7 +1366,7 @@ def _cli_calibration_fixture(tmp_path):
         encoding="utf-8",
         newline="\n",
     )
-    loaded_taxonomy = taxonomy.load_taxonomy()
+    loaded_taxonomy = taxonomy.load_taxonomy(taxonomy_version="v1")
 
     def case(identifier, cv_text, split, mismatch=False):
         extracted = sorted(extract.extract_cv(cv_text, loaded_taxonomy).skill_names)
@@ -1503,6 +1511,163 @@ def test_cli_calibrate_report_is_canonical_and_never_measures_test(tmp_path, cap
     assert "rejilla de calibración inválida" in err
 
 
+def test_cli_validate_checks_thresholds_and_publish_v2(capsys, tmp_path):
+    package = tmp_path / "pkg"
+    config_dir = package / "config"
+    shutil.copytree(CONFIG_DIR, config_dir)
+    argv = [
+        "validate",
+        "--config-dir",
+        str(package),
+        "--artifact",
+        str(ARTIFACT_PATH),
+    ]
+    code, out, err = _run(argv, capsys)
+    assert code == 0, err
+    assert "Contrato válido" in out
+
+    thresholds_path = config_dir / "thresholds_v2.json"
+    original = thresholds_path.read_text(encoding="utf-8")
+    payload = json.loads(original)
+    payload["baseline"]["splits"] = ["calibration", "test"]
+    thresholds_path.write_text(json.dumps(payload), encoding="utf-8")
+    code, out, err = _run(argv, capsys)
+    assert code == 1
+    assert "thresholds_v2.json" in out and "test" in out
+    thresholds_path.write_text(original, encoding="utf-8")
+
+    publish_path = config_dir / "publish_v2.json"
+    original_publish = publish_path.read_text(encoding="utf-8")
+    publish_payload = json.loads(original_publish)
+    publish_payload["champion_comparison"]["recall_at_10"]["tolerance"] = -0.1
+    publish_path.write_text(json.dumps(publish_payload), encoding="utf-8")
+    code, out, err = _run(argv, capsys)
+    assert code == 1
+    assert "publish_v2.json" in out
+    publish_path.write_text(original_publish, encoding="utf-8")
+
+    unknown = json.loads(original)
+    unknown["thresholds_version"] = "thresholds_v3"
+    thresholds_path.write_text(json.dumps(unknown), encoding="utf-8")
+    code, out, err = _run(argv, capsys)
+    assert code == 1
+    assert "thresholds_v2.json" in out
+    thresholds_path.write_text(original, encoding="utf-8")
+    code, out, err = _run(argv, capsys)
+    assert code == 0, err
+
+
+def test_cli_match_and_eval_follow_artifact_ranking_version(tmp_path, capsys):
+    compat = copy.deepcopy(
+        contract.loads_strict(ARTIFACT_PATH.read_text(encoding="utf-8"))
+    )
+    compat["ranking_version"] = "ranking_v1"
+    compat["model"]["ranking_weights"]["version"] = "ranking_v1"
+    compat["content_sha256"] = contract.content_hash(compat)
+    compat_path = tmp_path / "compat_recommender.json"
+    compat_path.write_bytes(contract.canonical_json_bytes(compat))
+
+    code, out, err = _run(
+        ["match", "--cv", str(CV_AE_TXT), "--artifact", str(ARTIFACT_PATH), "--json"],
+        capsys,
+    )
+    assert code == 0, err
+    v2_payload = json.loads(out)
+    assert v2_payload["ranking_version"] == "ranking_v2"
+    assert v2_payload["retrieval_version"] == "retrieval_v2"
+    assert v2_payload["rerank_version"] == "rerank_v2"
+    code, out, err = _run(
+        ["match", "--cv", str(CV_AE_TXT), "--artifact", str(compat_path), "--json"],
+        capsys,
+    )
+    assert code == 0, err
+    v1_payload = json.loads(out)
+    assert v1_payload["ranking_version"] == "ranking_v1"
+    assert v1_payload["retrieval_version"] == "retrieval_v1"
+    assert v1_payload["rerank_version"] == "rerank_v1"
+
+    report_path = tmp_path / "compat_eval.json"
+    code, out, err = _run(
+        [
+            "eval",
+            "--bank",
+            str(BANK_DIR),
+            "--artifact",
+            str(compat_path),
+            "--split",
+            "validation",
+            "--report",
+            str(report_path),
+        ],
+        capsys,
+    )
+    assert code == 0, err
+    expected = evaluate.evaluate_bank(
+        evaluate.load_bank(BANK_DIR),
+        compat,
+        taxonomy.load_taxonomy(taxonomy_version="v1"),
+        evaluate.load_thresholds_config(CONFIG_DIR, "thresholds_v1"),
+        splits=["validation"],
+        retrieval_config=retrieval.load_retrieval_config(CONFIG_DIR, "retrieval_v1"),
+        rerank_config=ranking.load_rerank_config(CONFIG_DIR, "rerank_v1"),
+    ).report
+    assert json.loads(report_path.read_text(encoding="utf-8")) == expected
+
+
+def test_cli_match_and_eval_active_v2_artifact_defaults(tmp_path, capsys):
+    offers = json.loads(
+        (FIXTURE_DIR / "offers" / "synthetic_offers.json").read_text(encoding="utf-8")
+    )
+    tax_v2 = taxonomy.load_taxonomy(taxonomy_version="v2")
+    thresholds_v2 = evaluate.load_thresholds_config(CONFIG_DIR, "thresholds_v2")
+    artifact, raw = training.build_calibration_artifact(
+        offers,
+        tax_v2,
+        features_config=features.load_features_config(CONFIG_DIR, "v2"),
+        ranking_config=training.load_ranking_config(CONFIG_DIR, "ranking_v2"),
+        thresholds_config=thresholds_v2,
+        contract_config=contract.load_config(PACKAGE_DIR),
+        bank_version="synthetic_cvs_v2",
+        data_date="2026-12-16",
+        backend="pure",
+    )
+    artifact_path = tmp_path / "v2_recommender.json"
+    artifact_path.write_bytes(raw)
+    code, out, err = _run(
+        ["match", "--cv", str(CV_AE_TXT), "--artifact", str(artifact_path), "--json"],
+        capsys,
+    )
+    assert code == 0, err
+    payload = json.loads(out)
+    assert payload["ranking_version"] == "ranking_v2"
+    assert payload["retrieval_version"] == "retrieval_v2"
+    assert payload["rerank_version"] == "rerank_v2"
+    query = extract.extract_cv(
+        extract.redact_pii(CV_AE_TXT.read_text(encoding="utf-8")), tax_v2
+    ).to_cv_query()
+    assert payload == report.build_report(artifact, query, backend="pure")
+    report_path = tmp_path / "v2_eval.json"
+    code = cli.main(
+        [
+            "eval",
+            "--bank",
+            str(FIXTURE_DIR / "synthetic_cvs_v2"),
+            "--artifact",
+            str(artifact_path),
+            "--split",
+            "validation",
+            "--report",
+            str(report_path),
+        ]
+    )
+    captured = capsys.readouterr()
+    assert code == 0, captured.err
+    assert "thresholds_version=thresholds_v2" in captured.out
+    eval_report = json.loads(report_path.read_text(encoding="utf-8"))
+    assert eval_report["thresholds_version"] == "thresholds_v2"
+    assert eval_report["bank_version"] == "synthetic_cvs_v2"
+
+
 def test_cli_eval_accepts_versioned_v2_configs_and_rejects_invalid(tmp_path, capsys):
     report_path = tmp_path / "v2_eval_report.json"
     code = cli.main(
@@ -1529,8 +1694,8 @@ def test_cli_eval_accepts_versioned_v2_configs_and_rejects_invalid(tmp_path, cap
     expected = evaluate.evaluate_bank(
         evaluate.load_bank(BANK_DIR),
         contract.loads_strict(ARTIFACT_PATH.read_text(encoding="utf-8")),
-        taxonomy.load_taxonomy(),
-        evaluate.get_default_thresholds_config(),
+        taxonomy.load_taxonomy(taxonomy_version="v1"),
+        evaluate.load_thresholds_config(CONFIG_DIR, "thresholds_v1"),
         splits=["validation"],
         retrieval_config=json.loads(
             (CONFIG_DIR / "retrieval_v2.json").read_text(encoding="utf-8")

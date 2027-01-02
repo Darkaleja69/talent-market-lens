@@ -37,6 +37,15 @@ def _resolve_config(config: Mapping[str, Any] | None) -> Mapping[str, Any]:
     return config
 
 
+def _check_taxonomy_coherence(config: Mapping[str, Any], taxonomy: Taxonomy) -> None:
+    if config["taxonomy_version"] != taxonomy.taxonomy_version:
+        raise features.FeaturesError(
+            "configuración incoherente: taxonomy_version de features "
+            f"'{config['taxonomy_version']}' no coincide con la taxonomía "
+            f"'{taxonomy.taxonomy_version}'"
+        )
+
+
 def _resolve_backend(backend: str) -> str:
     if backend not in SUPPORTED_BACKENDS:
         raise features.FeaturesError(
@@ -367,6 +376,7 @@ def build_embeddings(
     """Build reproducible skill/role embeddings with their metadata."""
     tax = taxonomy if taxonomy is not None else get_default_taxonomy()
     cfg = _resolve_config(config)
+    _check_taxonomy_coherence(cfg, tax)
     profile_list = features.build_offer_profiles(profiles, tax)
     cooccurrence = features.skill_role_cooccurrence(profile_list, tax)
     fitted = fit_svd(cooccurrence, config=cfg, backend=backend)
@@ -400,6 +410,7 @@ def build_model_sections(
     """
     tax = taxonomy if taxonomy is not None else get_default_taxonomy()
     cfg = _resolve_config(config)
+    _check_taxonomy_coherence(cfg, tax)
     profile_list = features.build_offer_profiles(profiles, tax)
     if ranking_weights is None:
         ranking_payload = None

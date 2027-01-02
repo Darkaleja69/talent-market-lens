@@ -2,9 +2,10 @@
 
 Pure standard library and offline core: no network, Spark, SQL, Databricks CLI
 or MLflow import lives at module level. The promotion gate compares candidate
-metrics against the versioned thresholds (``config/thresholds_v1.json``) and,
-when a champion exists, against the champion metrics with the versioned
-tolerance rule declared in ``config/publish_v1.json``. Metrics with a ``min``
+metrics against the versioned thresholds (default ``config/thresholds_v2.json``,
+legacy ``config/thresholds_v1.json``) and, when a champion exists, against the
+champion metrics with the paired tolerance rule (``config/publish_v2.json`` /
+``config/publish_v1.json``). Metrics with a ``min``
 bound are higher-is-better, metrics with a ``max`` bound are lower-is-better
 (``unknown_skill_rate``) and ``determinism_ok`` is mandatory true; the tolerance
 is inclusive (``candidate >= champion - tolerance`` for higher-is-better and
@@ -59,8 +60,19 @@ from cv_recommender import contract, evaluate, features, schema
 
 PACKAGE_DIR = Path(__file__).resolve().parent
 CONFIG_DIR = PACKAGE_DIR / "config"
-PUBLISH_VERSION = "publish_v1"
-PUBLISH_CONFIG_FILENAME = "publish_v1.json"
+# Since T-17 the default publication gate config is publish_v2 (paired with
+# thresholds_v2); publish_v1 stays loadable for rollback and legacy tests.
+PUBLISH_VERSION = "publish_v2"
+PUBLISH_VERSIONS = ("publish_v1", "publish_v2")
+PUBLISH_CONFIG_FILENAMES = {
+    "publish_v1": "publish_v1.json",
+    "publish_v2": "publish_v2.json",
+}
+PUBLISH_CONFIG_FILENAME = PUBLISH_CONFIG_FILENAMES[PUBLISH_VERSION]
+THRESHOLDS_PUBLISH_VERSIONS = {
+    "thresholds_v1": "publish_v1",
+    "thresholds_v2": "publish_v2",
+}
 GATE_STATUS_PROMOTED = "promoted"
 GATE_STATUS_REJECTED = "rejected"
 GATE_STATUS_CHALLENGER = "challenger"
@@ -446,10 +458,20 @@ def validate_publish_config(
     for key in payload:
         if key not in ("publish_version", "champion_comparison"):
             errors.append(f"{source}.{key}: campo no permitido")
-    if "publish_version" in payload and payload["publish_version"] != PUBLISH_VERSION:
+    publish_version = payload.get("publish_version")
+    if "publish_version" in payload and publish_version not in PUBLISH_VERSIONS:
         errors.append(
-            f"{source}.publish_version: debe ser '{PUBLISH_VERSION}'"
+            f"{source}.publish_version: versión no soportada "
+            f"(usa {', '.join(PUBLISH_VERSIONS)})"
         )
+    elif "publish_version" in payload:
+        thresholds_version = thresholds.get("thresholds_version")
+        expected_publish = THRESHOLDS_PUBLISH_VERSIONS.get(thresholds_version)
+        if expected_publish is not None and publish_version != expected_publish:
+            errors.append(
+                f"{source}.publish_version: debe ser '{expected_publish}' para "
+                f"'{thresholds_version}'"
+            )
     comparison = payload.get("champion_comparison")
     expected_metrics = set(thresholds["metric_bounds"])
     if "champion_comparison" in payload:
@@ -484,22 +506,47 @@ def validate_publish_config(
 def load_publish_config(
     config_dir: Path | str | None = None,
     thresholds: Mapping[str, Any] | None = None,
+    publish_version: str | None = None,
 ) -> dict:
-    """Load and validate ``publish_v1.json`` using strict JSON parsing."""
+    """Load and validate a versioned publish config using strict JSON.
+
+    When ``publish_version`` is omitted, a valid ``thresholds`` config selects
+    its paired publish version (v1/v1, v2/v2); otherwise the bundled default
+    (``publish_v2``) is used. Unknown versions are rejected.
+    """
+    if publish_version is None:
+        thresholds_version = (
+            thresholds.get("thresholds_version")
+            if isinstance(thresholds, Mapping)
+            else None
+        )
+        publish_version = THRESHOLDS_PUBLISH_VERSIONS.get(
+            thresholds_version, PUBLISH_VERSION
+        )
+    if publish_version not in PUBLISH_VERSIONS:
+        raise PublishError(
+            "publish_version no soportada: usa " + " o ".join(PUBLISH_VERSIONS)
+        )
     base = Path(config_dir) if config_dir is not None else CONFIG_DIR
-    path = base / PUBLISH_CONFIG_FILENAME
+    filename = PUBLISH_CONFIG_FILENAMES[publish_version]
+    path = base / filename
     try:
         text = path.read_text(encoding="utf-8-sig")
     except OSError as exc:
         reason = exc.strerror or "error de lectura"
-        raise PublishError(f"no se pudo leer {PUBLISH_CONFIG_FILENAME}: {reason}") from None
+        raise PublishError(f"no se pudo leer {filename}: {reason}") from None
     try:
         payload = contract.loads_strict(text)
     except ValueError:
-        raise PublishError(f"{PUBLISH_CONFIG_FILENAME}: JSON no válido") from None
-    errors = validate_publish_config(payload, thresholds, PUBLISH_CONFIG_FILENAME)
+        raise PublishError(f"{filename}: JSON no válido") from None
+    errors = validate_publish_config(payload, thresholds, filename)
     if errors:
         raise PublishError("; ".join(errors))
+    if payload.get("publish_version") != publish_version:
+        raise PublishError(
+            f"{filename}.publish_version: el fichero declara "
+            f"'{payload.get('publish_version')}' y se esperaba '{publish_version}'"
+        )
     return payload
 
 
@@ -1745,10 +1792,17 @@ def build_and_publish(
     resolved date to training, champion validation and publication.
     """
     decided_at = _decision_timestamp(now)
+    thresholds_version = (
+        thresholds.get("thresholds_version") if isinstance(thresholds, Mapping) else None
+    )
+    initial_publish_version = THRESHOLDS_PUBLISH_VERSIONS.get(
+        thresholds_version, PUBLISH_VERSION
+    )
     state: dict[str, Any] = {
         "champion_version": None,
         "model_version": None,
         "tracking": None,
+        "publish_version": initial_publish_version,
     }
 
     def _decision(
@@ -1772,7 +1826,7 @@ def build_and_publish(
             "regressions": [_clip_text(item) for item in regressions],
             "reason": None if reason is None else _clip_text(reason),
             "decided_at": decided_at,
-            "publish_version": PUBLISH_VERSION,
+            "publish_version": state["publish_version"],
         }
         scan_errors = features.scan_forbidden_content(payload)
         if scan_errors:
@@ -1852,6 +1906,7 @@ def build_and_publish(
             raise PublishError(
                 "configuración de publicación inválida: " + "; ".join(publish_errors)
             )
+        state["publish_version"] = gate_config["publish_version"]
         if storage is None:
             raise PublishError("almacén de publicación no configurado")
         if export_prefix is None:

@@ -22,10 +22,17 @@ from typing import Any, Mapping, Sequence
 
 from cv_recommender import contract, evaluate, features, schema
 
-RETRIEVAL_VERSION = "retrieval_v1"
-# Versioned retrieval configs supported by the loaders (v1 stays the default).
+# Since T-17 the default retrieval config is v2 (activated with ranking_v2).
+RETRIEVAL_VERSION = "retrieval_v2"
+# Versioned retrieval configs supported by the loaders; v1 stays selectable.
 RETRIEVAL_VERSIONS = ("retrieval_v1", "retrieval_v2")
 RETRIEVAL_CONFIG_FILENAME = RETRIEVAL_VERSION + ".json"
+# Operational parity with the public page (docs/recommender/engine_config.js):
+# an artifact ranking_version selects its retrieval config deterministically.
+RANKING_VERSION_RETRIEVAL = {
+    "ranking_v1": "retrieval_v1",
+    "ranking_v2": "retrieval_v2",
+}
 CONFIG_DIR = Path(__file__).resolve().parent / "config"
 SUPPORTED_BACKENDS = ("pure", "numpy", "auto")
 SUPPORTED_FUSION_METHODS = ("weighted_sum", "rrf")
@@ -137,8 +144,8 @@ def load_retrieval_config(
 ) -> dict:
     """Load and validate a versioned retrieval config using strict JSON parsing.
 
-    The default stays ``retrieval_v1.json``; an explicit ``retrieval_version``
-    selects ``<version>.json`` and requires the payload to declare it.
+    The default is ``retrieval_v2.json``; ``retrieval_v1.json`` stays selectable
+    for rollback and legacy fixtures. The file must declare its own version.
     """
     if retrieval_version not in RETRIEVAL_VERSIONS:
         raise RetrievalError(
@@ -172,7 +179,7 @@ def _bundled_retrieval_config(retrieval_version: str = RETRIEVAL_VERSION) -> dic
 
 
 def get_default_retrieval_config() -> dict:
-    """Return an independent copy of the bundled v1 retrieval configuration."""
+    """Return an independent copy of the bundled default (v2) retrieval config."""
     return copy.deepcopy(_bundled_retrieval_config(RETRIEVAL_VERSION))
 
 
@@ -196,6 +203,31 @@ def resolve_retrieval_config(config: Mapping[str, Any] | None = None) -> dict:
     if errors:
         raise RetrievalError("; ".join(errors))
     return payload
+
+
+def retrieval_config_for_ranking_version(
+    ranking_version: Any, config_dir: Path | str | None = None
+) -> dict:
+    """Return the retrieval config paired with an artifact ``ranking_version``.
+
+    Mirrors the public page selection table (``ranking_v1`` ->
+    ``retrieval_v1``, ``ranking_v2`` -> ``retrieval_v2``). A missing metadata
+    value falls back to the bundled default; an unknown version is rejected.
+    """
+    if ranking_version is None:
+        if config_dir is not None:
+            return load_retrieval_config(config_dir)
+        return get_default_retrieval_config()
+    if not isinstance(ranking_version, str) or not ranking_version.strip():
+        raise RetrievalError("ranking_version inválida: debe ser texto no vacío")
+    selected = RANKING_VERSION_RETRIEVAL.get(ranking_version.strip())
+    if selected is None:
+        raise RetrievalError(
+            f"ranking_version no soportada por el motor: {ranking_version!r}"
+        )
+    if config_dir is not None:
+        return load_retrieval_config(config_dir, selected)
+    return get_retrieval_config(selected)
 
 
 # --- Artifact and model tables --------------------------------------------

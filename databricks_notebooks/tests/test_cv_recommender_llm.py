@@ -80,7 +80,8 @@ def artifact():
 
 @pytest.fixture(scope="module")
 def tax():
-    return taxonomy.load_taxonomy()
+    # The frozen LLM fixture artifact declares taxonomy v1.
+    return taxonomy.load_taxonomy(taxonomy_version="v1")
 
 
 def _query_for(cv_text, tax):
@@ -806,7 +807,7 @@ def test_llm_groundedness_accepts_exact_and_normalized_fragments(
     fragments = [
         {"job_id": rec0["job_id"], "field": "matched_skills", "quote": "google cloud"},
         {"job_id": rec0["job_id"], "field": "matched_skills", "quote": "Python, SQL"},
-        {"job_id": rec0["job_id"], "field": "score", "quote": "0.774533"},
+        {"job_id": rec0["job_id"], "field": "score", "quote": str(rec0["score"])},
         {"job_id": rec0["job_id"], "field": "salary_range", "quote": "no_salary_data"},
     ]
     for index, claim in enumerate(fragments):

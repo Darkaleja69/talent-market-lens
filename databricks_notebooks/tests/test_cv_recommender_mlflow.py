@@ -70,7 +70,9 @@ FORBIDDEN_TEXT = (
 
 @pytest.fixture(scope="module")
 def tax():
-    return taxonomy.load_taxonomy()
+    # The frozen v1 fixture bank/artifact regression anchors use v1 configs;
+    # T-17 activates v2 by default (covered in eval/publish/CLI tests).
+    return taxonomy.load_taxonomy(taxonomy_version="v1")
 
 
 @pytest.fixture(scope="module")
@@ -80,17 +82,17 @@ def contract_config():
 
 @pytest.fixture(scope="module")
 def features_config():
-    return features.load_features_config(CONFIG_DIR)
+    return features.load_features_config(CONFIG_DIR, "v1")
 
 
 @pytest.fixture(scope="module")
 def thresholds_config():
-    return evaluate.load_thresholds_config(CONFIG_DIR)
+    return evaluate.load_thresholds_config(CONFIG_DIR, "thresholds_v1")
 
 
 @pytest.fixture(scope="module")
 def ranking_config():
-    return training.load_ranking_config(CONFIG_DIR)
+    return training.load_ranking_config(CONFIG_DIR, "ranking_v1")
 
 
 @pytest.fixture(scope="module")
@@ -342,11 +344,11 @@ def test_train_candidate_version_determinism_across_hash_seeds(
         "from cv_recommender import contract, evaluate, features, taxonomy, training\n"
         "package = Path(sys.argv[2])\n"
         "offers = json.loads(Path(sys.argv[3]).read_text(encoding='utf-8'))\n"
-        "tax = taxonomy.load_taxonomy(package / 'config')\n"
+        "tax = taxonomy.load_taxonomy(package / 'config', taxonomy_version='v1')\n"
         "cc = contract.load_config(package)\n"
-        "fc = features.load_features_config(package / 'config')\n"
-        "th = evaluate.load_thresholds_config(package / 'config')\n"
-        "rc = training.load_ranking_config(package / 'config')\n"
+        "fc = features.load_features_config(package / 'config', 'v1')\n"
+        "th = evaluate.load_thresholds_config(package / 'config', 'thresholds_v1')\n"
+        "rc = training.load_ranking_config(package / 'config', 'ranking_v1')\n"
         "bank = evaluate.load_bank(Path(sys.argv[4]))\n"
         "res = training.train_candidate(offers, bank, tax, contract_config=cc, "
         "features_config=fc, thresholds=th, ranking_config=rc, "
@@ -576,13 +578,22 @@ def test_train_candidate_lineage_core_is_offline_without_disk_or_network(
 
 
 def test_ranking_config_version_validation(ranking_config, tmp_path):
+    ranking_v2 = training.load_ranking_config(CONFIG_DIR, "ranking_v2")
     assert training.validate_ranking_config(ranking_config) == []
     assert training.ranking_weights_from_config(ranking_config) == {
         "version": "ranking_v1",
         "bm25": 0.6,
         "vector": 0.4,
     }
-    assert training.get_default_ranking_config() == ranking_config
+    assert training.ranking_weights_from_config(ranking_v2) == {
+        "version": "ranking_v2",
+        "bm25": 0.6,
+        "vector": 0.4,
+    }
+    assert training.RANKING_VERSION == "ranking_v2"
+    assert training.get_default_ranking_config() == ranking_v2
+    assert training.get_ranking_config("ranking_v1") == ranking_config
+    assert training.get_ranking_config("ranking_v2") == ranking_v2
     copy_config = training.get_default_ranking_config()
     copy_config["weights"]["bm25"] = 1.0
     assert ranking_config["weights"]["bm25"] == 0.6
@@ -601,14 +612,14 @@ def test_ranking_config_version_validation(ranking_config, tmp_path):
     ]
     for payload in bad_configs:
         assert training.validate_ranking_config(payload, "ranking_v1.json") != []
-    bad_file = tmp_path / "ranking_v1.json"
+    bad_file = tmp_path / "ranking_v2.json"
     bad_file.write_text("{not json", encoding="utf-8")
     with pytest.raises(training.TrainingError):
         training.load_ranking_config(tmp_path)
     bad_file.write_text(
         json.dumps(
             {
-                "ranking_version": "ranking_v1",
+                "ranking_version": "ranking_v2",
                 "weights": {"bm25": 0.6, "vector": 0.4},
                 "extra": 1,
             }
@@ -836,7 +847,7 @@ def test_mlflow_import_is_lazy_and_blocked_mlflow_training_logs_offline(
         timeout=120,
     )
     assert completed.returncode == 0, completed.stderr
-    assert completed.stdout.strip() == "talent-market-lens/cv-recommender ranking_v1"
+    assert completed.stdout.strip() == "talent-market-lens/cv-recommender ranking_v2"
 
     real_import = builtins.__import__
 
