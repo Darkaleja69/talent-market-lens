@@ -729,6 +729,7 @@ def scan_forbidden_content(payload: Any, config: Mapping[str, Any] | None = None
         for item in cfg.get("vocabulary_key_exemptions", [])
         if isinstance(item, str)
     }
+    field_exemptions = contract.field_value_exemptions(cfg)
     limits = cfg.get("limits") if isinstance(cfg.get("limits"), Mapping) else {}
     max_length = limits.get("max_text_length", 120)
     if not schema.is_int(max_length) or max_length <= 0:
@@ -763,6 +764,8 @@ def scan_forbidden_content(payload: Any, config: Mapping[str, Any] | None = None
         declared_hex = key_name in _HEX_VALUE_FIELDS and bool(_HEX_VALUE_RE.match(value))
         for name, pattern, numeric_only in compiled:
             if numeric_only and declared_hex:
+                continue
+            if contract.value_pattern_exempt(field_exemptions, key_name, name, value):
                 continue
             if pattern.search(value):
                 errors.append(f"{path}: el valor contiene un patrón prohibido ({name})")

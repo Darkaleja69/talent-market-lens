@@ -324,6 +324,32 @@ def _resolve_validation_today(today: dt.date | str | None, data_date: str):
 
 
 # --- Training pipeline -----------------------------------------------------
+def _resolve_eval_splits(
+    eval_splits: Sequence[str] | None,
+) -> tuple[str, ...] | None:
+    """Validate explicit training evaluation splits (never ``test``)."""
+    if eval_splits is None:
+        return None
+    if isinstance(eval_splits, (str, bytes)) or not isinstance(eval_splits, Sequence):
+        raise TrainingError("eval_splits inválido: debe ser una lista de splits")
+    selected: list[str] = []
+    for index, item in enumerate(eval_splits):
+        if not isinstance(item, str) or item not in evaluate.EVAL_SPLITS:
+            raise TrainingError(
+                f"eval_splits[{index}]: split desconocido "
+                "(usa calibration, validation o test)"
+            )
+        if item == "test":
+            raise TrainingError(
+                "eval_splits no puede incluir 'test': reservado para T-17"
+            )
+        if item not in selected:
+            selected.append(item)
+    if not selected:
+        raise TrainingError("eval_splits no puede estar vacío")
+    return tuple(selected)
+
+
 def train_candidate(
     offers: Sequence[Mapping[str, Any] | schema.OfferProfile],
     bank: evaluate.SyntheticBank,
@@ -338,6 +364,7 @@ def train_candidate(
     trained_at: str | None = None,
     backend: str = "pure",
     today: dt.date | str | None = None,
+    eval_splits: Sequence[str] | None = None,
 ) -> TrainingResult:
     """Build the candidate artifact and its evaluation report fully in memory.
 
@@ -347,11 +374,31 @@ def train_candidate(
     contract/schema/denylist validation -> canonical bytes for both artifacts.
     All configs, taxonomy, lineage and the optional validation ``today``
     (defaults to ``data_date``) are explicit inputs; no disk or clock is read.
+    ``eval_splits`` defaults to ``bank.eval_splits`` (calibration + validation,
+    never the reserved ``test`` split); an explicit selection that includes
+    ``test`` raises :class:`TrainingError`.
     """
     if isinstance(offers, (str, bytes)) or not isinstance(offers, Sequence):
         raise TrainingError("ofertas inválidas: debe ser una lista de ofertas")
     if not isinstance(bank, evaluate.SyntheticBank):
         raise TrainingError("banco inválido: debe ser una instancia de SyntheticBank")
+    resolved_eval_splits = _resolve_eval_splits(eval_splits)
+    if resolved_eval_splits is None:
+        bank_splits = getattr(bank, "eval_splits", evaluate.DEFAULT_EVAL_SPLITS)
+        if isinstance(bank_splits, (str, bytes)) or not isinstance(
+            bank_splits, (tuple, list)
+        ):
+            raise TrainingError("banco inválido: eval_splits debe ser una lista")
+        bank_splits = tuple(bank_splits)
+        if not bank_splits:
+            raise TrainingError("banco inválido: eval_splits no puede estar vacío")
+        if "test" in bank_splits:
+            raise TrainingError(
+                "el banco incluye el split 'test' en eval_splits: reservado para T-17"
+            )
+        if any(item not in evaluate.EVAL_SPLITS for item in bank_splits):
+            raise TrainingError("banco inválido: eval_splits contiene un split desconocido")
+        resolved_eval_splits = bank_splits
     contract_payload, features_payload, thresholds_payload, ranking_payload = (
         _validate_inputs(contract_config, features_config, thresholds, ranking_config, taxonomy)
     )
@@ -414,7 +461,11 @@ def train_candidate(
     provisional["content_sha256"] = "0" * 64
     try:
         pre_outcome = evaluate.evaluate_bank(
-            bank, provisional, taxonomy, thresholds_payload
+            bank,
+            provisional,
+            taxonomy,
+            thresholds_payload,
+            splits=resolved_eval_splits,
         )
     except evaluate.EvaluationError as exc:
         raise TrainingError(str(exc)) from None
@@ -472,7 +523,13 @@ def train_candidate(
         )
 
     try:
-        outcome = evaluate.evaluate_bank(bank, artifact, taxonomy, thresholds_payload)
+        outcome = evaluate.evaluate_bank(
+            bank,
+            artifact,
+            taxonomy,
+            thresholds_payload,
+            splits=resolved_eval_splits,
+        )
     except evaluate.EvaluationError as exc:
         raise TrainingError(str(exc)) from None
     report = outcome.report

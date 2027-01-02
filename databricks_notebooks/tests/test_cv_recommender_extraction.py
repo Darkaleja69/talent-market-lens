@@ -388,6 +388,22 @@ def test_taxonomy_lookup_es_en_aliases_and_case_sensitive_tokens(tax):
     assert tax.lookup("r") == "R"
 
 
+def test_extraction_still_redacts_real_phones_and_ignores_job_id_exemption():
+    # The field_value_exemptions of the contract scanner never exempt CV text:
+    # extract.redact_pii still replaces 9-digit phone-like runs with [PHONE].
+    assert extract.redact_pii("Telefono de contacto 600123123.") == (
+        "Telefono de contacto [PHONE]."
+    )
+    assert extract.redact_pii("job_id 123456789") == "job_id [PHONE]"
+    assert extract.redact_pii("+34 600 111 222") == "[PHONE]"
+    assert extract.redact_pii("123 456 789") == "[PHONE]"
+    assert extract.redact_pii("ana@example.invalid") == "[EMAIL]"
+    redacted = extract.redact_pii("Experiencia con Python. Telefono 600123123.")
+    result = extract.extract_cv(redacted)
+    assert [skill.skill for skill in result.skills] == ["Python"]
+    assert "600123123" not in json.dumps(result.to_dict())
+
+
 # --- Extraction fixtures ---------------------------------------------------
 def test_extraction_es_cv_language_skills_and_unknown_rate(tax):
     text = _read_fixture("synthetic_cv_es.txt")

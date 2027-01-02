@@ -48,13 +48,14 @@ TODAY = datetime.date(2026, 12, 27)
 
 # Deterministic metrics of the real retrieval+ranking evaluation (eval_v2) on
 # the v1 fixture bank + fixture artifact (T-13).
+# Default evaluation (bank.eval_splits = calibration + validation, never test).
 EVAL_V2_METRICS = {
-    "recall_at_10": 0.966667,
-    "precision_at_5": 0.413333,
+    "recall_at_10": 0.95,
+    "precision_at_5": 0.42,
     "mrr": 1.0,
-    "ndcg_at_10": 0.896947,
-    "skill_coverage": 0.827586,
-    "unknown_skill_rate": 0.036364,
+    "ndcg_at_10": 0.862836,
+    "skill_coverage": 0.783505,
+    "unknown_skill_rate": 0.029126,
     "abstention_accuracy": 1.0,
     "determinism_ok": True,
 }
@@ -251,8 +252,9 @@ def test_train_candidate_logs_valid_versioned_artifact_and_report(
     assert result.report["evaluation_version"] == "eval_v2"
     assert "diagnostics" not in result.report
     assert "details" not in result.report
-    assert result.report["passed"] is True
-    assert result.report["failures"] == []
+    # Default calibration+validation misses skill_coverage >= 0.80 honestly.
+    assert result.report["passed"] is False
+    assert result.report["failures"] == ["skill_coverage=0.783505 < mínimo 0.8"]
     assert result.report["model_version"] == result.model_version
     assert result.report["data_date"] == TRAIN_DATA_DATE
     assert schema.MODEL_VERSION_RE.fullmatch(result.model_version)
@@ -1140,6 +1142,12 @@ def test_cli_validate_eval_and_convergence_versions_without_mlflow(capsys):
             str(BANK_DIR),
             "--artifact",
             str(ARTIFACT_FIXTURE),
+            "--split",
+            "calibration",
+            "--split",
+            "validation",
+            "--split",
+            "test",
             "--require-thresholds",
         ]
     ) == 0

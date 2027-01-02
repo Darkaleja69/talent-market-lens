@@ -9,6 +9,7 @@ split, leakage, bank).
 import ast
 import builtins
 import copy
+import dataclasses
 import datetime
 import hashlib
 import json
@@ -37,6 +38,7 @@ from cv_recommender import (  # noqa: E402
     salary,
     schema,
     taxonomy,
+    training,
 )
 from cv_recommender.extract import extract_cv, redact_pii  # noqa: E402
 
@@ -79,7 +81,33 @@ BASELINE_METRICS = {
 # ``thresholds_v1.json`` and in the fixture artifact ``gate_metrics``. Since
 # T-13 the default evaluation uses the real retrieval+ranking path
 # (``evaluation_version="eval_v2"``), whose deterministic fixture values are:
+# Default evaluation (bank.eval_splits = calibration + validation, never test).
 EVAL_V2_METRICS = {
+    "recall_at_10": 0.95,
+    "precision_at_5": 0.42,
+    "mrr": 1.0,
+    "ndcg_at_10": 0.862836,
+    "skill_coverage": 0.783505,
+    "unknown_skill_rate": 0.029126,
+    "abstention_accuracy": 1.0,
+    "determinism_ok": True,
+}
+EVAL_V2_HOLDOUT_METRICS = {
+    "queries": 11,
+    "queries_total": 15,
+    "queries_skipped_no_relevant": 1,
+    "abstained_queries": 0,
+    "leakage_free": True,
+    "origin_excluded": True,
+    "ranking_depth": 50,
+    "recall_at_10": 0.775058,
+    "precision_at_5": 0.509091,
+    "mrr": 0.75303,
+    "ndcg_at_10": 0.678262,
+    "hidden_skill_recovery_at_5": 0.818182,
+}
+# Explicit evaluation of all three splits (kept for CLI --split regressions).
+EVAL_V2_ALL_SPLITS_METRICS = {
     "recall_at_10": 0.966667,
     "precision_at_5": 0.413333,
     "mrr": 1.0,
@@ -88,20 +116,6 @@ EVAL_V2_METRICS = {
     "unknown_skill_rate": 0.036364,
     "abstention_accuracy": 1.0,
     "determinism_ok": True,
-}
-EVAL_V2_HOLDOUT_METRICS = {
-    "queries": 14,
-    "queries_total": 15,
-    "queries_skipped_no_relevant": 1,
-    "abstained_queries": 0,
-    "leakage_free": True,
-    "origin_excluded": True,
-    "ranking_depth": 50,
-    "recall_at_10": 0.801832,
-    "precision_at_5": 0.514286,
-    "mrr": 0.716667,
-    "ndcg_at_10": 0.660778,
-    "hidden_skill_recovery_at_5": 0.857143,
 }
 HOLDOUT_SEED = 20261227
 HOLDOUT_DIGEST = "5cbe05ccdf9c6e68c37870d5c14cbd144e99bd0b2e8debbebdb5bf407113b3e1"
@@ -784,9 +798,9 @@ def test_synthetic_bank_loader_only_loads_manifest_cases(manifest_raw, tmp_path)
 
 def test_synthetic_bank_abstention_and_unknown_rates(outcome):
     details = outcome.details
-    assert details["cases_total"] == 19
-    assert details["cases_signal"] == 15
-    assert details["cases_ood"] == 2
+    assert details["cases_total"] == 13
+    assert details["cases_signal"] == 10
+    assert details["cases_ood"] == 1
     assert details["cases_no_signal"] == 2
     for record in details["cases"]:
         if record["kind"] == "signal":
@@ -807,15 +821,15 @@ def test_synthetic_bank_abstention_and_unknown_rates(outcome):
             assert record["candidate_count"] == 0
             assert record["unknown_rate"] == 0.0
     assert details["abstention"] == {
-        "correct": 19,
-        "total": 19,
-        "abstained": 4,
-        "abstention_rate": pytest.approx(4 / 19, abs=1e-6),
+        "correct": 13,
+        "total": 13,
+        "abstained": 3,
+        "abstention_rate": pytest.approx(3 / 13, abs=1e-6),
     }
     assert outcome.report["metrics"]["abstention_accuracy"] == 1.0
-    assert details["unknown"] == {"unknown_count": 6, "candidate_count": 165}
+    assert details["unknown"] == {"unknown_count": 3, "candidate_count": 103}
     assert outcome.report["metrics"]["unknown_skill_rate"] == pytest.approx(
-        6 / 165, abs=1e-6
+        3 / 103, abs=1e-6
     )
 
 
@@ -959,22 +973,22 @@ def test_holdout_queries_are_aggregated_with_bank_queries(
 ):
     details = outcome.details
     queries = details["queries"]
-    assert len(queries) == details["retrieval_queries"] == 30
+    assert len(queries) == details["retrieval_queries"] == 22
     bank_queries = [query for query in queries if query["source"] == "bank"]
     holdout_queries = [query for query in queries if query["source"] == "holdout"]
-    assert len(bank_queries) == details["signal_queries"] == 15
-    assert len(holdout_queries) == details["holdout_queries"] == 15
-    assert len({query["query_id"] for query in queries}) == 30
+    assert len(bank_queries) == details["signal_queries"] == 10
+    assert len(holdout_queries) == details["holdout_queries"] == 12
+    assert len({query["query_id"] for query in queries}) == 22
     holdout = details["holdout"]
     assert holdout["seed"] == HOLDOUT_SEED
     assert holdout["leakage_free"] is True and holdout["origin_excluded"] is True
     assert holdout["queries_generated"] == 15
-    assert holdout["queries_selected"] == 15
-    assert holdout["queries_evaluated"] == 14
+    assert holdout["queries_selected"] == 12
+    assert holdout["queries_evaluated"] == 11
     assert holdout["queries_skipped_no_relevant"] == 1
     assert holdout["abstained_queries"] == 0
     holdout_records = holdout["queries"]
-    assert len(holdout_records) == 15
+    assert len(holdout_records) == 12
     profile_by_job = {profile.job_id: profile for profile in profiles}
     for record in holdout_records:
         assert record["origin_excluded"] is True
@@ -996,10 +1010,10 @@ def test_holdout_queries_are_aggregated_with_bank_queries(
             assert record["abstained"] is False
     # Holdout metrics are reported separately (never mixed into gated metrics).
     report_holdout = outcome.report["holdout_metrics"]
-    assert report_holdout["queries"] == 14
+    assert report_holdout["queries"] == 11
     assert report_holdout["leakage_free"] is True
-    assert report_holdout["hidden_skill_recovery_at_5"] == pytest.approx(0.857143, abs=1e-6)
-    assert report_holdout["recall_at_10"] == pytest.approx(0.801832, abs=1e-6)
+    assert report_holdout["hidden_skill_recovery_at_5"] == pytest.approx(0.818182, abs=1e-6)
+    assert report_holdout["recall_at_10"] == pytest.approx(0.775058, abs=1e-6)
     for name in ("recall_at_10", "precision_at_5", "mrr", "ndcg_at_10"):
         values = [
             query["metrics"][name]
@@ -1026,16 +1040,16 @@ def test_metrics_evaluation_aggregation_matches_per_query_values(outcome):
     assert report["metrics"]["determinism_ok"] is True
     assert details["determinism"] == {"runs": 2, "identical": True}
     assert details["evaluation_version"] == evaluate.EVALUATION_VERSION == "eval_v2"
-    assert details["cases_total"] == 19
-    assert details["retrieval_queries"] == 30
-    assert details["skill_coverage"]["covered"] == 120
-    assert details["skill_coverage"]["total"] == 145
+    assert details["cases_total"] == 13
+    assert details["retrieval_queries"] == 22
+    assert details["skill_coverage"]["covered"] == 76
+    assert details["skill_coverage"]["total"] == 97
     assert details["skill_coverage"]["indexable_skills"] == 40
-    assert report["metrics"]["skill_coverage"] == pytest.approx(120 / 145, abs=1e-6)
+    assert report["metrics"]["skill_coverage"] == pytest.approx(76 / 97, abs=1e-6)
     bank_queries = [
         query for query in details["queries"] if query["source"] == "bank"
     ]
-    assert len(bank_queries) == 15
+    assert len(bank_queries) == 10
     for name in ("recall_at_10", "precision_at_5", "mrr", "ndcg_at_10"):
         mean_value = sum(query["metrics"][name] for query in bank_queries) / len(
             bank_queries
@@ -1055,7 +1069,7 @@ def test_metrics_evaluation_aggregation_matches_per_query_values(outcome):
     ]
     assert graded_queries
     assert report["metrics"]["abstention_accuracy"] == 1.0
-    assert report["metrics"]["unknown_skill_rate"] == pytest.approx(6 / 165, abs=1e-6)
+    assert report["metrics"]["unknown_skill_rate"] == pytest.approx(3 / 103, abs=1e-6)
 
 
 def test_metrics_evaluation_report_is_schema_valid_and_baseline_metrics(
@@ -1071,8 +1085,9 @@ def test_metrics_evaluation_report_is_schema_valid_and_baseline_metrics(
     assert report["data_date"] == artifact["data_date"]
     assert report["bank_version"] == bank.bank_version == "synthetic_cvs_v1"
     assert report["thresholds_version"] == "thresholds_v1"
-    assert report["passed"] is True
-    assert report["failures"] == []
+    # Default calibration+validation honestly misses skill_coverage >= 0.80.
+    assert report["passed"] is False
+    assert report["failures"] == ["skill_coverage=0.783505 < mínimo 0.8"]
     metrics = report["metrics"]
     assert set(metrics) == EVAL_METRIC_KEYS
     assert metrics["determinism_ok"] is True
@@ -1299,7 +1314,9 @@ def test_metrics_core_evaluation_is_offline_and_numpy_free(
         patch.setattr(builtins, "open", blocked_io)
         patch.setattr(Path, "read_text", blocked_io)
         patch.setattr(Path, "write_text", blocked_io)
-        outcome = evaluate.evaluate_bank(bank, artifact, tax, thresholds_config)
+        outcome = evaluate.evaluate_bank(
+            bank, artifact, tax, thresholds_config, splits=["validation"]
+        )
     assert outcome.report["passed"] is True
     assert outcome.report["metrics"]["determinism_ok"] is True
 
@@ -1319,6 +1336,8 @@ def test_metrics_core_evaluation_is_offline_and_numpy_free(
                 str(BANK_DIR),
                 "--artifact",
                 str(ARTIFACT_FIXTURE),
+                "--split",
+                "validation",
                 "--require-thresholds",
             ]
         )
@@ -1342,6 +1361,12 @@ def test_threshold_cli_eval_returns_zero_with_fixture_artifact(tmp_path):
             str(BANK_DIR),
             "--artifact",
             str(ARTIFACT_FIXTURE),
+            "--split",
+            "calibration",
+            "--split",
+            "validation",
+            "--split",
+            "test",
             "--require-thresholds",
             "--report",
             str(report_path),
@@ -1361,7 +1386,7 @@ def test_threshold_cli_eval_returns_zero_with_fixture_artifact(tmp_path):
     assert schema.validate_eval_report(report) == []
     assert report["passed"] is True
     assert report["failures"] == []
-    for key, value in EVAL_V2_METRICS.items():
+    for key, value in EVAL_V2_ALL_SPLITS_METRICS.items():
         if key == "determinism_ok":
             assert report["metrics"][key] is True
         else:
@@ -1460,6 +1485,12 @@ def test_threshold_cli_eval_report_is_schema_valid_and_deterministic(
                 str(BANK_DIR),
                 "--artifact",
                 str(ARTIFACT_FIXTURE),
+                "--split",
+                "calibration",
+                "--split",
+                "validation",
+                "--split",
+                "test",
                 "--require-thresholds",
                 "--report",
                 str(path),
@@ -1471,7 +1502,9 @@ def test_threshold_cli_eval_report_is_schema_valid_and_deterministic(
     assert first_bytes == second_path.read_bytes()
     report = contract.loads_strict(first_bytes.decode("utf-8"))
     assert schema.validate_eval_report(report) == []
-    expected = evaluate.evaluate_bank(bank, artifact, tax, thresholds_config).report
+    expected = evaluate.evaluate_bank(
+        bank, artifact, tax, thresholds_config, splits=list(evaluate.EVAL_SPLITS)
+    ).report
     assert report == expected
     assert first_bytes.endswith(b"\n")
     assert b"\r" not in first_bytes
@@ -1605,8 +1638,8 @@ def test_eval_leakage_holdout_origin_is_never_indexed(artifact, tax, profiles, b
     assert holdout["leakage_free"] is True
     assert holdout["origin_excluded"] is True
     assert holdout["queries_generated"] == 15
-    assert holdout["queries_evaluated"] == 14
-    assert len(holdout["queries"]) == 15
+    assert holdout["queries_evaluated"] == 11
+    assert len(holdout["queries"]) == 12
     assert all(record["origin_excluded"] is True for record in holdout["queries"])
     assert all(record["origin_in_ranking"] is False for record in holdout["queries"])
     assert outcome.report["holdout_metrics"]["leakage_free"] is True
@@ -1684,7 +1717,10 @@ def test_eval_split_filter_changes_query_set_and_report(artifact, tax, bank, out
         "validation": 6,
         "test": 6,
     }
-    assert outcome.details["splits"]["selected"] == list(evaluate.EVAL_SPLITS)
+    assert outcome.details["splits"]["selected"] == list(
+        evaluate.DEFAULT_EVAL_SPLITS
+    )
+    assert outcome.details["splits"]["selected"] == ["calibration", "validation"]
     validation = evaluate.evaluate_bank(bank, artifact, tax, None, splits=["validation"])
     details = validation.details
     assert details["splits"]["selected"] == ["validation"]
@@ -1725,15 +1761,15 @@ def test_eval_segment_filter_narrows_bank_cases_and_drops_holdout(artifact, tax,
     )
     details = es_only.details
     assert details["segments"] == {"language": "es"}
-    assert details["cases_total"] == 9
-    assert details["cases_signal"] == 7
+    assert details["cases_total"] == 5
+    assert details["cases_signal"] == 4
     assert all(record["language"] == "es" for record in details["cases"])
     assert details["holdout_queries"] == 0
     assert details["holdout"]["queries"] == []
     assert es_only.report["holdout_metrics"]["queries"] == 0
     assert es_only.report["holdout_metrics"]["leakage_free"] is True
     assert sorted(es_only.report["segment_metrics"]["language"]) == ["es"]
-    assert es_only.report["segment_metrics"]["language"]["es"]["n"] == 7
+    assert es_only.report["segment_metrics"]["language"]["es"]["n"] == 4
     assert schema.validate_eval_report(es_only.report) == []
     # A selection without signal queries is rejected explicitly.
     with pytest.raises(evaluate.EvaluationError):
@@ -1793,12 +1829,12 @@ def test_eval_diagnostics_block_per_query_and_report(artifact, tax, bank, outcom
     assert schema.validate_eval_report(report) == []
     block = report["diagnostics"]
     assert block["evaluation_version"] == "eval_v2"
-    assert block["queries_total"] == 30
-    assert block["bank_queries"] == 15
-    assert block["holdout_queries"] == 15
+    assert block["queries_total"] == 22
+    assert block["bank_queries"] == 10
+    assert block["holdout_queries"] == 12
     records = block["queries"]
-    assert len(records) == 30
-    assert len({record["query_id"] for record in records}) == 30
+    assert len(records) == 22
+    assert len({record["query_id"] for record in records}) == 22
     failed = [record for record in records if record["failure_reason"] is not None]
     assert block["failed_queries"] == len(failed) > 0
     assert sum(block["failure_counts"].values()) == block["failed_queries"]
@@ -1847,7 +1883,7 @@ def test_eval_diagnostics_block_per_query_and_report(artifact, tax, bank, outcom
             assert record["relevant_total"] > 0
     bank_records = [record for record in records if record["source"] == "bank"]
     holdout_records = [record for record in records if record["source"] == "holdout"]
-    assert len(bank_records) == 15 and len(holdout_records) == 15
+    assert len(bank_records) == 10 and len(holdout_records) == 12
     assert all(record["segment"] is not None for record in bank_records)
     assert all(record["segment"] is None for record in holdout_records)
     assert all(record["relevant_by_country"] is not None for record in bank_records)
@@ -1861,7 +1897,7 @@ def test_eval_diagnostics_block_per_query_and_report(artifact, tax, bank, outcom
     assert _canonical(diagnosed.details["diagnostics"]) == _canonical(block)
 
 
-def test_eval_uses_real_retrieval_ranking_path(artifact, tax, bank, outcome):
+def test_eval_uses_real_retrieval_ranking_path(artifact, tax, bank):
     assert evaluate.EVALUATION_VERSION == "eval_v2"
     assert not hasattr(evaluate, "rank_offers")
     case = next(case for case in bank.cases if case.case_id == "de-es")
@@ -1899,9 +1935,12 @@ def test_eval_uses_real_retrieval_ranking_path(artifact, tax, bank, outcome):
         "mrr": evaluate.reciprocal_rank(ranked_ids, relevant_ids),
         "ndcg_at_10": evaluate.ndcg_at_k(ranked_ids, relevance, evaluate.NDCG_K),
     }
+    full_outcome = evaluate.evaluate_bank(
+        bank, artifact, tax, None, splits=list(evaluate.EVAL_SPLITS)
+    )
     recorded = next(
         record
-        for record in outcome.details["queries"]
+        for record in full_outcome.details["queries"]
         if record["query_id"] == f"case:{case.case_id}"
     )
     for name in evaluate.SEGMENT_METRIC_KEYS:
@@ -2209,7 +2248,7 @@ def test_cli_eval_split_and_diagnostics_options(tmp_path, capsys):
     captured = capsys.readouterr()
     assert rc == 0
     assert "Selección: segmentos=language=es" in captured.out
-    assert "Diagnóstico: consultas=7, banco=7, holdout=0" in captured.out
+    assert "Diagnóstico: consultas=4, banco=4, holdout=0" in captured.out
 
 
 def test_cli_eval_split_thresholds_and_errors(tmp_path, capsys):
@@ -2638,6 +2677,622 @@ def test_real_notebook_trainer_isolation_and_audit_helpers_structure():
     assert "dbutils.notebook.exit(json.dumps(summary" in last_cell
     assert 'if key != "files"' in last_cell
     assert "print(json.dumps(_printable" in last_cell
+
+
+def test_eval_bank_manifest_allowlist_eval_splits_and_jsonl_loader(
+    tmp_path, manifest_raw, bank, artifact, tax
+):
+    assert bank.eval_splits == evaluate.DEFAULT_EVAL_SPLITS == (
+        "calibration",
+        "validation",
+    )
+    assert bank.relevance_rule is None
+    signal_case = next(
+        case for case in manifest_raw["cases"] if case["case_id"] == "de-en"
+    )
+    no_signal_case = next(
+        case for case in manifest_raw["cases"] if case["kind"] == "no_signal"
+    )
+    # Unknown manifest keys and bad eval_splits/relevance values are rejected.
+    for key, value in (
+        ("extra", 1),
+        ("eval_splits", []),
+        ("eval_splits", ["validation", "validation"]),
+        ("eval_splits", ["holdout"]),
+        ("eval_splits", ["test"]),
+        ("eval_splits", ["calibration", "test"]),
+        ("eval_splits", ["validation", "test"]),
+        ("eval_splits", "validation"),
+        ("relevance_rule", "unknown_rule"),
+        ("relevance_rule", 3),
+        ("cvs_file", "../evil.jsonl"),
+        ("cvs_file", "cvs.txt"),
+        ("cvs_file", "sub/cvs.jsonl"),
+        ("taxonomy_version", ""),
+        ("taxonomy_version", "v2\nv3"),
+        ("generator_version", 4),
+        ("split_counts", {"unknown": 1}),
+        ("split_counts", {"calibration": -1}),
+        ("split_counts", {"calibration": True}),
+        ("split_counts", "3"),
+    ):
+        payload = copy.deepcopy(manifest_raw)
+        payload[key] = value
+        assert evaluate.validate_bank_manifest(payload), (key, value)
+    for bad_splits in (["test"], ["calibration", "test"], ["validation", "test"]):
+        bad_payload = copy.deepcopy(manifest_raw)
+        bad_payload["eval_splits"] = bad_splits
+        errors = evaluate.validate_bank_manifest(bad_payload)
+        assert any(
+            "test" in error and "reservado" in error for error in errors
+        ), (bad_splits, errors)
+    optional_keys = {
+        "eval_splits": ["calibration", "validation"],
+        "relevance_rule": "skills_role_bounded_v1",
+        "taxonomy_version": "v2",
+        "cvs_file": "cvs.jsonl",
+        "generator_version": "synthetic_cvs_v2_generator_v1",
+        "split_counts": {"calibration": 1, "validation": 1},
+    }
+    payload = copy.deepcopy(manifest_raw)
+    payload.update(optional_keys)
+    for case in payload["cases"]:
+        case.pop("file", None)
+        case["id"] = case.pop("case_id")
+        case["expected_abstention"] = case.pop("expect_abstention")
+        case.pop("kind", None)
+    assert evaluate.validate_bank_manifest(payload) == []
+    # Case aliases are mutually exclusive.
+    ambiguous = copy.deepcopy(payload)
+    ambiguous["cases"][0]["case_id"] = ambiguous["cases"][0]["id"]
+    assert evaluate.validate_bank_manifest(ambiguous)
+    ambiguous = copy.deepcopy(payload)
+    ambiguous["cases"][0]["expect_abstention"] = False
+    assert evaluate.validate_bank_manifest(ambiguous)
+
+    directory = tmp_path / "jsonl-bank"
+    directory.mkdir()
+    directory_payload = copy.deepcopy(payload)
+    directory_payload["cases"] = [
+        copy.deepcopy(next(item for item in payload["cases"] if item["id"] == signal_case["case_id"])),
+        copy.deepcopy(next(item for item in payload["cases"] if item["id"] == no_signal_case["case_id"])),
+    ]
+    for item in directory_payload["cases"]:
+        item["split"] = "validation"
+    directory_payload["eval_splits"] = ["validation"]
+    (directory / "cvs.jsonl").write_text(
+        json.dumps(
+            {"id": signal_case["case_id"], "content": (BANK_DIR / signal_case["file"]).read_text(encoding="utf-8")},
+            ensure_ascii=False,
+        )
+        + "\n"
+        + json.dumps(
+            {"id": no_signal_case["case_id"], "content": (BANK_DIR / no_signal_case["file"]).read_text(encoding="utf-8")},
+            ensure_ascii=False,
+        )
+        + "\n",
+        encoding="utf-8",
+    )
+    _write_json(directory / "manifest.json", directory_payload)
+    loaded = evaluate.load_bank(directory)
+    assert loaded.eval_splits == ("validation",)
+    assert loaded.relevance_rule == "skills_role_bounded_v1"
+    assert [case.case_id for case in loaded.cases] == [
+        signal_case["case_id"],
+        no_signal_case["case_id"],
+    ]
+    assert loaded.cases[0].kind == "signal"
+    assert loaded.cases[0].expect_abstention is False
+    assert loaded.cases[0].file == "cvs.jsonl"
+    assert loaded.cases[1].kind == "ood"  # derived from expected_abstention true
+    assert loaded.cases[1].expect_abstention is True
+    assert loaded.cases[0].text == (BANK_DIR / signal_case["file"]).read_text(
+        encoding="utf-8"
+    )
+    # The loaded eval_splits is honoured by the default evaluation selection.
+    outcome = evaluate.evaluate_bank(loaded, artifact, tax, None)
+    assert outcome.details["splits"]["selected"] == ["validation"]
+    # Missing CV, duplicate id, empty/malformed/extra-key JSONL lines fail clearly.
+    good_lines = (directory / "cvs.jsonl").read_text(encoding="utf-8")
+    (directory / "cvs.jsonl").write_text("", encoding="utf-8")
+    with pytest.raises(evaluate.EvaluationError):
+        evaluate.load_bank(directory)
+    (directory / "cvs.jsonl").write_text(
+        good_lines + good_lines.splitlines()[0] + "\n", encoding="utf-8"
+    )
+    with pytest.raises(evaluate.EvaluationError) as excinfo:
+        evaluate.load_bank(directory)
+    assert "duplicado" in str(excinfo.value)
+    for bad_text in ("{not json}\n", "\n", '{"id": "x"}\n', '{"id": "x", "content": "y"}\n'):
+        (directory / "cvs.jsonl").write_text(bad_text, encoding="utf-8")
+        with pytest.raises(evaluate.EvaluationError):
+            evaluate.load_bank(directory)
+    # v1 .txt files keep working; _BANK_FILE_RE accepts .txt and .jsonl only.
+    assert evaluate._BANK_FILE_RE.match("cv-ae-en.txt")
+    assert evaluate._BANK_FILE_RE.match("cvs.jsonl")
+    assert not evaluate._BANK_FILE_RE.match("../cvs.jsonl")
+    assert not evaluate._BANK_FILE_RE.match("cvs.md")
+
+
+def test_eval_bank_manifest_rejects_null_or_empty_case_id_and_id(manifest_raw):
+    for field_name in ("case_id", "id"):
+        for bad_value, fragment in ((None, "nulo"), ("", "vacío")):
+            payload = copy.deepcopy(manifest_raw)
+            if field_name == "id":
+                payload["cvs_file"] = "cvs.jsonl"
+                for case in payload["cases"]:
+                    case.pop("file", None)
+                    case["id"] = case.pop("case_id")
+                    case["expected_abstention"] = case.pop("expect_abstention")
+            payload["cases"][0][field_name] = bad_value
+            errors = evaluate.validate_bank_manifest(payload)
+            assert errors, (field_name, bad_value)
+            assert any(
+                "case_id" in error and fragment in error for error in errors
+            ), (field_name, bad_value, errors)
+    # load_bank also rejects a v1 manifest with a null case_id.
+    payload = copy.deepcopy(manifest_raw)
+    payload["cases"][0]["case_id"] = None
+    assert any(
+        "case_id" in error and "nulo" in error
+        for error in evaluate.validate_bank_manifest(payload)
+    )
+
+
+def test_eval_bilingual_case_keeps_segment_and_ranks_without_language(
+    artifact, tax, monkeypatch
+):
+    text = (
+        "Experiencia profesional con Python y SQL para proyectos de datos. "
+        "Professional experience with Python and SQL and English."
+    )
+    extraction = extract_cv(text, tax)
+    assert extraction.language in ("es", "en")
+    case = evaluate.BankCase(
+        case_id="bilingual-01",
+        file="cvs.jsonl",
+        language="bilingual",
+        kind="signal",
+        expected_role="Data Engineer",
+        expected_skills=tuple(sorted(extraction.skill_names)),
+        expected_country="Spain",
+        expect_abstention=False,
+        text=text,
+        split="validation",
+        style="mixed",
+        expected_seniority="Senior",
+        years_experience=5.0,
+    )
+    sub_bank = evaluate.SyntheticBank(
+        bank_version="synthetic_cvs_v2",
+        holdout_seed=7,
+        cases=(case,),
+        eval_splits=("validation",),
+    )
+    captured_queries = []
+    real_rank = evaluate._rank_with_context
+
+    def capturing_rank(context, query, *, offers=None):
+        captured_queries.append(copy.deepcopy(query))
+        return real_rank(context, query, offers=offers)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(evaluate, "_rank_with_context", capturing_rank)
+        outcome = evaluate.evaluate_bank(sub_bank, artifact, tax, None, diagnostics=True)
+    assert schema.validate_eval_report(outcome.report) == []
+    assert captured_queries
+    assert all(query["language"] is None for query in captured_queries)
+    assert outcome.details["cases"][0]["language"] == "bilingual"
+    assert outcome.details["queries"][0]["segment"]["language"] == "bilingual"
+    assert outcome.report["segment_metrics"]["language"]["bilingual"]["n"] == 1
+    # schema keeps CvQuery languages to es/en (bilingual is a bank-only label).
+    assert schema.LANGUAGES == ("es", "en")
+    assert evaluate.BANK_LANGUAGES == ("es", "en", "bilingual")
+
+
+def test_eval_relevance_rule_is_bounded_and_v1_rule_unchanged():
+    profiles = []
+    for index in range(30):
+        profiles.append(
+            schema.OfferProfile(
+                job_id=f"offer-{index:03d}",
+                role_category="Data Engineer",
+                skills=("Python",),
+                country="Spain" if index < 10 else "Netherlands",
+                seniority="Senior",
+            )
+        )
+    case = evaluate.BankCase(
+        case_id="relevance-case",
+        file="cvs.jsonl",
+        language="en",
+        kind="signal",
+        expected_role="Data Engineer",
+        expected_skills=("Python", "SQL"),
+        expected_country="Spain",
+        expect_abstention=False,
+        text="Python SQL",
+    )
+    # v1 rule (no relevance_rule) is unchanged: all role offers, country graded.
+    v1_grades, grade1, grade2, same_country = evaluate.case_relevance(
+        profiles, case, None
+    )
+    assert len(v1_grades) == 30
+    assert (grade1, grade2, same_country) == (20, 10, 10)
+    assert sum(1 for grade in v1_grades.values() if grade == 2) == 10
+    # Bounded rule: role + >=1 shared skill, grade 2 for same country or >=2
+    # shared skills, cut deterministically to the top RELEVANCE_MAX.
+    assert evaluate.RELEVANCE_MAX == 20
+    bounded, grade1, grade2, same_country = evaluate.case_relevance(
+        profiles, case, "skills_role_bounded_v1"
+    )
+    assert len(bounded) == evaluate.RELEVANCE_MAX == 20
+    assert (grade1, grade2, same_country) == (10, 10, 10)
+    expected_ids = [
+        f"offer-{index:03d}" for index in range(10)
+    ] + [f"offer-{index:03d}" for index in range(10, 20)]
+    assert list(bounded) == sorted(expected_ids)
+    assert all(bounded[job_id] == 2 for job_id in expected_ids[:10])
+    assert all(bounded[job_id] == 1 for job_id in expected_ids[10:])
+    # Order independent and deterministic.
+    reversed_grades, *_ = evaluate.case_relevance(
+        list(reversed(profiles)), case, "skills_role_bounded_v1"
+    )
+    assert reversed_grades == bounded
+    # No shared skill -> no relevant offers; empty expected_skills falls back to role.
+    no_shared = dataclasses.replace(case, expected_skills=("Kotlin",))
+    assert evaluate.case_relevance(profiles, no_shared, "skills_role_bounded_v1")[0] == {}
+    fallback = dataclasses.replace(case, expected_skills=())
+    fallback_grades, fallback_g1, fallback_g2, _ = evaluate.case_relevance(
+        profiles, fallback, "skills_role_bounded_v1"
+    )
+    assert len(fallback_grades) == 20
+    assert (fallback_g1, fallback_g2) == (10, 10)
+    # >=2 shared expected skills grades 2 even in another country.
+    two_skill_profiles = [
+        schema.OfferProfile(
+            job_id="multi-01",
+            role_category="Data Engineer",
+            skills=("Python", "SQL"),
+            country="Netherlands",
+        ),
+        schema.OfferProfile(
+            job_id="multi-02",
+            role_category="Data Engineer",
+            skills=("Python",),
+            country="Netherlands",
+        ),
+    ]
+    two_skill_case = dataclasses.replace(
+        case, expected_skills=("Python", "SQL"), expected_country="Spain"
+    )
+    grades, g1, g2, same = evaluate.case_relevance(
+        two_skill_profiles, two_skill_case, "skills_role_bounded_v1"
+    )
+    assert grades == {"multi-01": 2, "multi-02": 1}
+    assert (g1, g2, same) == (1, 1, 0)
+
+
+def test_eval_small_index_skips_no_relevant_and_training_reserves_test(
+    bank, artifact, tax, thresholds_config, offers
+):
+    good_text = "Python SQL"
+    good_extraction = extract_cv(good_text, tax)
+    good_case = evaluate.BankCase(
+        case_id="good-case",
+        file="cvs.jsonl",
+        language="en",
+        kind="signal",
+        expected_role="Data Engineer",
+        expected_skills=tuple(sorted(good_extraction.skill_names)),
+        expected_country="Spain",
+        expect_abstention=False,
+        text=good_text,
+        split="validation",
+    )
+    skipped_case = evaluate.BankCase(
+        case_id="skipped-case",
+        file="cvs.jsonl",
+        language="en",
+        kind="signal",
+        expected_role="Data Engineer",
+        expected_skills=("Design Thinking",),
+        expected_country="Spain",
+        expect_abstention=False,
+        text="Design Thinking",
+        split="validation",
+    )
+    two_bank = evaluate.SyntheticBank(
+        bank_version="tmp_bank",
+        holdout_seed=bank.holdout_seed,
+        cases=(good_case, skipped_case),
+        eval_splits=("validation",),
+        relevance_rule="skills_role_bounded_v1",
+    )
+    outcome = evaluate.evaluate_bank(two_bank, artifact, tax, None, diagnostics=True)
+    details = outcome.details
+    assert details["cases_total"] == 2
+    assert details["cases_signal"] == 2
+    assert details["signal_queries"] == 1
+    assert details["skipped_no_relevant"] == {"bank": 1, "holdout": 1}
+    assert details["holdout_queries"] == 9
+    bank_queries = [
+        query for query in details["queries"] if query["source"] == "bank"
+    ]
+    assert [query["query_id"] for query in bank_queries] == ["case:good-case"]
+    assert schema.validate_eval_report(outcome.report) == []
+    assert outcome.report["metrics"]["determinism_ok"] is True
+    assert outcome.report["segment_metrics"]["role"].get("Data Engineer")["n"] == 1
+    only_skipped = dataclasses.replace(two_bank, cases=(skipped_case,))
+    with pytest.raises(evaluate.EvaluationError) as excinfo:
+        evaluate.evaluate_bank(only_skipped, artifact, tax, None)
+    assert "no hay consultas de señal" in str(excinfo.value)
+
+    # training.train_candidate: default eval_splits uses bank.eval_splits;
+    # explicit eval_splits works and never allows test.
+    train_base = dict(
+        contract_config=contract.load_config(PACKAGE_DIR),
+        features_config=features.load_features_config(CONFIG_DIR),
+        thresholds=thresholds_config,
+        ranking_config=training.load_ranking_config(CONFIG_DIR),
+        data_date="2026-12-16",
+        git_commit="1a2b3c4",
+        trained_at="2026-12-16T02:30:00Z",
+        backend="pure",
+        today=TODAY,
+    )
+    for bad_splits in (
+        ["test"],
+        ["calibration", "validation", "test"],
+        ["unknown"],
+        [],
+        "validation",
+        (item for item in ["validation"]),
+    ):
+        with pytest.raises(training.TrainingError):
+            training.train_candidate(
+                offers, bank, tax, eval_splits=bad_splits, **train_base
+            )
+    validation_bank = dataclasses.replace(bank, eval_splits=("validation",))
+    default_result = training.train_candidate(offers, validation_bank, tax, **train_base)
+    explicit_result = training.train_candidate(
+        offers, bank, tax, eval_splits=["validation"], **train_base
+    )
+    assert default_result.report["metrics"] == explicit_result.report["metrics"]
+    assert default_result.report["metrics"]["recall_at_10"] == pytest.approx(
+        0.9, abs=1e-6
+    )
+    assert default_result.report["metrics"]["skill_coverage"] == pytest.approx(
+        0.88, abs=1e-6
+    )
+    assert default_result.report["passed"] is True
+    # Default on the v1 bank (no eval_splits in manifest) = calibration+validation.
+    default_two_splits = training.train_candidate(offers, bank, tax, **train_base)
+    expected_eval = evaluate.evaluate_bank(
+        bank,
+        default_two_splits.artifact,
+        tax,
+        thresholds_config,
+        splits=["calibration", "validation"],
+    ).report
+    assert default_two_splits.report["metrics"] == expected_eval["metrics"]
+    assert "test" not in default_two_splits.report.get("details", {})
+    # A bank whose eval_splits includes test is rejected by default by the
+    # evaluator and by training; only an explicit splits=... (CLI --split test)
+    # may evaluate the reserved split.
+    test_bank = dataclasses.replace(bank, eval_splits=("calibration", "test"))
+    with pytest.raises(evaluate.EvaluationError) as eval_excinfo:
+        evaluate.evaluate_bank(test_bank, artifact, tax, None)
+    assert "test" in str(eval_excinfo.value) and "reservado" in str(eval_excinfo.value)
+    with pytest.raises(training.TrainingError) as excinfo:
+        training.train_candidate(offers, test_bank, tax, **train_base)
+    assert "test" in str(excinfo.value)
+    test_only = dataclasses.replace(bank, eval_splits=("test",))
+    with pytest.raises(evaluate.EvaluationError):
+        evaluate.evaluate_bank(test_only, artifact, tax, None)
+    assert evaluate.evaluate_bank(
+        test_bank, artifact, tax, None, splits=["test"]
+    ).report["passed"] is True
+
+
+def test_real_notebook_bank_v2_eval_splits_and_corpus_policy_structure():
+    """AST guard for the T-14 notebook wiring.
+
+    Fixes bank_dir=synthetic_cvs_v2, the eval_splits widget default
+    (calibration,validation) and its test/unknown rejection, the corpus policy
+    calls (select_offers/apply_salary_plausibility/load_corpus_policy), the
+    candidate multiplier limit and that eval_splits reaches build_and_publish
+    without ever evaluating the reserved test split by default.
+    """
+    notebook = json.loads(
+        (NOTEBOOKS_DIR / "cv_recommender_build.ipynb").read_text(encoding="utf-8")
+    )
+    code_cells = [
+        "".join(cell.get("source", []))
+        for cell in notebook["cells"]
+        if cell.get("cell_type") == "code"
+    ]
+    for cell in code_cells:
+        compile(cell, "notebook-cell", "exec")
+    tree = ast.parse("\n".join(code_cells))
+    run_build = next(
+        node
+        for node in tree.body
+        if isinstance(node, ast.FunctionDef) and node.name == "_run_build"
+    )
+    # bank_dir points to the v2 fixture bank.
+    bank_assign = next(
+        node
+        for node in ast.walk(run_build)
+        if isinstance(node, ast.Assign)
+        and any(
+            isinstance(target, ast.Name) and target.id == "bank_dir"
+            for target in node.targets
+        )
+    )
+    assert ast.unparse(bank_assign.value) == (
+        "package_dir / 'fixtures' / 'synthetic_cvs_v2'"
+    )
+    # eval_splits widget with default calibration,validation.
+    widget_calls = [
+        node
+        for node in ast.walk(tree)
+        if isinstance(node, ast.Call)
+        and isinstance(node.func, ast.Attribute)
+        and node.func.attr == "text"
+        and len(node.args) >= 2
+        and all(isinstance(arg, ast.Constant) for arg in node.args[:2])
+    ]
+    assert any(
+        [arg.value for arg in call.args[:2]]
+        == ["eval_splits", "calibration,validation"]
+        for call in widget_calls
+    )
+    eval_text_assign = next(
+        node
+        for node in ast.walk(run_build)
+        if isinstance(node, ast.Assign)
+        and any(
+            isinstance(target, ast.Name) and target.id == "eval_splits_text"
+            for target in node.targets
+        )
+    )
+    eval_text_src = ast.unparse(eval_text_assign.value)
+    assert "_widget('eval_splits', 'calibration,validation')" in eval_text_src
+    # Unknown and test splits are rejected with _degraded_final.
+    reject_ifs = [
+        node
+        for node in ast.walk(run_build)
+        if isinstance(node, ast.If)
+    ]
+    unknown_if = next(
+        node
+        for node in reject_ifs
+        if ast.unparse(node.test) == "split_name not in evaluate.EVAL_SPLITS"
+    )
+    test_if = next(
+        node
+        for node in reject_ifs
+        if ast.unparse(node.test) == "split_name == 'test'"
+    )
+    for guard in (unknown_if, test_if):
+        assert any(
+            isinstance(stmt, ast.Return)
+            and stmt.value is not None
+            and isinstance(stmt.value, ast.Call)
+            and ast.unparse(stmt.value.func) == "_degraded_final"
+            for stmt in guard.body
+        )
+    assert any(
+        isinstance(node, ast.Call)
+        and isinstance(node.func, ast.Attribute)
+        and node.func.attr == "append"
+        and ast.unparse(node.func.value) == "eval_splits"
+        for node in ast.walk(run_build)
+    )
+    # Corpus policy is actually applied: salary plausibility, stratified
+    # selection with max_offers and the candidate_multiplier read limit.
+    called = {
+        ast.unparse(node.func)
+        for node in ast.walk(run_build)
+        if isinstance(node, ast.Call)
+    }
+    assert {
+        "corpus_policy.load_corpus_policy",
+        "corpus_policy.apply_salary_plausibility",
+        "corpus_policy.select_offers",
+    } <= called
+    select_call = next(
+        node
+        for node in ast.walk(run_build)
+        if isinstance(node, ast.Call)
+        and ast.unparse(node.func) == "corpus_policy.select_offers"
+    )
+    assert any(keyword.arg == "max_offers" for keyword in select_call.keywords)
+    assert any(
+        isinstance(node, ast.Call)
+        and isinstance(node.func, ast.Attribute)
+        and node.func.attr == "limit"
+        and "candidate_multiplier" in ast.unparse(node.args[0])
+        for node in ast.walk(run_build)
+    )
+    # eval_splits is propagated to build_and_publish and never hardcoded test.
+    publish_call = next(
+        node
+        for node in ast.walk(run_build)
+        if isinstance(node, ast.Call)
+        and isinstance(node.func, ast.Attribute)
+        and node.func.attr == "build_and_publish"
+    )
+    keywords = {keyword.arg: ast.unparse(keyword.value) for keyword in publish_call.keywords}
+    assert keywords.get("eval_splits") == "eval_splits"
+    assert keywords.get("bank") == "bank"
+    assert "test" not in eval_text_src
+
+
+def test_bank_salary_cache_preserves_ranking_results_and_salary_ranges(
+    artifact, tax, profiles
+):
+    salary_cfg = salary.get_default_salary_config()
+    cache = salary.build_salary_cache(profiles, config=salary_cfg)
+    for profile in profiles:
+        direct = salary.estimate_salary_range(
+            profile, profiles, config=salary_cfg
+        )
+        cached = salary.estimate_salary_range(
+            profile, profiles, config=salary_cfg, salary_cache=cache
+        )
+        assert cached == direct, profile.job_id
+    # A corpus without the target segment (or an empty cache) matches direct.
+    subset = list(profiles[:-1])
+    subset_cache = salary.build_salary_cache(subset, config=salary_cfg)
+    empty_cache = salary.build_salary_cache([], config=salary_cfg)
+    for profile in profiles:
+        assert salary.estimate_salary_range(
+            profile, subset, config=salary_cfg, salary_cache=subset_cache
+        ) == salary.estimate_salary_range(profile, subset, config=salary_cfg)
+        assert salary.estimate_salary_range(
+            profile, profiles, config=salary_cfg, salary_cache=empty_cache
+        ) == salary.estimate_salary_range(profile, [], config=salary_cfg)
+    query = extract_cv("Python SQL", tax).to_cv_query()
+    retrieval_result = retrieval.retrieve(
+        artifact,
+        query,
+        config=retrieval.get_default_retrieval_config(),
+        top_n=evaluate.EVAL_RETRIEVAL_TOP_N,
+        backend="pure",
+    )
+    direct_rank = ranking.rerank(
+        artifact,
+        query,
+        retrieval_result,
+        config=ranking.get_default_rerank_config(),
+        salary_config=salary_cfg,
+        top_k=evaluate.EVAL_RERANK_TOP_K,
+        backend="pure",
+        as_of=artifact["data_date"],
+    )
+    cached_rank = ranking.rerank(
+        artifact,
+        query,
+        retrieval_result,
+        config=ranking.get_default_rerank_config(),
+        salary_config=salary_cfg,
+        top_k=evaluate.EVAL_RERANK_TOP_K,
+        backend="pure",
+        as_of=artifact["data_date"],
+        salary_cache=cache,
+    )
+    assert contract.canonical_json_bytes(cached_rank.to_dict()) == (
+        contract.canonical_json_bytes(direct_rank.to_dict())
+    )
+    assert any(
+        item["salary_range"]["status"] == "ok"
+        for item in cached_rank.recommendations
+    ) or any(
+        item["salary_range"]["status"] == "abstained"
+        for item in cached_rank.recommendations
+    )
 
 
 def test_eval_leakage_flags_are_derived_from_holdout_records(

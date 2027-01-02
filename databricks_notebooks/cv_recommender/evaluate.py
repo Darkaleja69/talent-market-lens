@@ -35,7 +35,7 @@ CONFIG_DIR = Path(__file__).resolve().parent / "config"
 BANK_MANIFEST_FILENAME = "manifest.json"
 BANK_VERSION = "synthetic_cvs_v1"
 BANK_KINDS = ("signal", "ood", "no_signal")
-BANK_LANGUAGES = ("es", "en")
+BANK_LANGUAGES = ("es", "en", "bilingual")
 BANK_CASE_REQUIRED = (
     "case_id",
     "file",
@@ -54,9 +54,25 @@ BANK_CASE_OPTIONAL = (
     "years_experience",
     "preferences",
 )
+# Optional manifest-level fields (v2 bank: JSONL CVs, eval_splits, relevance).
+BANK_MANIFEST_REQUIRED = ("bank_version", "holdout_seed", "cases")
+BANK_MANIFEST_OPTIONAL = (
+    "eval_splits",
+    "relevance_rule",
+    "taxonomy_version",
+    "cvs_file",
+    "generator_version",
+    "split_counts",
+)
+BANK_CASE_ALIASES = ("id", "expected_abstention")
+BANK_RELEVANCE_RULES = ("skills_role_bounded_v1",)
 BANK_PREFERENCE_KEYS = ("country", "work_mode", "seniority", "min_salary_eur")
 EVALUATION_VERSION = "eval_v2"
 EVAL_SPLITS = ("calibration", "validation", "test")
+# The job/gate never evaluates the reserved ``test`` split implicitly; v1
+# manifests without ``eval_splits`` default to calibration + validation.
+DEFAULT_EVAL_SPLITS = ("calibration", "validation")
+RELEVANCE_MAX = 20
 SPLIT_SEED = 20261231
 SEGMENT_FIELDS = ("language", "role", "seniority", "style", "country", "kind")
 SEGMENT_METRIC_KEYS = ("recall_at_10", "precision_at_5", "mrr", "ndcg_at_10")
@@ -78,7 +94,7 @@ KNOWN_ROLES = (
     "Machine Learning & AI",
     "Other",
 )
-_BANK_FILE_RE = re.compile(r"^[a-z0-9][a-z0-9_-]*\.txt$")
+_BANK_FILE_RE = re.compile(r"^[a-z0-9][a-z0-9_-]*\.(?:txt|jsonl)$")
 
 RECALL_K = 10
 PRECISION_K = 5
@@ -354,6 +370,8 @@ class SyntheticBank:
     bank_version: str
     holdout_seed: int
     cases: tuple[BankCase, ...]
+    eval_splits: tuple[str, ...] = DEFAULT_EVAL_SPLITS
+    relevance_rule: str | None = None
 
 
 def _validate_case_preferences(value: Any, prefix: str) -> list[str]:
@@ -378,16 +396,83 @@ def _validate_case_preferences(value: Any, prefix: str) -> list[str]:
     return errors
 
 
-def _validate_case(item: Any, prefix: str) -> list[str]:
+def _validate_splits_list(
+    value: Any, path: str, *, allow_test: bool = True
+) -> list[str]:
+    if not isinstance(value, list) or not value:
+        return [f"{path}: debe ser una lista no vacía de splits"]
+    errors: list[str] = []
+    seen: set[str] = set()
+    for index, item in enumerate(value):
+        if not isinstance(item, str) or item not in EVAL_SPLITS:
+            errors.append(
+                f"{path}[{index}]: split desconocido (usa calibration, validation o test)"
+            )
+        elif not allow_test and item == "test":
+            errors.append(
+                f"{path}[{index}]: el split 'test' está reservado y no puede "
+                "incluirse en eval_splits (solo se evalúa con --split test explícito)"
+            )
+        elif item in seen:
+            errors.append(f"{path}[{index}]: split duplicado ({item})")
+        else:
+            seen.add(item)
+    return errors
+
+
+def _case_identity(item: Mapping[str, Any]) -> tuple[str | None, bool]:
+    has_case_id = "case_id" in item
+    has_id = "id" in item
+    if has_case_id and has_id:
+        return None, False
+    if has_case_id:
+        return item.get("case_id"), True
+    if has_id:
+        return item.get("id"), True
+    return None, False
+
+
+def _case_abstention(item: Mapping[str, Any]) -> tuple[Any, Any]:
+    primary = item.get("expect_abstention")
+    alias = item.get("expected_abstention")
+    return primary, alias
+
+
+def _validate_case(
+    item: Any, prefix: str, *, jsonl_mode: bool = False
+) -> list[str]:
     if not isinstance(item, dict):
         return [f"{prefix}: debe ser un objeto JSON"]
     errors: list[str] = []
-    for key in BANK_CASE_REQUIRED:
+    allowed = set(BANK_CASE_REQUIRED) | set(BANK_CASE_OPTIONAL) | set(BANK_CASE_ALIASES)
+    required = [
+        "language",
+        "expected_role",
+        "expected_skills",
+        "expected_country",
+    ]
+    if not jsonl_mode and "kind" not in item:
+        errors.append(f"{prefix}.kind: campo obligatorio ausente")
+    if not jsonl_mode and "file" not in item:
+        errors.append(f"{prefix}.file: campo obligatorio ausente")
+    if "expect_abstention" not in item and "expected_abstention" not in item:
+        errors.append(f"{prefix}.expect_abstention: campo obligatorio ausente")
+    for key in required:
         if key not in item:
             errors.append(f"{prefix}.{key}: campo obligatorio ausente")
     for key in item:
-        if key not in BANK_CASE_REQUIRED and key not in BANK_CASE_OPTIONAL:
+        if key not in allowed:
             errors.append(f"{prefix}.{key}: campo no permitido")
+    case_id, identity_ok = _case_identity(item)
+    if not identity_ok:
+        if "case_id" in item and "id" in item:
+            errors.append(
+                f"{prefix}: declara case_id o id, no ambos"
+            )
+        else:
+            errors.append(f"{prefix}.case_id: campo obligatorio ausente (o id)")
+    else:
+        errors.extend(schema.check_single_line(case_id, f"{prefix}.case_id"))
     if "split" in item and item["split"] not in EVAL_SPLITS:
         errors.append(f"{prefix}.split: debe ser calibration, validation o test")
     if "style" in item:
@@ -416,30 +501,42 @@ def _validate_case(item: Any, prefix: str) -> list[str]:
         errors.extend(
             _validate_case_preferences(item["preferences"], f"{prefix}.preferences")
         )
-    if "case_id" in item:
-        errors.extend(schema.check_single_line(item["case_id"], f"{prefix}.case_id"))
     if "file" in item:
         file_name = item["file"]
         if not isinstance(file_name, str) or not _BANK_FILE_RE.match(file_name):
             errors.append(
-                f"{prefix}.file: debe ser un nombre relativo seguro '<nombre>.txt'"
+                f"{prefix}.file: debe ser un nombre relativo seguro "
+                "'<nombre>.txt' o '<nombre>.jsonl'"
             )
     if "language" in item and item["language"] not in BANK_LANGUAGES:
-        errors.append(f"{prefix}.language: debe ser 'es' o 'en'")
+        errors.append(f"{prefix}.language: debe ser 'es', 'en' o 'bilingual'")
     kind = item.get("kind")
     if "kind" in item and kind not in BANK_KINDS:
         errors.append(f"{prefix}.kind: debe ser signal, ood o no_signal")
-    if "expect_abstention" in item:
-        if not isinstance(item["expect_abstention"], bool):
+    primary_abstention, alias_abstention = _case_abstention(item)
+    if "expect_abstention" in item and "expected_abstention" in item:
+        errors.append(
+            f"{prefix}: declara expect_abstention o expected_abstention, no ambos"
+        )
+    abstention = (
+        primary_abstention
+        if "expect_abstention" in item
+        else alias_abstention
+    )
+    if ("expect_abstention" in item or "expected_abstention" in item):
+        if not isinstance(abstention, bool):
             errors.append(f"{prefix}.expect_abstention: debe ser booleano")
-        elif kind == "signal" and item["expect_abstention"] is not False:
-            errors.append(
-                f"{prefix}.expect_abstention: regla incoherente, signal no debe abstenerse"
-            )
-        elif kind in ("ood", "no_signal") and item["expect_abstention"] is not True:
-            errors.append(
-                f"{prefix}.expect_abstention: regla incoherente, {kind} debe abstenerse"
-            )
+        elif "kind" not in item:
+            kind = "signal" if abstention is False else "ood"
+        if isinstance(abstention, bool):
+            if kind == "signal" and abstention is not False:
+                errors.append(
+                    f"{prefix}.expect_abstention: regla incoherente, signal no debe abstenerse"
+                )
+            elif kind in ("ood", "no_signal") and abstention is not True:
+                errors.append(
+                    f"{prefix}.expect_abstention: regla incoherente, {kind} debe abstenerse"
+                )
     if "expected_role" in item:
         role = item["expected_role"]
         if kind == "signal":
@@ -477,11 +574,11 @@ def validate_bank_manifest(payload: Any, source: str = BANK_MANIFEST_FILENAME) -
     if not isinstance(payload, dict):
         return [f"{source}: debe ser un objeto JSON"]
     errors: list[str] = []
-    for key in ("bank_version", "holdout_seed", "cases"):
+    for key in BANK_MANIFEST_REQUIRED:
         if key not in payload:
             errors.append(f"{source}.{key}: campo obligatorio ausente")
     for key in payload:
-        if key not in ("bank_version", "holdout_seed", "cases"):
+        if key not in BANK_MANIFEST_REQUIRED and key not in BANK_MANIFEST_OPTIONAL:
             errors.append(f"{source}.{key}: campo no permitido")
     if "bank_version" in payload:
         errors.extend(schema.check_single_line(payload["bank_version"], f"{source}.bank_version"))
@@ -489,6 +586,50 @@ def validate_bank_manifest(payload: Any, source: str = BANK_MANIFEST_FILENAME) -
         seed = payload["holdout_seed"]
         if not schema.is_int(seed) or seed < 0:
             errors.append(f"{source}.holdout_seed: debe ser un entero >= 0")
+    if "eval_splits" in payload:
+        errors.extend(
+            _validate_splits_list(
+                payload["eval_splits"], f"{source}.eval_splits", allow_test=False
+            )
+        )
+    if "relevance_rule" in payload:
+        rule = payload["relevance_rule"]
+        if not isinstance(rule, str) or rule not in BANK_RELEVANCE_RULES:
+            errors.append(
+                f"{source}.relevance_rule: regla de relevancia no soportada"
+            )
+    for key in ("taxonomy_version", "generator_version"):
+        if key in payload:
+            errors.extend(
+                schema.check_single_line(
+                    payload[key], f"{source}.{key}", max_length=80
+                )
+            )
+    if "cvs_file" in payload:
+        cvs_file = payload["cvs_file"]
+        if (
+            not isinstance(cvs_file, str)
+            or not _BANK_FILE_RE.match(cvs_file)
+            or not cvs_file.endswith(".jsonl")
+        ):
+            errors.append(
+                f"{source}.cvs_file: debe ser un nombre relativo seguro '<nombre>.jsonl'"
+            )
+    if "split_counts" in payload:
+        counts = payload["split_counts"]
+        if not isinstance(counts, dict):
+            errors.append(f"{source}.split_counts: debe ser un objeto JSON")
+        else:
+            for key, value in counts.items():
+                if key not in EVAL_SPLITS:
+                    errors.append(
+                        f"{source}.split_counts.{key}: split desconocido"
+                    )
+                elif not schema.is_int(value) or value < 0:
+                    errors.append(
+                        f"{source}.split_counts.{key}: debe ser un entero >= 0"
+                    )
+    jsonl_mode = "cvs_file" in payload
     cases = payload.get("cases")
     if "cases" in payload:
         if not isinstance(cases, list) or not cases:
@@ -498,11 +639,11 @@ def validate_bank_manifest(payload: Any, source: str = BANK_MANIFEST_FILENAME) -
             seen_files: set[str] = set()
             for index, item in enumerate(cases):
                 prefix = f"{source}.cases[{index}]"
-                errors.extend(_validate_case(item, prefix))
+                errors.extend(_validate_case(item, prefix, jsonl_mode=jsonl_mode))
                 if not isinstance(item, dict):
                     continue
-                case_id = item.get("case_id")
-                if isinstance(case_id, str):
+                case_id, identity_ok = _case_identity(item)
+                if identity_ok and isinstance(case_id, str):
                     if case_id in seen_ids:
                         errors.append(f"{prefix}.case_id: identificador duplicado")
                     seen_ids.add(case_id)
@@ -512,6 +653,48 @@ def validate_bank_manifest(payload: Any, source: str = BANK_MANIFEST_FILENAME) -
                         errors.append(f"{prefix}.file: fichero duplicado")
                     seen_files.add(file_name)
     return errors
+
+
+def _parse_jsonl_cvs(path: Path, filename: str) -> dict[str, str]:
+    try:
+        text = path.read_text(encoding="utf-8")
+    except OSError as exc:
+        reason = exc.strerror or "error de lectura"
+        raise EvaluationError(
+            f"banco inválido: no se pudo leer {filename}: {reason}"
+        ) from None
+    contents: dict[str, str] = {}
+    for line_number, line in enumerate(text.splitlines(), start=1):
+        if not line.strip():
+            raise EvaluationError(
+                f"banco inválido: {filename}: línea {line_number} vacía"
+            )
+        try:
+            entry = contract.loads_strict(line)
+        except ValueError as exc:
+            raise EvaluationError(
+                f"banco inválido: {filename}: línea {line_number}: JSON no válido ({exc})"
+            ) from None
+        if not isinstance(entry, dict) or set(entry) != {"id", "content"}:
+            raise EvaluationError(
+                f"banco inválido: {filename}: línea {line_number}: debe declarar id y content"
+            )
+        cv_id = entry.get("id")
+        content = entry.get("content")
+        if not isinstance(cv_id, str) or not cv_id.strip():
+            raise EvaluationError(
+                f"banco inválido: {filename}: línea {line_number}: id inválido"
+            )
+        if not isinstance(content, str):
+            raise EvaluationError(
+                f"banco inválido: {filename}: línea {line_number}: content inválido"
+            )
+        if cv_id in contents:
+            raise EvaluationError(
+                f"banco inválido: {filename}: id duplicado ({cv_id})"
+            )
+        contents[cv_id] = content
+    return contents
 
 
 def load_bank(bank_dir: Path | str) -> SyntheticBank:
@@ -534,30 +717,51 @@ def load_bank(bank_dir: Path | str) -> SyntheticBank:
     errors = validate_bank_manifest(payload, BANK_MANIFEST_FILENAME)
     if errors:
         raise EvaluationError("banco inválido: " + "; ".join(errors))
+    jsonl_mode = "cvs_file" in payload
+    jsonl_contents: dict[str, str] = {}
+    if jsonl_mode:
+        cvs_file = payload["cvs_file"]
+        jsonl_contents = _parse_jsonl_cvs(base / cvs_file, cvs_file)
     cases: list[BankCase] = []
     for item in payload["cases"]:
-        file_name = item["file"]
-        file_path = base / file_name
-        try:
-            cv_text = file_path.read_text(encoding="utf-8")
-        except OSError as exc:
-            reason = exc.strerror or "error de lectura"
-            raise EvaluationError(
-                f"banco inválido: no se pudo leer el CV {file_name}: {reason}"
-            ) from None
+        case_id, _identity_ok = _case_identity(item)
+        if jsonl_mode:
+            file_name = item.get("file") or payload["cvs_file"]
+            cv_text = jsonl_contents.get(case_id)
+            if cv_text is None:
+                raise EvaluationError(
+                    f"banco inválido: no hay CV para '{case_id}' en {payload['cvs_file']}"
+                )
+        else:
+            file_name = item["file"]
+            file_path = base / file_name
+            try:
+                cv_text = file_path.read_text(encoding="utf-8")
+            except OSError as exc:
+                reason = exc.strerror or "error de lectura"
+                raise EvaluationError(
+                    f"banco inválido: no se pudo leer el CV {file_name}: {reason}"
+                ) from None
         if not cv_text.strip():
             raise EvaluationError(f"banco inválido: el CV {file_name} está vacío")
         preferences = item.get("preferences")
+        if "expect_abstention" in item:
+            expect_abstention = item["expect_abstention"]
+        else:
+            expect_abstention = item["expected_abstention"]
+        kind = item.get("kind")
+        if kind is None:
+            kind = "signal" if expect_abstention is False else "ood"
         cases.append(
             BankCase(
-                case_id=item["case_id"],
+                case_id=case_id,
                 file=file_name,
                 language=item["language"],
-                kind=item["kind"],
+                kind=kind,
                 expected_role=item["expected_role"],
                 expected_skills=tuple(item["expected_skills"]),
                 expected_country=item["expected_country"],
-                expect_abstention=item["expect_abstention"],
+                expect_abstention=expect_abstention,
                 text=cv_text,
                 split=item.get("split"),
                 style=item.get("style"),
@@ -566,10 +770,13 @@ def load_bank(bank_dir: Path | str) -> SyntheticBank:
                 preferences=dict(preferences) if preferences is not None else None,
             )
         )
+    eval_splits = tuple(payload.get("eval_splits") or DEFAULT_EVAL_SPLITS)
     return SyntheticBank(
         bank_version=payload["bank_version"],
         holdout_seed=payload["holdout_seed"],
         cases=tuple(cases),
+        eval_splits=eval_splits,
+        relevance_rule=payload.get("relevance_rule"),
     )
 
 
@@ -884,6 +1091,7 @@ class _ScoringContext:
     top_k: int
     backend: str
     as_of: str | None
+    salary_cache: Mapping[Any, Any] | None = None
 
 
 def _resolved_skill_vocab(model: Mapping[str, Any]) -> tuple[list[str], dict[Any, int]]:
@@ -1040,6 +1248,12 @@ def _build_scoring_context(
         raise EvaluationError(str(exc)) from None
     if not profiles:
         raise EvaluationError("artefacto inválido: offer_index vacío")
+    try:
+        salary_cache = salary_module.build_salary_cache(
+            profiles, config=resolved_salary
+        )
+    except salary_module.SalaryError as exc:
+        raise EvaluationError(str(exc)) from None
     skill_names = frozenset(tables["skill_names"])
     idf_keys = frozenset((tables["bm25"] or {}).get("idf", {}).keys())
     return _ScoringContext(
@@ -1056,6 +1270,7 @@ def _build_scoring_context(
         top_k=top_k,
         backend=backend,
         as_of=as_of,
+        salary_cache=salary_cache,
     )
 
 
@@ -1126,9 +1341,15 @@ def _rank_with_context(
     *,
     offers: Sequence[Mapping[str, Any] | schema.OfferProfile] | None = None,
 ) -> dict:
-    retrieval_module, ranking_module, _salary_module = _scoring_modules()
+    retrieval_module, ranking_module, salary_module = _scoring_modules()
     corpus = context.profiles if offers is None else offers
     try:
+        if offers is None:
+            salary_cache = context.salary_cache
+        else:
+            salary_cache = salary_module.build_salary_cache(
+                corpus, config=context.salary_config
+            )
         retrieval_result = retrieval_module.retrieve(
             context.artifact,
             query,
@@ -1147,8 +1368,13 @@ def _rank_with_context(
             top_k=context.top_k,
             as_of=context.as_of,
             backend=context.backend,
+            salary_cache=salary_cache,
         )
-    except (retrieval_module.RetrievalError, ranking_module.RankingError) as exc:
+    except (
+        retrieval_module.RetrievalError,
+        ranking_module.RankingError,
+        salary_module.SalaryError,
+    ) as exc:
         raise EvaluationError(str(exc)) from None
     return {
         "abstained": bool(ranking_result.abstained),
@@ -1333,6 +1559,51 @@ def _rounded_metrics(raw: Mapping[str, float]) -> dict:
     }
 
 
+def case_relevance(
+    eligible: Sequence[schema.OfferProfile],
+    case: BankCase,
+    relevance_rule: str | None = None,
+) -> tuple[dict[str, int], int, int, int]:
+    """Return ``(grades, grade1, grade2, same_country)`` for one bank case.
+
+    The default v1 rule is role match graded by country (grade 2 when the
+    expected country matches, else 1). ``skills_role_bounded_v1`` additionally
+    requires at least one shared expected skill (falling back to the role rule
+    when ``expected_skills`` is empty), grades 2 when the expected country
+    matches or at least two expected skills are shared, and bounds the relevant
+    set deterministically to the top ``RELEVANCE_MAX`` offers by
+    ``(-grade, job_id)``. No rule means no bounding (v1 manifests unchanged).
+    """
+    expected_skills = set(case.expected_skills)
+    use_skills = relevance_rule == "skills_role_bounded_v1" and bool(expected_skills)
+    grades: dict[str, int] = {}
+    country_matches: set[str] = set()
+    for profile in eligible:
+        if profile.role_category != case.expected_role:
+            continue
+        country_match = (
+            case.expected_country is not None
+            and profile.country == case.expected_country
+        )
+        if use_skills:
+            shared = len(expected_skills & set(profile.skills))
+            if shared <= 0:
+                continue
+            grade = 2 if (country_match or shared >= 2) else 1
+        else:
+            grade = 2 if country_match else 1
+        grades[profile.job_id] = grade
+        if country_match:
+            country_matches.add(profile.job_id)
+    if relevance_rule == "skills_role_bounded_v1" and len(grades) > RELEVANCE_MAX:
+        ordered = sorted(grades.items(), key=lambda item: (-item[1], item[0]))
+        grades = {job_id: grade for job_id, grade in ordered[:RELEVANCE_MAX]}
+    same_country = sum(1 for job_id in grades if job_id in country_matches)
+    grade2 = sum(1 for grade in grades.values() if grade == 2)
+    grade1 = len(grades) - grade2
+    return grades, grade1, grade2, same_country
+
+
 # --- Evaluation ------------------------------------------------------------
 def _evaluate_once(
     bank: SyntheticBank,
@@ -1405,8 +1676,13 @@ def _evaluate_once(
     diagnostics: list[dict] = []
     coverage_total = 0
     coverage_covered = 0
+    bank_skipped_no_relevant = 0
     for case, split, segment in signal_cases:
         query = dict(query_by_case[case.case_id])
+        if case.language == "bilingual":
+            # Bilingual CVs keep the "bilingual" segment label but rank with
+            # no language preference (CvQuery.LANGUAGES stays es/en).
+            query["language"] = None
         if case.years_experience is not None:
             query["years_experience"] = case.years_experience
         if case.preferences is not None:
@@ -1417,27 +1693,14 @@ def _evaluate_once(
             )
         except retrieval_module.RetrievalError as exc:
             raise EvaluationError(str(exc)) from None
-        relevance: dict[str, int] = {}
-        grade1 = 0
-        grade2 = 0
-        for profile in eligible:
-            if profile.role_category != case.expected_role:
-                continue
-            if (
-                case.expected_country is not None
-                and profile.country == case.expected_country
-            ):
-                grade = 2
-                grade2 += 1
-            else:
-                grade = 1
-                grade1 += 1
-            relevance[profile.job_id] = grade
+        relevance, grade1, grade2, same_country = case_relevance(
+            eligible, case, bank.relevance_rule
+        )
         if not relevance:
-            raise EvaluationError(
-                f"banco inválido: {case.case_id}: no hay ofertas relevantes "
-                "para el rol esperado"
-            )
+            # Small indices (e.g. the 16-offer fixture) may have no eligible
+            # relevant offer for a case: skip it and keep it out of denominators.
+            bank_skipped_no_relevant += 1
+            continue
         ranked = _rank_with_context(context, query)
         ranked_ids = ranked["ranked_job_ids"]
         raw_metrics = _query_metrics(ranked_ids, relevance)
@@ -1481,7 +1744,10 @@ def _evaluate_once(
                 "query_skill_coverage": coverage,
                 "relevant_total": len(relevance),
                 "relevant_by_role": {"grade1": grade1, "grade2": grade2},
-                "relevant_by_country": {"same_country": grade2, "other_countries": grade1},
+                "relevant_by_country": {
+                    "same_country": same_country,
+                    "other_countries": len(relevance) - same_country,
+                },
                 "first_relevant_rank": first_rank,
                 "abstained": ranked["abstained"],
                 "abstention_reason": ranked["abstention_reason"],
@@ -1693,13 +1959,17 @@ def _evaluate_once(
         ),
         "splits": {
             "available": available_splits,
-            "selected": list(splits) if splits is not None else list(EVAL_SPLITS),
+            "selected": list(splits) if splits is not None else list(DEFAULT_EVAL_SPLITS),
         },
         "segments": dict(segments),
         "holdout_seed": bank.holdout_seed,
         "signal_queries": len(diagnostics),
         "holdout_queries": len(holdout_diagnostics),
         "retrieval_queries": len(all_diagnostics),
+        "skipped_no_relevant": {
+            "bank": bank_skipped_no_relevant,
+            "holdout": holdout_skipped,
+        },
         "abstention": {
             "correct": correct_abstentions,
             "total": total_cases,
@@ -1780,9 +2050,11 @@ def evaluate_bank(
     ``retrieval.retrieve`` + ``ranking.rerank`` and the versioned configs
     (``retrieval_v1``/``rerank_v1``/``salary_v1``; ``backend="pure"`` by
     default to stay offline and numpy-free). ``splits`` selects a subset of
-    ``calibration``/``validation``/``test`` (default: all) and ``segments``
-    filters bank cases by language/role/seniority/style/country/kind.
-    ``diagnostics=True`` adds the per-query diagnostics block to the report.
+    ``calibration``/``validation``/``test``; when omitted it evaluates
+    ``bank.eval_splits`` (default calibration + validation, never ``test``
+    implicitly) and ``segments`` filters bank cases by
+    language/role/seniority/style/country/kind. ``diagnostics=True`` adds the
+    per-query diagnostics block to the report.
 
     The evaluation runs twice on the same inputs and sets ``determinism_ok``
     from the byte-identical canonical serialization of rankings and metrics.
@@ -1811,7 +2083,22 @@ def evaluate_bank(
             )
     else:
         thresholds_version = artifact["thresholds_version"]
+    if bank.relevance_rule is not None and bank.relevance_rule not in BANK_RELEVANCE_RULES:
+        raise EvaluationError(
+            "banco inválido: regla de relevancia no soportada"
+        )
     resolved_splits, resolved_segments = _validate_selection(splits, segments)
+    if resolved_splits is None:
+        if isinstance(bank.eval_splits, (str, bytes)) or not isinstance(
+            bank.eval_splits, (tuple, list)
+        ):
+            raise EvaluationError("eval_splits del banco debe ser una lista de splits")
+        resolved_splits = tuple(bank.eval_splits)
+        split_errors = _validate_splits_list(
+            list(resolved_splits), "eval_splits", allow_test=False
+        )
+        if split_errors:
+            raise EvaluationError("; ".join(split_errors))
     context = _build_scoring_context(
         artifact,
         taxonomy,

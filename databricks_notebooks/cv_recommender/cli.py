@@ -4,6 +4,7 @@ Usage:
     python databricks_notebooks/cv_recommender/cli.py validate --config-dir <dir> [--artifact <recommender.json>] [--meta <meta.json>]
     python databricks_notebooks/cv_recommender/cli.py convergence --check <convergence.md> [--require-green] [--config-dir <dir>]
     python databricks_notebooks/cv_recommender/cli.py eval --bank <dir> --artifact <recommender.json> [--thresholds <json>] [--require-thresholds] [--report <report.json>] [--split <calibration|validation|test>]... [--segment <field=value>]... [--diagnostics]
+    (eval without --split uses the bank eval_splits; default calibration + validation, never test implicitly)
     python databricks_notebooks/cv_recommender/cli.py match --cv <cv.txt|cv.pdf> --artifact <recommender.json> [--apply-urls <json>] [--top-k N] [--json] [--explain-llm]
     python databricks_notebooks/cv_recommender/cli.py model info --artifact <recommender.json> [--meta <meta.json>] [--json]
     python databricks_notebooks/cv_recommender/cli.py rollback --version <v> --storage-root <dir> --config-dir <dir> --export-prefix <prefix> [--json]
@@ -20,6 +21,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from cv_recommender import (  # noqa: E402
     contract,
     convergence,
+    corpus_policy,
     evaluate,
     extract,
     pdf_extract,
@@ -56,6 +58,33 @@ def _validate_recommender_configs(config_directory):
             findings.extend(llm_explain.validate_llm_contract(config_directory))
         except llm_explain.LlmContractError as exc:
             return [], str(exc)
+    v2_names = ("taxonomy_v2.json", "skill_aliases_v2.json")
+    if any((config_directory / name).exists() for name in v2_names):
+        try:
+            taxonomy.load_taxonomy(config_directory, taxonomy_version="v2")
+        except taxonomy.TaxonomyError as exc:
+            findings.append(str(exc))
+    policy_path = config_directory / corpus_policy.CORPUS_POLICY_FILENAME
+    if policy_path.exists():
+        try:
+            policy_payload = contract.loads_strict(
+                policy_path.read_text(encoding="utf-8-sig")
+            )
+        except (OSError, ValueError) as exc:
+            return (
+                [],
+                f"no se pudo leer {corpus_policy.CORPUS_POLICY_FILENAME}: {exc}",
+            )
+        if not isinstance(policy_payload, dict):
+            findings.append(
+                f"{corpus_policy.CORPUS_POLICY_FILENAME}: debe ser un objeto JSON"
+            )
+        else:
+            findings.extend(
+                corpus_policy.validate_corpus_policy(
+                    policy_payload, corpus_policy.CORPUS_POLICY_FILENAME
+                )
+            )
     names = [name for name, _validator in _RECOMMENDER_CONFIG_VALIDATORS]
     if not any((config_directory / name).exists() for name in names):
         return findings, None
@@ -886,7 +915,8 @@ def build_parser():
         metavar="SPLIT",
         help=(
             "split del banco a evaluar (calibration, validation o test; "
-            "repetible; por defecto todos)"
+            "repetible; por defecto los eval_splits del banco, "
+            "calibration + validation; test solo explícito)"
         ),
     )
     eval_parser.add_argument(

@@ -1,0 +1,16 @@
+{
+  "corpus_policy_version": "corpus_policy_v1",
+  "window_days": 180,
+  "max_offers": 1000,
+  "stratify_by": [
+    "role_category",
+    "country",
+    "seniority"
+  ],
+  "candidate_multiplier": 4,
+  "salary_plausibility": {
+    "min_annual_eur": 10000,
+    "max_annual_eur": 1000000
+  },
+  "artifact_max_bytes": 2097152
+}

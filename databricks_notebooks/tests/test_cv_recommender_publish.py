@@ -72,11 +72,33 @@ CHAMPION_NUMERIC_METRICS = {
 }
 
 
+def _calibration_only_bank():
+    """V1 fixture bank with every case in calibration.
+
+    Since T-14 the default eval_splits is calibration + validation (never the
+    reserved test split). Marking the 19 v1 cases as calibration keeps the
+    complete T-13 fixture metrics (the passing threshold baseline) as the
+    candidate fixture for gate/publication tests; split selection itself is
+    covered by the evaluation and corpus tests.
+    """
+    loaded = evaluate.load_bank(BANK_DIR)
+    cases = tuple(
+        dataclasses.replace(case, split="calibration") for case in loaded.cases
+    )
+    return evaluate.SyntheticBank(
+        bank_version=loaded.bank_version,
+        holdout_seed=loaded.holdout_seed,
+        cases=cases,
+        eval_splits=loaded.eval_splits,
+        relevance_rule=loaded.relevance_rule,
+    )
+
+
 @pytest.fixture(scope="module")
 def env():
     environment = SimpleNamespace(
         offers=json.loads(OFFERS_FIXTURE.read_text(encoding="utf-8")),
-        bank=evaluate.load_bank(BANK_DIR),
+        bank=_calibration_only_bank(),
         tax=taxonomy.load_taxonomy(),
         contract_config=contract.load_config(PACKAGE_DIR),
         features_config=features.load_features_config(CONFIG_DIR),
@@ -1437,6 +1459,41 @@ def test_meta_artifacts_and_decision_have_no_secrets_pii_or_absolute_paths(env, 
         missing_storage.read_bytes("gold/missing.json")
     assert root_text not in str(error.value)
     assert "gold/missing.json" in str(error.value)
+
+
+def test_meta_eval_splits_forwarded_to_trainer_and_test_rejected(env, tmp_path):
+    storage = publish.FileSystemPublicationStorage(tmp_path / "forward")
+    captured = {}
+
+    def spy_trainer(*args, **kwargs):
+        captured.update(kwargs)
+        return env.result
+
+    outcome = _call_build(
+        env, storage, trainer=spy_trainer, eval_splits=["validation"]
+    )
+    assert outcome.status == "published"
+    assert captured["eval_splits"] == ["validation"]
+
+    captured.clear()
+    without = _call_build(env, storage, trainer=spy_trainer)
+    assert without.status == "published"
+    assert "eval_splits" not in captured
+
+    # The default trainer rejects the reserved test split fail-soft: no
+    # publication and a degraded outcome, champion untouched.
+    storage2 = publish.FileSystemPublicationStorage(tmp_path / "rejected")
+    outcome_test = _call_build(
+        env,
+        storage2,
+        trainer=publish._default_trainer,
+        eval_splits=["calibration", "test"],
+    )
+    assert outcome_test.status == "degraded"
+    assert outcome_test.publication is None
+    assert outcome_test.gate_status is None
+    assert "test" in outcome_test.reason
+    assert _file_map(tmp_path / "rejected") == {}
 
 
 def test_meta_evidence_has_no_secrets_or_absolute_paths_when_present():

@@ -1,0 +1,834 @@
+{
+  "taxonomy_version": "v2",
+  "aliases": {
+    "Python": [
+      "lenguaje python",
+      "phyton",
+      "programacion en python",
+      "python",
+      "python 3",
+      "python3"
+    ],
+    "SQL": [
+      "consultas sql",
+      "lenguaje sql",
+      "sql",
+      "sql queries",
+      "sql query"
+    ],
+    "Java": [
+      "java",
+      "lenguaje java",
+      "programacion en java"
+    ],
+    "JavaScript": [
+      "ecmascript",
+      "javascript",
+      "javascript es6",
+      "javascrpt",
+      "js",
+      "programacion en javascript"
+    ],
+    "TypeScript": [
+      "programacion en typescript",
+      "ts",
+      "typescript"
+    ],
+    "C#": [
+      "c sharp",
+      "c#",
+      "csharp",
+      "lenguaje c#"
+    ],
+    "C++": [
+      "c plus plus",
+      "c++",
+      "cpp",
+      "lenguaje c++"
+    ],
+    "Go": [
+      "golang",
+      "go language",
+      "lenguaje go"
+    ],
+    "Kotlin": [
+      "kotlin",
+      "lenguaje kotlin",
+      "programacion en kotlin"
+    ],
+    "Swift": [
+      "lenguaje swift",
+      "programacion en swift",
+      "swift"
+    ],
+    "Ruby": [
+      "lenguaje ruby",
+      "ruby",
+      "ruby on rails"
+    ],
+    "PHP": [
+      "lenguaje php",
+      "php",
+      "programacion en php"
+    ],
+    "Rust": [
+      "lenguaje rust",
+      "programacion en rust",
+      "rust"
+    ],
+    "Scala": [
+      "lenguaje scala",
+      "programacion en scala",
+      "scala"
+    ],
+    "R": [
+      "r language",
+      "lenguaje r",
+      "r programming",
+      "programacion en r"
+    ],
+    "React": [
+      "libreria react",
+      "react",
+      "react.js",
+      "reactjs"
+    ],
+    "Angular": [
+      "angular",
+      "angularjs",
+      "framework angular"
+    ],
+    "Vue.js": [
+      "vue",
+      "vue js",
+      "vue.js",
+      "vuejs"
+    ],
+    "Node.js": [
+      "entorno node",
+      "node js",
+      "node.js",
+      "nodejs"
+    ],
+    "Next.js": [
+      "next js",
+      "next.js",
+      "nextjs"
+    ],
+    ".NET": [
+      ".net",
+      ".net core",
+      "dot net",
+      "dotnet",
+      "net core"
+    ],
+    "ASP.NET": [
+      "asp net",
+      "asp.net",
+      "asp.net core",
+      "aspnet"
+    ],
+    "Spring": [
+      "framework spring",
+      "spring",
+      "spring boot",
+      "spring framework"
+    ],
+    "Django": [
+      "django",
+      "django framework",
+      "framework django"
+    ],
+    "Flask": [
+      "flask",
+      "flask framework",
+      "microframework flask"
+    ],
+    "React Native": [
+      "react native",
+      "react native framework",
+      "react-native"
+    ],
+    "Flutter": [
+      "flutter",
+      "flutter sdk",
+      "framework flutter"
+    ],
+    "Microservices": [
+      "arquitectura de microservicios",
+      "microservices",
+      "microservicio",
+      "microservicios"
+    ],
+    "REST APIs": [
+      "api rest",
+      "apis rest",
+      "interfaces rest",
+      "rest api",
+      "rest apis"
+    ],
+    "GraphQL": [
+      "graph ql",
+      "graphql",
+      "graphql api"
+    ],
+    "AWS": [
+      "amazon aws",
+      "amazon web services",
+      "aws",
+      "servicios web de amazon"
+    ],
+    "Azure": [
+      "azure",
+      "azure cloud",
+      "microsoft azure"
+    ],
+    "Google Cloud": [
+      "google cloud",
+      "google cloud platform",
+      "nube de google"
+    ],
+    "Microsoft Fabric": [
+      "fabric de microsoft",
+      "microsoft fabric",
+      "ms fabric"
+    ],
+    "GCP": [
+      "gcp"
+    ],
+    "Docker": [
+      "contenedores docker",
+      "docker",
+      "docker containers",
+      "docker engine"
+    ],
+    "Kubernetes": [
+      "cluster de kubernetes",
+      "k8s",
+      "kubernetes",
+      "kubernetes cluster",
+      "kubernetess"
+    ],
+    "Terraform": [
+      "hashicorp terraform",
+      "terraform",
+      "terraform iac"
+    ],
+    "Jenkins": [
+      "jenkins",
+      "jenkins ci",
+      "servidor jenkins"
+    ],
+    "GitLab": [
+      "gitlab",
+      "gitlab ci",
+      "gitlab repository"
+    ],
+    "GitHub Actions": [
+      "acciones de github",
+      "gh actions",
+      "github action",
+      "github actions"
+    ],
+    "Ansible": [
+      "ansible",
+      "ansible playbook",
+      "ansible playbooks",
+      "automatizacion ansible"
+    ],
+    "CI/CD": [
+      "ci / cd",
+      "ci-cd",
+      "ci/cd",
+      "continuous delivery",
+      "continuous deployment",
+      "continuous integration",
+      "despliegue continuo",
+      "entrega continua",
+      "integracion continua"
+    ],
+    "Linux": [
+      "administracion linux",
+      "gnu/linux",
+      "linux",
+      "sistema linux"
+    ],
+    "Observability": [
+      "monitoring and observability",
+      "monitorizacion y observabilidad",
+      "observabilidad",
+      "observability"
+    ],
+    "Machine Learning": [
+      "aprendizaje automatico",
+      "machine learning",
+      "machine-learning",
+      "ml"
+    ],
+    "Deep Learning": [
+      "aprendizaje profundo",
+      "deep learning",
+      "deep-learning",
+      "dl",
+      "neural network",
+      "neural networks",
+      "red neuronal",
+      "redes neuronales",
+      "redes neuronales profundas"
+    ],
+    "NLP": [
+      "natural language processing",
+      "nlp",
+      "procesamiento de lenguaje natural",
+      "procesamiento del lenguaje natural",
+      "tratamiento del lenguaje natural"
+    ],
+    "LLM": [
+      "genai",
+      "generative ai",
+      "ia generativa",
+      "inteligencia artificial generativa",
+      "large language model",
+      "large language models",
+      "llm",
+      "llms",
+      "modelo de lenguaje",
+      "modelos de lenguaje"
+    ],
+    "Data Science": [
+      "ciencia de datos",
+      "ciencias de datos",
+      "data science"
+    ],
+    "Data Engineering": [
+      "data engineering",
+      "ingenieria de datos"
+    ],
+    "Data Analysis": [
+      "analisis de datos",
+      "analitica de datos",
+      "data analysis"
+    ],
+    "Spark": [
+      "apache spark",
+      "spark"
+    ],
+    "Databricks": [
+      "databricks",
+      "databricks lakehouse",
+      "plataforma databricks"
+    ],
+    "Hadoop": [
+      "apache hadoop",
+      "ecosistema hadoop",
+      "hadoop"
+    ],
+    "Airflow": [
+      "airflow",
+      "airflow dag",
+      "apache airflow"
+    ],
+    "Snowflake": [
+      "snowflake",
+      "snowflake cloud",
+      "snowflake data cloud"
+    ],
+    "BigQuery": [
+      "big query",
+      "bigquery",
+      "google bigquery"
+    ],
+    "ETL": [
+      "etl",
+      "extraccion transformacion carga",
+      "extract transform load"
+    ],
+    "ELT": [
+      "elt",
+      "extraccion carga transformacion",
+      "extract load transform"
+    ],
+    "Statistics": [
+      "analisis estadistico",
+      "estadistica",
+      "estadisticas",
+      "statistics"
+    ],
+    "TensorFlow": [
+      "tensor flow",
+      "tensorflow"
+    ],
+    "PyTorch": [
+      "py torch",
+      "pytorch"
+    ],
+    "Pandas": [
+      "libreria pandas",
+      "pandas",
+      "python pandas"
+    ],
+    "Power BI": [
+      "bi",
+      "business intelligence",
+      "power bi",
+      "power bi desktop",
+      "power bi service",
+      "power-bi",
+      "powerbi"
+    ],
+    "Tableau": [
+      "tableau",
+      "tableau desktop",
+      "tableau public"
+    ],
+    "Looker": [
+      "google looker",
+      "looker",
+      "looker bi"
+    ],
+    "Excel": [
+      "excel",
+      "hojas de calculo excel",
+      "microsoft excel",
+      "ms excel"
+    ],
+    "DAX": [
+      "data analysis expressions",
+      "dax",
+      "lenguaje dax"
+    ],
+    "SAP": [
+      "sap",
+      "sap erp",
+      "sap systems",
+      "sistema sap"
+    ],
+    "Salesforce": [
+      "plataforma salesforce",
+      "salesforce",
+      "salesforce crm"
+    ],
+    "ServiceNow": [
+      "service now",
+      "servicenow",
+      "servicenow platform"
+    ],
+    "Workday": [
+      "workday",
+      "workday erp",
+      "workday hcm"
+    ],
+    "Oracle": [
+      "base de datos oracle",
+      "oracle",
+      "oracle database",
+      "oracle db"
+    ],
+    "Agile": [
+      "agil",
+      "agile",
+      "agile methodologies",
+      "agiles",
+      "metodologia agil",
+      "metodologias agiles"
+    ],
+    "Scrum": [
+      "marco scrum",
+      "metodologia scrum",
+      "scrum",
+      "scrum framework"
+    ],
+    "Kanban": [
+      "kanban",
+      "kanban board",
+      "metodologia kanban",
+      "tablero kanban"
+    ],
+    "Project Management": [
+      "administracion de proyectos",
+      "direccion de proyectos",
+      "gestion de proyecto",
+      "gestion de proyectos",
+      "project management"
+    ],
+    "Product Management": [
+      "gestion de producto",
+      "gestion de productos",
+      "product management"
+    ],
+    "UX Research": [
+      "investigacion de experiencia de usuario",
+      "investigacion de usuarios",
+      "investigacion ux",
+      "user research",
+      "ux research"
+    ],
+    "Design Thinking": [
+      "design thinking",
+      "pensamiento de diseno"
+    ],
+    "Communication": [
+      "capacidad de comunicacion",
+      "communication",
+      "communication skills",
+      "comunicacion",
+      "comunicacion efectiva",
+      "habilidades de comunicacion"
+    ],
+    "Leadership": [
+      "capacidad de liderazgo",
+      "habilidades de liderazgo",
+      "leadership",
+      "leadership skills",
+      "liderazgo",
+      "liderazgo de equipos"
+    ],
+    "Teamwork": [
+      "capacidad de trabajo en equipo",
+      "colaboracion en equipo",
+      "team work",
+      "teamwork",
+      "trabajo en equipo"
+    ],
+    "Problem Solving": [
+      "capacidad de resolucion de problemas",
+      "problem solving",
+      "problem solving skills",
+      "resolucion de problemas",
+      "resolucion de problemas complejos"
+    ],
+    "Stakeholder Management": [
+      "gestion de partes interesadas",
+      "gestion de stakeholders",
+      "relacion con stakeholders",
+      "stakeholder management"
+    ],
+    "Negotiation": [
+      "capacidad de negociacion",
+      "habilidades de negociacion",
+      "negociacion",
+      "negotiation"
+    ],
+    "Mentoring": [
+      "mentoria",
+      "mentoria de equipos",
+      "mentoring",
+      "mentoring skills",
+      "mentorizacion"
+    ],
+    "English": [
+      "english",
+      "english language",
+      "ingles",
+      "nivel de ingles"
+    ],
+    "Spanish": [
+      "castellano",
+      "espanol",
+      "lengua espanola",
+      "spanish",
+      "spanish language"
+    ],
+    "German": [
+      "aleman",
+      "german",
+      "german language",
+      "idioma aleman"
+    ],
+    "French": [
+      "frances",
+      "french",
+      "french language",
+      "idioma frances"
+    ],
+    "Dutch": [
+      "dutch",
+      "dutch language",
+      "holandes",
+      "neerlandes"
+    ],
+    "Italian": [
+      "idioma italiano",
+      "italian",
+      "italian language",
+      "italiano"
+    ],
+    "Portuguese": [
+      "idioma portugues",
+      "portugues",
+      "portuguese",
+      "portuguese language"
+    ],
+    "Bash": [
+      "bash",
+      "bash scripting",
+      "bash shell",
+      "gnu bash",
+      "lenguaje bash",
+      "shell scripting"
+    ],
+    "FastAPI": [
+      "fast api",
+      "fastapi"
+    ],
+    "Streamlit": [
+      "stream lit",
+      "streamlit"
+    ],
+    "Git": [
+      "control de versiones git",
+      "git",
+      "git scm",
+      "git version control"
+    ],
+    "Azure DevOps": [
+      "azdo",
+      "azure dev ops",
+      "azure devops",
+      "azure pipelines"
+    ],
+    "AWS Lambda": [
+      "aws lambda",
+      "aws lambda functions",
+      "funciones lambda",
+      "lambda functions"
+    ],
+    "Amazon S3": [
+      "amazon s3",
+      "amazon simple storage service",
+      "aws s3",
+      "s3"
+    ],
+    "Datadog": [
+      "data dog",
+      "datadog",
+      "datadog monitoring"
+    ],
+    "Prometheus": [
+      "prometheus",
+      "prometheus alerting",
+      "prometheus monitoring"
+    ],
+    "Grafana": [
+      "grafana",
+      "grafana cloud",
+      "grafana dashboards"
+    ],
+    "dbt": [
+      "data build tool",
+      "dbt",
+      "dbt cloud",
+      "dbt core"
+    ],
+    "Apache Kafka": [
+      "apache kafka",
+      "kafka",
+      "kafka event streaming",
+      "kafka streams"
+    ],
+    "PySpark": [
+      "pyspark",
+      "python spark",
+      "spark dataframe",
+      "spark dataframes"
+    ],
+    "Azure Data Factory": [
+      "adf",
+      "azure data factory",
+      "azure data pipelines",
+      "data factory azure"
+    ],
+    "Azure Synapse": [
+      "azure synapse",
+      "azure synapse analytics",
+      "synapse",
+      "synapse analytics"
+    ],
+    "AWS Glue": [
+      "aws glue",
+      "aws glue etl",
+      "glue etl"
+    ],
+    "Amazon Redshift": [
+      "amazon redshift",
+      "amazon redshift warehouse",
+      "aws redshift",
+      "redshift"
+    ],
+    "PostgreSQL": [
+      "base de datos postgresql",
+      "postgres",
+      "postgresql",
+      "postgresql database"
+    ],
+    "MySQL": [
+      "my sql",
+      "mysql",
+      "mysql database"
+    ],
+    "SQL Server": [
+      "microsoft sql server",
+      "mssql",
+      "sql server",
+      "sql server database",
+      "sqlserver"
+    ],
+    "MongoDB": [
+      "mongo",
+      "mongo db",
+      "mongodb",
+      "mongodb atlas"
+    ],
+    "NoSQL": [
+      "bases de datos nosql",
+      "no sql",
+      "nosql",
+      "nosql database"
+    ],
+    "Elasticsearch": [
+      "elastic search",
+      "elastic stack",
+      "elasticsearch",
+      "elasticsearch cluster"
+    ],
+    "Redis": [
+      "redis",
+      "redis cache",
+      "redis database"
+    ],
+    "MLflow": [
+      "ml flow",
+      "mlflow",
+      "mlflow tracking"
+    ],
+    "Scikit-learn": [
+      "scikit",
+      "scikit learn",
+      "scikit-learn",
+      "sklearn"
+    ],
+    "XGBoost": [
+      "xg boost",
+      "xgboost",
+      "xgboost algorithm"
+    ],
+    "LangChain": [
+      "lang chain",
+      "langchain",
+      "langchain framework"
+    ],
+    "RAG": [
+      "generacion aumentada con recuperacion",
+      "generacion aumentada por recuperacion",
+      "rag",
+      "retrieval augmented generation"
+    ],
+    "Prompt Engineering": [
+      "diseno de prompts",
+      "ingenieria de prompts",
+      "prompt design",
+      "prompt engineering",
+      "prompting"
+    ],
+    "MLOps": [
+      "machine learning operations",
+      "ml ops",
+      "mlops",
+      "operaciones de machine learning"
+    ],
+    "Data Modeling": [
+      "data modeling",
+      "data modelling",
+      "dimensional modeling",
+      "modelado de datos",
+      "modelado dimensional",
+      "modelo de datos"
+    ],
+    "Data Warehousing": [
+      "almacen de datos",
+      "almacenes de datos",
+      "data warehouse",
+      "data warehouses",
+      "data warehousing"
+    ],
+    "Data Quality": [
+      "calidad de datos",
+      "calidad del dato",
+      "data quality",
+      "data quality checks"
+    ],
+    "Data Governance": [
+      "data governance",
+      "data governance framework",
+      "gobernanza de datos",
+      "gobierno de datos"
+    ],
+    "Hugging Face": [
+      "hugging face",
+      "hugging face transformers",
+      "huggingface"
+    ],
+    "Vector Databases": [
+      "almacen vectorial",
+      "base de datos vectorial",
+      "bases de datos vectoriales",
+      "vector database",
+      "vector databases",
+      "vector db",
+      "vector store"
+    ],
+    "Apache Flink": [
+      "apache flink",
+      "flink",
+      "flink streaming"
+    ],
+    "Apache Hive": [
+      "apache hive",
+      "apache hive warehouse",
+      "hive",
+      "hive metastore"
+    ],
+    "Delta Lake": [
+      "delta lake",
+      "delta lakehouse",
+      "delta table",
+      "delta tables"
+    ],
+    "Qlik": [
+      "qlik",
+      "qlik sense",
+      "qliksense",
+      "qlikview"
+    ],
+    "Alteryx": [
+      "alteryx",
+      "alteryx analytics",
+      "alteryx designer"
+    ],
+    "MicroStrategy": [
+      "micro strategy",
+      "microstrategy",
+      "microstrategy analytics"
+    ],
+    "SSIS": [
+      "integration services",
+      "sql server integration services",
+      "ssis",
+      "ssis packages"
+    ],
+    "Power Query": [
+      "consultas power query",
+      "power query",
+      "power query editor",
+      "powerquery"
+    ]
+  },
+  "case_sensitive": {
+    "Go": [
+      "Go"
+    ],
+    "R": [
+      "R"
+    ]
+  }
+}

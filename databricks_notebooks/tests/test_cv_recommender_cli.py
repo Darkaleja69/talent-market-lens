@@ -25,6 +25,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from cv_recommender import (  # noqa: E402
     cli,
     contract,
+    evaluate,
     extract,
     pdf_extract,
     report,
@@ -501,6 +502,186 @@ def test_cli_validate_checks_new_recommender_configs(capsys, tmp_path):
     assert code == 0
 
 
+def test_cli_validate_checks_v2_configs_and_corpus_policy(capsys, tmp_path):
+    package = tmp_path / "pkg"
+    (package / "config").mkdir(parents=True)
+    valid_files = (
+        "contract_v1.json",
+        "retrieval_v1.json",
+        "rerank_v1.json",
+        "salary_v1.json",
+        "taxonomy_v1.json",
+        "skill_aliases_v1.json",
+        "taxonomy_v2.json",
+        "skill_aliases_v2.json",
+        "corpus_policy_v1.json",
+    )
+    for name in valid_files:
+        shutil.copyfile(CONFIG_DIR / name, package / "config" / name)
+    argv = [
+        "validate",
+        "--config-dir",
+        str(package),
+        "--artifact",
+        str(ARTIFACT_PATH),
+    ]
+    code, out, err = _run(argv, capsys)
+    assert code == 0, err
+    assert "Contrato válido" in out
+
+    # v2 taxonomy present but aliases missing -> invalid (not a crash).
+    (package / "config" / "skill_aliases_v2.json").unlink()
+    code, out, err = _run(argv, capsys)
+    assert code == 1
+    assert "skill_aliases_v2.json" in out
+    shutil.copyfile(
+        CONFIG_DIR / "skill_aliases_v2.json",
+        package / "config" / "skill_aliases_v2.json",
+    )
+
+    # Conflicting v2 alias -> finding with conflict details.
+    aliases_path = package / "config" / "skill_aliases_v2.json"
+    aliases_payload = json.loads(aliases_path.read_text(encoding="utf-8"))
+    aliases_payload["aliases"]["Python"].append("aprendizaje automatico")
+    aliases_path.write_text(
+        json.dumps(aliases_payload, ensure_ascii=False), encoding="utf-8"
+    )
+    code, out, err = _run(argv, capsys)
+    assert code == 1
+    assert "conflicto" in out and "aprendizaje automatico" in out
+    assert "Machine Learning" in out and "Python" in out
+    shutil.copyfile(
+        CONFIG_DIR / "skill_aliases_v2.json",
+        package / "config" / "skill_aliases_v2.json",
+    )
+
+    # Invalid corpus policy values -> finding; invalid JSON -> fatal rc 2.
+    policy_path = package / "config" / "corpus_policy_v1.json"
+    policy_payload = json.loads(policy_path.read_text(encoding="utf-8"))
+    policy_payload["window_days"] = 0
+    policy_path.write_text(
+        json.dumps(policy_payload, ensure_ascii=False), encoding="utf-8"
+    )
+    code, out, err = _run(argv, capsys)
+    assert code == 1
+    assert "corpus_policy_v1.json.window_days" in out
+    policy_path.write_text("{not json", encoding="utf-8")
+    code, out, err = _run(argv, capsys)
+    assert code == 2
+    assert "Validación imposible" in err
+
+    # Without the optional v2/policy files the v1-only package still validates.
+    clean = tmp_path / "v1-only"
+    (clean / "config").mkdir(parents=True)
+    for name in (
+        "contract_v1.json",
+        "retrieval_v1.json",
+        "rerank_v1.json",
+        "salary_v1.json",
+        "taxonomy_v1.json",
+        "skill_aliases_v1.json",
+    ):
+        shutil.copyfile(CONFIG_DIR / name, clean / "config" / name)
+    code, out, err = _run(
+        [
+            "validate",
+            "--config-dir",
+            str(clean),
+            "--artifact",
+            str(ARTIFACT_PATH),
+        ],
+        capsys,
+    )
+    assert code == 0, err
+    assert "Contrato válido" in out
+
+
+def test_cli_eval_default_splits_help_and_v2_bank(capsys, tmp_path):
+    report_path = tmp_path / "default_report.json"
+    code = cli.main(
+        [
+            "eval",
+            "--bank",
+            str(BANK_DIR),
+            "--artifact",
+            str(ARTIFACT_PATH),
+            "--report",
+            str(report_path),
+        ]
+    )
+    captured = capsys.readouterr()
+    assert code == 0, captured.err
+    report = json.loads(report_path.read_text(encoding="utf-8"))
+    expected = evaluate.evaluate_bank(
+        evaluate.load_bank(BANK_DIR),
+        contract.loads_strict(ARTIFACT_PATH.read_text(encoding="utf-8")),
+        taxonomy.load_taxonomy(),
+        evaluate.get_default_thresholds_config(),
+    ).report
+    assert report == expected
+    # Default selection is calibration + validation (never test implicitly).
+    assert report["metrics"]["recall_at_10"] == pytest.approx(0.95, abs=1e-6)
+    assert report["metrics"]["skill_coverage"] == pytest.approx(0.783505, abs=1e-6)
+    assert report["passed"] is False
+    assert report["failures"] == ["skill_coverage=0.783505 < mínimo 0.8"]
+
+    test_report_path = tmp_path / "test_report.json"
+    code = cli.main(
+        [
+            "eval",
+            "--bank",
+            str(BANK_DIR),
+            "--artifact",
+            str(ARTIFACT_PATH),
+            "--split",
+            "test",
+            "--report",
+            str(test_report_path),
+        ]
+    )
+    captured = capsys.readouterr()
+    assert code == 0, captured.err
+    test_report = json.loads(test_report_path.read_text(encoding="utf-8"))
+    expected_test = evaluate.evaluate_bank(
+        evaluate.load_bank(BANK_DIR),
+        contract.loads_strict(ARTIFACT_PATH.read_text(encoding="utf-8")),
+        taxonomy.load_taxonomy(),
+        evaluate.get_default_thresholds_config(),
+        splits=["test"],
+    ).report
+    assert test_report == expected_test
+    assert test_report["metrics"]["recall_at_10"] == pytest.approx(1.0, abs=1e-6)
+    assert test_report["metrics"]["precision_at_5"] == pytest.approx(
+        0.4, abs=1e-6
+    )
+
+    # The synthetic bank v2 evaluates through the CLI with explicit validation.
+    code = cli.main(
+        [
+            "eval",
+            "--bank",
+            str(FIXTURE_DIR / "synthetic_cvs_v2"),
+            "--artifact",
+            str(ARTIFACT_PATH),
+            "--split",
+            "validation",
+            "--diagnostics",
+        ]
+    )
+    captured = capsys.readouterr()
+    assert code == 0, captured.err
+    assert "bank_version=synthetic_cvs_v2" in captured.out
+    assert "Selección: splits=validation" in captured.out
+
+    with pytest.raises(SystemExit) as excinfo:
+        cli.main(["eval", "--help"])
+    assert excinfo.value.code == 0
+    help_text = capsys.readouterr().out
+    assert "eval_splits" in help_text
+    assert "calibration + validation" in help_text
+    assert "eval without --split uses the bank eval_splits" in (cli.__doc__ or "")
+
+
 def test_cli_eval_regression_with_fixture_artifact(capsys):
     code, out, err = _run(
         [
@@ -509,6 +690,12 @@ def test_cli_eval_regression_with_fixture_artifact(capsys):
             str(BANK_DIR),
             "--artifact",
             str(ARTIFACT_PATH),
+            "--split",
+            "calibration",
+            "--split",
+            "validation",
+            "--split",
+            "test",
             "--require-thresholds",
         ],
         capsys,

@@ -37,6 +37,9 @@ data/
 # Fixture real pseudonimizado de la spec 017 (T-13): perfiles estructurados sin PII
 # que deben versionarse en el repo (manifest.json guarda su SHA-256 y tamano).
 !databricks_notebooks/cv_recommender/fixtures/real_corpus/profiles.jsonl
+# Banco sintetico v2 de la spec 017 (T-14): CVs en JSONL compacto que deben
+# versionarse (manifest.json y el generador determinista viven en la misma carpeta).
+!databricks_notebooks/cv_recommender/fixtures/synthetic_cvs_v2/cvs.jsonl
 # Kit de la demo de la spec 011: los CSV se regeneran con generate_dataset.py
 specs/011-Streaming-And-Observability/candidate/data/
 

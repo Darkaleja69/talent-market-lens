@@ -155,6 +155,9 @@
   ],
   "forbidden_key_prefixes": ["description", "raw_description"],
   "vocabulary_key_exemptions": ["sas"],
+  "field_value_exemptions": {
+    "job_id": ["phone_digits"]
+  },
   "value_patterns": [
     {
       "name": "email",

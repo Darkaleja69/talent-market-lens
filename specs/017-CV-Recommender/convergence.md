@@ -64,7 +64,7 @@
 | RF-14 LLM opcional gobernado | `python -m pytest databricks_notebooks/tests/test_cv_recommender_llm.py -q -k "llm or redaction or citation or groundedness or cap or opt_in"` | `evidence/t12-llm.md`, `verifier-T-12.md` | En curso (`evidence/t12-llm.md`: `llm_explain.py` con flag CLI `--explain-llm` desactivado por defecto (sin flag la salida de `match` es byte a byte idéntica a T-10 y no se importa la capa LLM), transporte inyectable y `_HttpTransport` con `urllib` perezoso solo si hay endpoint/clave por entorno (sin transporte/config → rc=2 en español sin red), redacción previa (solo `CvQuery` redactada y campos concretos de ofertas recuperadas; sin CV bruto, `description_clean`, URLs, PII ni secretos), contrato/prompt/schema propios versionados (`llm_contract_v1.json`/`llm_prompt_v1.md`/`llm_schema_v1.json`, `version_id=9a8400873f9838d0`), salida cerrada `{status, reason, claims[{job_id, field, quote}]}` con citas grounded verificadas contra ofertas recuperadas (rechazo controlado si la cita/oferta no se soporta o el schema/salida es malformado), abstención explícita con motivo (retrieval abstencido, respuesta vacía/error/abstención del modelo), cap por llamada ≤ 0,05 € y mensual ≤ 1 €/mes compartido con la 013 vía `month_to_date_eur` sobre ledger JSON local fuera del repo (`source=cv_recommender`/`ai_extraction`, mes UTC) con denegación previa al transporte, registro con `version_id`/coste/citas/estado/`ledger_status` (`write_failed` conserva explicación y coste con aviso), `explanation_version=llm_explain_v1` en `--explain-llm --json`; 18 tests offline en `test_cv_recommender_llm.py` (filtro oficial 18/18; 321 en los 11 `test_cv_recommender_*.py`) y `verifier-T-12.md` PASA en ronda fresca + 2 deltas (2 `MENOR` de código y 4 `INFO` corregidos); `[NO VERIFICADO]` llamada real/HTTP y factura real, calidad con modelo real y sincronización automática con `ops.ai_extraction_runs` (traspaso T-18/T-19/T-20)) |
 | RF-15 Calidad/documentación/compatibilidad | `python -m pytest databricks_notebooks/tests/test_cv_recommender_docs.py -q -k "docs or costs or agen"` + `python -m pytest databricks_notebooks/tests -q` + `databricks bundle validate -t dev --profile vs_code` | `evidence/t18-docs-ci.md` | Pendiente |
 | RF-16 Presupuesto/prod/convergencia | `databricks warehouses list --profile vs_code -o json` + `python -m pytest databricks_notebooks/tests/test_cv_recommender_docs.py -q -k "costs or convergence"` + `python databricks_notebooks/cv_recommender/cli.py convergence --check specs/017-CV-Recommender/convergence.md --require-green` | `docs/costs.md`, `evidence/t08-monitor.md`, `evidence/t19-prod.md`, `evidence/t20-close.md` | En curso (`docs/costs.md`, `evidence/t07-publish.md` y `evidence/t08-monitor.md`: T-07 ~0,315 € + T-08 ~0,128 € estimados = acumulado bloque B ~0,443 € ≤ 0,70 € (techos parciales 0,35 € no superados), 0 ventanas SQL warehouse, `warehouses list` `STOPPED` antes/después en ambos runs, sin prod, deploy dev y experimento/modelo 0 €; factura real `[NO VERIFICADO]`; `cli.py convergence --check` rc=0; T-10: coste 0 € (sin red/Spark/SQL/warehouse ni prod, 0 ventanas SQL; `pytest ...test_cv_recommender_cli.py` 26 passed y 285 en `cv_recommender`; `verifier-T-10.md` PASA); T-11: coste 0 € (sin Spark/SQL/warehouse ni prod, 0 ventanas SQL; solo descarga de `pdfjs-dist@6.5.438` para vendorizar en `docs/recommender/vendor/pdfjs/`; 18 tests en `test_cv_recommender_site.py` y 303 en los 10 `cv_recommender`; 12 tests JS con `node --test`; `verifier-T-11.md` PASA); T-09: coste 0 € (sin red/Spark/SQL/warehouse, sin prod, 0 ventanas SQL warehouse; `convergence --check` rc=0; 36 tests nuevos, 259 total en verde); T-12: coste 0 € (sin red/Spark/SQL/warehouse ni prod, 0 ventanas SQL; 18 tests en `test_cv_recommender_llm.py` y 321 en los 11 `test_cv_recommender_*.py`; `verifier-T-12.md` PASA); bloque C2 ampliado 2026-12-31 (RF-17) con techos parciales de 0,85 € (T-13 ≤0,30 € + T-17 ≤0,55 €) y techo global ≤2 €; techo global ≤2 €, prod, factura real y cierre con `--require-green` `[NO VERIFICADO]` → T-17/T-19/T-20) |
-| RF-17 Calidad realista y calibración | `python -m pytest databricks_notebooks/tests/test_cv_recommender_eval.py -q -k "real or diagnostics or split or leakage or bank"` + `python -m pytest databricks_notebooks/tests/test_cv_recommender_retrieval.py -q -k "hybrid or filter or ranking or evidence"` + `python -m pytest databricks_notebooks/tests/test_cv_recommender_site.py -q -k "golden or parity or workflow or privacy or pdf"` | `evidence/t13-quality-eval.md`, `evidence/t14-corpus-bank.md`, `evidence/t15-ranking-improvement.md`, `evidence/t16-parity.md`, `evidence/t17-gate-dev.md` | En curso (ampliación 2026-12-31: evaluación realista sin fuga y auditoría del corpus real, corpus/taxonomía v2, banco sintético amplio ≥300 CVs variados con split calibración/validación/test sin sobreajuste, calibración versionada de retrieval/ranking, paridad JS y gate `promoted` en dev con umbrales v2 justificados y test evaluado una sola vez; registro en el validador de convergencia en T-13); **T-13 (2027-01-01):** auditoría saneada del corpus real (1 run dev acotado con 2 ejecuciones parciales, agregados sobre `fact_offers` completo, `evidence/t13-quality-eval.md`), fixture `fixtures/real_corpus/` pseudonimizado, evaluación `eval_v2` sin fuga por el camino real con splits/segmentos/bootstrap/diagnóstico y registro de RF-17 en `convergence.py`/`contract_v1.json` (17 RF); `[NO VERIFICADO]` banco v2 ≥300 CVs, corpus/taxonomía v2, configs v2 y calibración de umbrales, paridad JS de la página y gate `promoted` en dev → T-14–T-17 |
+| RF-17 Calidad realista y calibración | `python -m pytest databricks_notebooks/tests/test_cv_recommender_eval.py -q -k "real or diagnostics or split or leakage or bank"` + `python -m pytest databricks_notebooks/tests/test_cv_recommender_retrieval.py -q -k "hybrid or filter or ranking or evidence"` + `python -m pytest databricks_notebooks/tests/test_cv_recommender_site.py -q -k "golden or parity or workflow or privacy or pdf"` | `evidence/t13-quality-eval.md`, `evidence/t14-corpus-bank.md`, `evidence/t15-ranking-improvement.md`, `evidence/t16-parity.md`, `evidence/t17-gate-dev.md` | En curso (ampliación 2026-12-31: evaluación realista sin fuga y auditoría del corpus real, corpus/taxonomía v2, banco sintético amplio ≥300 CVs variados con split calibración/validación/test sin sobreajuste, calibración versionada de retrieval/ranking, paridad JS y gate `promoted` en dev con umbrales v2 justificados y test evaluado una sola vez; registro en el validador de convergencia en T-13); **T-13 (2027-01-01):** auditoría saneada del corpus real (1 run dev acotado con 2 ejecuciones parciales, agregados sobre `fact_offers` completo, `evidence/t13-quality-eval.md`), fixture `fixtures/real_corpus/` pseudonimizado, evaluación `eval_v2` sin fuga por el camino real con splits/segmentos/bootstrap/diagnóstico y registro de RF-17 en `convergence.py`/`contract_v1.json` (17 RF); `[NO VERIFICADO]` banco v2 ≥300 CVs, corpus/taxonomía v2, configs v2 y calibración de umbrales, paridad JS de la página y gate `promoted` en dev → T-14–T-17; **T-14 (2027-01-02):** escáner `job_id` con exención acotada declarada en `field_value_exemptions` (solo campo exacto `job_id`, patrón `phone_digits` y valor `^\d{9}$`; `extract.py` sigue redactando teléfonos reales), política de corpus versionada `corpus_policy_v1.json` (ventana 180 días, estratos rol/país/seniority, `candidate_multiplier` 4, suelo salarial 10 000 €/año, techo 2 MiB), taxonomía/alias v2 (95 skills v1 conservadas + 45 nuevas = 140, 0 conflictos, v1 sigue por defecto), banco sintético v2 determinista `fixtures/synthetic_cvs_v2/` (400 CVs ES/EN/bilingües, 10 estilos (incl. `career_change` y `multirole`), splits 200/100/100, 50 OOD/sin señal = 12,5 %, abreviaturas v2 (271 CVs/700 ocurrencias), negaciones sobre 12 skills v1 (35 CVs) y orden de skills variable (311 CVs no alfabéticos, columnas ATS), sin PII, JSONL 385 392 bytes, `.gitignore`/`-text` verificados), evaluación con `language="bilingual"`, manifiesto JSONL, allowlist (`eval_splits` del manifiesto solo calibración/validación y `test` rechazado; `evaluate_bank`/`training`/job rechazan `test` en el default; `--split test` explícito sigue funcionando; manifiesto con `taxonomy_version="v1"` coherente con las etiquetas), `field_value_exemptions` limitado a `job_id`, relevancia acotada `skills_role_bounded_v1` (≤20, v1 sin cambios), robustez con índice pequeño, caché de salario por contexto sin cambiar resultados (test de igualdad) y rendimiento offline medido (peor caso 53,6 s CLI con 300 casos sobre 600 perfiles, variación de host ±2×, ≤ timeout 300 s; notebook completo en job `[NO VERIFICADO]`) en `evidence/t14-corpus-bank.md`; `[NO VERIFICADO]` banco v2/calibración/umbrales v2, gate `promoted` en dev, medición única de `test`, paridad JS con banco v2 y reducción real de `unknown_skill_rate` → T-15–T-17 |
 
 ## Historial
 
@@ -603,3 +603,62 @@
   **Re-verificación independiente en contexto fresco (`verifier-T-13.md`, 2.ª
   ronda): PASA**, 0 `BLOQUEANTE`/`MAYOR`/`MENOR` abiertos; procede el commit
   atómico de T-13.
+
+- **2027-01-02 — T-14 implementada y correcciones de la 1.ª ronda de verificación (`verifier-T-14.md`: NO PASA, 0 `BLOQUEANTE`, 1 `MAYOR`, 4 `MENOR`; todos corregidos en la misma T-14; pendiente de nueva ronda):**
+  escáner con `field_value_exemptions: {"job_id": ["phone_digits"]}` validado
+  estrictamente en `contract.validate_config` (allowlist de campo: solo
+  `job_id`; solo patrón `phone_digits`; solo valor `^\d{9}$`) y consumido por
+  `contract.py`/`features.py` (`extract.py` sin cambios y sigue redactando
+  teléfonos); `corpus_policy.py` + `config/corpus_policy_v1.json` (ventana 180
+  días, `max_offers` 1000, `candidate_multiplier` 4, estratos
+  `role_category/country/seniority`, suelo salarial 10 000 €/año y techo
+  1 000 000 €, `artifact_max_bytes` 2 097 152; selección determinista e
+  idempotente por SHA-256); `taxonomy.py` con `load_taxonomy(
+  taxonomy_version="v2")`/`get_default_taxonomy("v2")` y configs
+  `taxonomy_v2.json`/`skill_aliases_v2.json` (140 skills: 95 v1 idénticas + 45
+  nuevas; 541 alias ES/EN con canónicos, abreviaturas `ml`/`dl`/`bi` y
+  erratas, 0 conflictos; v1 sigue por defecto, `features_v1` no cambia);
+  `fixtures/synthetic_cvs_v2/` con generador determinista `generate_bank.py`
+  (`generator_version=synthetic_cvs_v2_generator_v2`; distribución derivada de
+  `real_corpus/profiles.jsonl`: 400 CVs, ES/EN/bilingües 140/140/120, 10
+  estilos, splits 200/100/100, 50 OOD/sin señal = 12,5 %, `career_change` 36,
+  `multirole` 35, negaciones sobre 12 skills v1 en 35 CVs, abreviaturas en 271
+  CVs/700 ocurrencias, orden de skills no alfabético en 311 CVs, preferencias
+  país/modalidad/salario, años 0–15, sin PII; manifiesto con
+  `taxonomy_version: "v1"` y `eval_splits: ["calibration","validation"]`;
+  `manifest.json` 154 080 bytes + `cvs.jsonl` 231 312 bytes = 385 392 bytes,
+  re-ejecución byte-idéntica; excepción en `.gitignore` y regla `-text` en
+  `.gitattributes`); `evaluate.py` con `BANK_LANGUAGES` (`bilingual`, query sin
+  preferencia de idioma), manifiesto JSONL (`cvs_file`, `id`/
+  `expected_abstention`, `kind` derivable), allowlist de manifiesto con
+  `eval_splits` solo calibración/validación (`test` rechazado), `SyntheticBank.
+  eval_splits` (por defecto calibración + validación; nunca `test` implícito),
+  `relevance_rule="skills_role_bounded_v1"` acotada a `RELEVANCE_MAX=20` (v1 sin
+  cambios), omisión controlada de casos sin ofertas relevantes
+  (`skipped_no_relevant`), `training.train_candidate` y
+  `publish.build_and_publish` con `eval_splits` y rechazo de `test`, `cli.py
+  validate` valida v2/política si están presentes y `cli.py eval` usa el default
+  del banco; notebook con `bank_dir=synthetic_cvs_v2`, widget `eval_splits`,
+  política de corpus en la construcción de `records`, `eval_splits` propagado y
+  test AST estructural; optimización de rendimiento con caché de salario por
+  contexto (`salary.build_salary_cache` + kwarg opcional en
+  `salary.estimate_salary_range`/`ranking.rerank`, test de igualdad byte a
+  byte; resultados/métricas sin cambios). Tests: `test_cv_recommender_eval.py`
+  filtro oficial 30 passed/23 deselected y fichero 53 passed;
+  `test_cv_recommender_corpus.py` 15 passed (incluye tests explícitos de
+  cambio de carrera, multirrol, abreviaturas v2, negaciones v1, orden no
+  alfabético y reparto por split); resto en verde (extraction 28, features 26,
+  contract 43, cli 28, publish 48, monitor 38, mlflow 17, retrieval 36, site
+  18, llm 18; total 12 ficheros 368 passed); CLI `validate` rc=0,
+  `convergence --check` rc=0 (17 RF), `eval` con banco v2 `--split validation
+  --diagnostics` rc=0; rendimiento offline medido tras la caché (evaluate_bank:
+  fixture 16 ofertas validación 7,476 s y cal+val 13,076 s; artefacto temporal
+  de 600 perfiles validación 23,900 s y cal+val 52,359 s; CLI validación
+  8,164 s y 24,818 s; CLI cal+val 14,342 s y 53,567 s; peor caso ~53,6 s ≪ 300
+  s; variación de host ±~2× documentada y notebook completo en job
+  `[NO VERIFICADO]`); `git check-ignore` rc=1 y `git add --dry-run` añade los 3
+  ficheros del banco; `git diff --check` rc=0. Matriz: RF-17 sigue `En curso`
+  con `[NO VERIFICADO]` acotado (banco v2/calibración/umbrales v2, gate
+  `promoted` en dev, medición única de `test`, paridad JS y reducción real de
+  `unknown_skill_rate` → T-15–T-17); resto sin cambio. Coste: 0 € (offline, sin
+  red/Spark/SQL/warehouse ni prod). Evidencia: `evidence/t14-corpus-bank.md`.

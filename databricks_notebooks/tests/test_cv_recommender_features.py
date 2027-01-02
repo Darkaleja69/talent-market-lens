@@ -512,6 +512,53 @@ def test_profile_scanner_detects_forbidden_keys_and_values(contract_config):
     )
 
 
+def test_profile_scanner_exempts_only_nine_digit_job_id(contract_config):
+    assert features.scan_forbidden_content(
+        {"job_id": "123456789"}, contract_config
+    ) == []
+    assert features.scan_forbidden_content(
+        {"nested": [{"job_id": "123456789"}]}, contract_config
+    ) == []
+    assert features.scan_forbidden_content(
+        {"job_id": "123456789", "note": "123456789"}, contract_config
+    )
+    assert features.scan_forbidden_content(
+        {"phone": "123456789"}, contract_config
+    )
+    assert features.scan_forbidden_content(
+        {"job_id": "123456789", "note": "ana@example.invalid"}, contract_config
+    )
+    for bad_value, fragment in (
+        ("ana@example.invalid", "email"),
+        ("+34 600 111 222", "phone_intl"),
+        ("123 456 789", "phone_grouped"),
+        ("123456789x", "phone_digits"),
+        ("id123456789", "phone_digits"),
+    ):
+        errors = features.scan_forbidden_content(
+            {"job_id": bad_value}, contract_config
+        )
+        assert any(fragment in error for error in errors), (bad_value, errors)
+    # Without the declared exemption nothing is exempted.
+    no_exemption = copy.deepcopy(contract_config)
+    no_exemption.pop("field_value_exemptions")
+    assert features.scan_forbidden_content(
+        {"job_id": "123456789"}, no_exemption
+    )
+    # Only job_id is allowed in the exemption allowlist; an unvalidated config
+    # declaring another field is rejected by the contract and never exempts.
+    other_field = copy.deepcopy(contract_config)
+    other_field["field_value_exemptions"] = {"other_id": ["phone_digits"]}
+    assert contract.validate_config(other_field)
+    assert features.scan_forbidden_content({"job_id": "123456789"}, other_field)
+    assert features.scan_forbidden_content(
+        {"other_id": "123456789"}, other_field
+    )
+    assert features.scan_forbidden_content(
+        {"other_id": "123456789"}, contract_config
+    )
+
+
 # --- BM25/IDF --------------------------------------------------------------
 def test_bm25_stats_shape_formula_and_determinism(features_config):
     documents = [["Python", "role:x"], ["SQL", "role:x"], ["Python", "SQL", "role:x"]]

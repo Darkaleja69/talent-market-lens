@@ -500,6 +500,7 @@ def rerank(
     backend: str = "auto",
     model_version: str | None = None,
     data_date: str | None = None,
+    salary_cache: Mapping[Any, Any] | None = None,
 ) -> RankingResult:
     """Rerank retrieval candidates with versioned weights and traceable evidence.
 
@@ -721,7 +722,10 @@ def rerank(
                 apply_url = candidate_url.strip()
         try:
             salary_range = salary.estimate_salary_range(
-                entry["profile"], profiles, config=salary_cfg
+                entry["profile"],
+                profiles,
+                config=salary_cfg,
+                salary_cache=salary_cache,
             )
         except salary.SalaryError as exc:
             raise RankingError(str(exc)) from None

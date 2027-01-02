@@ -527,7 +527,7 @@
     (1 run dev de auditoría; estimado ~0,15–0,25 €; factura real
     `[NO VERIFICADO]`; anotado en `docs/costs.md`). **Estimación:** 3–4 h.
 
-- [ ] **T-14 — Corpus, taxonomía, banco sintético v2 y escáner de `job_id`**
+- [x] **T-14 — Corpus, taxonomía, banco sintético v2 y escáner de `job_id`**
   - **Objetivo:** preparar datos, taxonomía y banco alineados con el corpus real
     antes de tocar retrieval/ranking.
   - **Qué se hace y qué aprendes:**

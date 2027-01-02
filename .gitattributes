@@ -21,3 +21,7 @@ databricks_notebooks/cv_recommender/fixtures/synthetic_cvs/*.json -text
 # Fixture real pseudonimizado (T-13): manifest.json guarda el sha256 y el tamano
 # exactos de profiles.jsonl; sin conversion EOL en checkouts Windows.
 databricks_notebooks/cv_recommender/fixtures/real_corpus/* -text
+
+# Banco sintetico v2 (T-14): el generador determinista produce manifest.json y
+# cvs.jsonl byte-identicos con LF; -text evita la conversion EOL en Windows.
+databricks_notebooks/cv_recommender/fixtures/synthetic_cvs_v2/* -text

@@ -1725,6 +1725,7 @@ def build_and_publish(
     export_prefix: str | None = None,
     catalog: str = "job_offers",
     experiment_name: str | None = None,
+    eval_splits: Sequence[str] | None = None,
     trainer: Callable[..., Any] | None = None,
     tracker: Callable[..., Any] | None = None,
     champion_loader: Callable[[], ChampionRecord | None] | None = None,
@@ -1876,19 +1877,24 @@ def build_and_publish(
     # 2. Training.
     try:
         resolved_trainer = trainer if trainer is not None else _default_trainer
+        trainer_kwargs: dict[str, Any] = {
+            "contract_config": contract_config,
+            "features_config": features_config,
+            "thresholds": thresholds,
+            "ranking_config": ranking_config,
+            "data_date": data_date,
+            "git_commit": git_commit,
+            "trained_at": trained_at,
+            "backend": backend,
+            "today": resolved_today,
+        }
+        if eval_splits is not None:
+            trainer_kwargs["eval_splits"] = eval_splits
         result = resolved_trainer(
             offers,
             bank,
             taxonomy_obj,
-            contract_config=contract_config,
-            features_config=features_config,
-            thresholds=thresholds,
-            ranking_config=ranking_config,
-            data_date=data_date,
-            git_commit=git_commit,
-            trained_at=trained_at,
-            backend=backend,
-            today=resolved_today,
+            **trainer_kwargs,
         )
         _validate_training_result(result)
     except Exception as exc:

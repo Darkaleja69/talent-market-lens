@@ -20,6 +20,14 @@ TAXONOMY_VERSION = "v1"
 CONFIG_DIR = Path(__file__).resolve().parent / "config"
 TAXONOMY_FILENAME = "taxonomy_v1.json"
 ALIASES_FILENAME = "skill_aliases_v1.json"
+# Version -> (taxonomy filename, aliases filename). v1 stays the default so the
+# notebook/job keep using the active catalog until features_v2/calibration
+# explicitly activates v2 (T-15/T-17).
+TAXONOMY_FILES = {
+    "v1": (TAXONOMY_FILENAME, ALIASES_FILENAME),
+    "v2": ("taxonomy_v2.json", "skill_aliases_v2.json"),
+}
+SUPPORTED_TAXONOMY_VERSIONS = tuple(TAXONOMY_FILES)
 MAX_ALIAS_LENGTH = 80
 
 _WHITESPACE_RE = re.compile(r"\s+")
@@ -455,30 +463,32 @@ def build_taxonomy(
     )
 
 
-def _parse_taxonomy_payload(payload: Mapping[str, Any]):
+def _parse_taxonomy_payload(
+    payload: Mapping[str, Any], filename: str = TAXONOMY_FILENAME
+):
     allowed = {"taxonomy_version", "source", "categories", "skills"}
     unknown = sorted(set(payload) - allowed)
     if unknown:
         raise TaxonomyError(
-            "taxonomy_v1.json: claves no permitidas: " + ", ".join(unknown)
+            f"{filename}: claves no permitidas: " + ", ".join(unknown)
         )
     for key in ("taxonomy_version", "source", "skills"):
         if key not in payload:
-            raise TaxonomyError(f"taxonomy_v1.json: falta la clave obligatoria {key}")
+            raise TaxonomyError(f"{filename}: falta la clave obligatoria {key}")
     version = _check_label(payload["taxonomy_version"], "taxonomy_version")
     source = payload["source"]
     if not isinstance(source, Mapping) or not source:
-        raise TaxonomyError("taxonomy_v1.json: source debe ser un objeto no vacío")
+        raise TaxonomyError(f"{filename}: source debe ser un objeto no vacío")
     for key, value in source.items():
         if not isinstance(key, str) or not isinstance(value, (str, int, float, bool)):
             raise TaxonomyError(
-                "taxonomy_v1.json: source solo admite claves y valores escalares"
+                f"{filename}: source solo admite claves y valores escalares"
             )
     pairs = _skill_pairs(payload["skills"])
     for index, item in enumerate(payload["skills"]):
         if isinstance(item, Mapping) and set(item) != {"name", "category"}:
             raise TaxonomyError(
-                f"taxonomy_v1.json.skills[{index}]: solo se admiten name y category"
+                f"{filename}.skills[{index}]: solo se admiten name y category"
             )
     derived_categories: list[str] = []
     for _, category in pairs:
@@ -490,98 +500,134 @@ def _parse_taxonomy_payload(payload: Mapping[str, Any]):
             isinstance(item, str) for item in categories
         ):
             raise TaxonomyError(
-                "taxonomy_v1.json.categories: debe ser una lista de cadenas"
+                f"{filename}.categories: debe ser una lista de cadenas"
             )
         if categories != derived_categories:
             raise TaxonomyError(
-                "taxonomy_v1.json.categories: no coincide con las categorías de skills"
+                f"{filename}.categories: no coincide con las categorías de skills"
             )
     return version, pairs
 
 
-def _parse_aliases_payload(payload: Mapping[str, Any], skill_names: Sequence[str]):
+def _parse_aliases_payload(
+    payload: Mapping[str, Any],
+    skill_names: Sequence[str],
+    filename: str = ALIASES_FILENAME,
+):
     allowed = {"taxonomy_version", "aliases", "case_sensitive"}
     unknown = sorted(set(payload) - allowed)
     if unknown:
         raise TaxonomyError(
-            "skill_aliases_v1.json: claves no permitidas: " + ", ".join(unknown)
+            f"{filename}: claves no permitidas: " + ", ".join(unknown)
         )
     for key in ("taxonomy_version", "aliases"):
         if key not in payload:
             raise TaxonomyError(
-                f"skill_aliases_v1.json: falta la clave obligatoria {key}"
+                f"{filename}: falta la clave obligatoria {key}"
             )
     version = _check_label(payload["taxonomy_version"], "taxonomy_version")
     aliases = payload["aliases"]
     case_sensitive = payload.get("case_sensitive", {})
     if not isinstance(aliases, Mapping):
-        raise TaxonomyError("skill_aliases_v1.json.aliases: debe ser un objeto JSON")
+        raise TaxonomyError(f"{filename}.aliases: debe ser un objeto JSON")
     if not isinstance(case_sensitive, Mapping):
         raise TaxonomyError(
-            "skill_aliases_v1.json.case_sensitive: debe ser un objeto JSON"
+            f"{filename}.case_sensitive: debe ser un objeto JSON"
         )
     known = set(skill_names)
     for canonical, raw_aliases in aliases.items():
         if canonical not in known:
             raise TaxonomyError(
-                f"skill_aliases_v1.json: skill desconocida en aliases: {canonical}"
+                f"{filename}: skill desconocida en aliases: {canonical}"
             )
         if not isinstance(raw_aliases, list):
             raise TaxonomyError(
-                f"skill_aliases_v1.json.aliases.{canonical}: debe ser una lista"
+                f"{filename}.aliases.{canonical}: debe ser una lista"
             )
         for raw in raw_aliases:
             _check_label(raw, f"alias de {canonical}")
             if normalize_text(raw) != raw:
                 raise TaxonomyError(
-                    f"skill_aliases_v1.json: alias no normalizado en {canonical}"
+                    f"{filename}: alias no normalizado en {canonical}"
                 )
         if len(set(raw_aliases)) != len(raw_aliases):
             raise TaxonomyError(
-                f"skill_aliases_v1.json.aliases.{canonical}: alias duplicados"
+                f"{filename}.aliases.{canonical}: alias duplicados"
             )
     for canonical, raw_forms in case_sensitive.items():
         if canonical not in known:
             raise TaxonomyError(
-                "skill_aliases_v1.json: skill desconocida en case_sensitive: "
+                f"{filename}: skill desconocida en case_sensitive: "
                 f"{canonical}"
             )
         if not isinstance(raw_forms, list):
             raise TaxonomyError(
-                f"skill_aliases_v1.json.case_sensitive.{canonical}: debe ser una lista"
+                f"{filename}.case_sensitive.{canonical}: debe ser una lista"
             )
         if len(set(raw_forms)) != len(raw_forms):
             raise TaxonomyError(
-                f"skill_aliases_v1.json.case_sensitive.{canonical}: duplicados"
+                f"{filename}.case_sensitive.{canonical}: duplicados"
             )
         for raw in raw_forms:
             _check_label(raw, f"token sensible a mayúsculas de {canonical}")
     return version, dict(aliases), dict(case_sensitive)
 
 
-def load_taxonomy(config_dir: Path | str | None = None) -> Taxonomy:
-    """Load and validate ``taxonomy_v1.json`` and ``skill_aliases_v1.json``."""
+def _resolve_taxonomy_version(taxonomy_version: str | None) -> str:
+    if taxonomy_version is None:
+        return TAXONOMY_VERSION
+    if not isinstance(taxonomy_version, str) or taxonomy_version not in TAXONOMY_FILES:
+        supported = ", ".join(SUPPORTED_TAXONOMY_VERSIONS)
+        raise TaxonomyError(
+            f"taxonomy_version no soportada: {taxonomy_version!r} (usa {supported})"
+        )
+    return taxonomy_version
+
+
+def load_taxonomy(
+    config_dir: Path | str | None = None,
+    taxonomy_version: str | None = None,
+) -> Taxonomy:
+    """Load and validate the versioned taxonomy and its alias files.
+
+    ``taxonomy_version=None`` keeps the default ``v1`` behaviour;
+    ``"v2"`` loads ``taxonomy_v2.json`` and ``skill_aliases_v2.json`` with the
+    same strict validations. Unknown versions raise :class:`TaxonomyError`.
+    """
+    version = _resolve_taxonomy_version(taxonomy_version)
+    taxonomy_filename, aliases_filename = TAXONOMY_FILES[version]
     base = Path(config_dir) if config_dir is not None else CONFIG_DIR
-    taxonomy_payload = _load_json_object(base / TAXONOMY_FILENAME)
-    aliases_payload = _load_json_object(base / ALIASES_FILENAME)
-    taxonomy_version, pairs = _parse_taxonomy_payload(taxonomy_payload)
+    taxonomy_payload = _load_json_object(base / taxonomy_filename)
+    aliases_payload = _load_json_object(base / aliases_filename)
+    payload_version, pairs = _parse_taxonomy_payload(
+        taxonomy_payload, taxonomy_filename
+    )
     skill_names = [name for name, _ in pairs]
     aliases_version, aliases, case_sensitive = _parse_aliases_payload(
-        aliases_payload, skill_names
+        aliases_payload, skill_names, aliases_filename
     )
-    if aliases_version != taxonomy_version:
+    if aliases_version != payload_version:
         raise TaxonomyError(
-            "taxonomy_v1.json y skill_aliases_v1.json declaran versiones distintas"
+            f"{taxonomy_filename} y {aliases_filename} declaran versiones distintas"
+        )
+    if payload_version != version:
+        raise TaxonomyError(
+            f"{taxonomy_filename} declara taxonomy_version '{payload_version}' "
+            f"pero se esperaba '{version}'"
         )
     return build_taxonomy(
-        taxonomy_version=taxonomy_version,
+        taxonomy_version=payload_version,
         skills=pairs,
         aliases=aliases,
         case_sensitive=case_sensitive,
     )
 
 
-@functools.lru_cache(maxsize=1)
-def get_default_taxonomy() -> Taxonomy:
-    """Load and cache the taxonomy bundled in ``config/``."""
-    return load_taxonomy()
+@functools.lru_cache(maxsize=len(TAXONOMY_FILES))
+def _bundled_taxonomy(version: str) -> Taxonomy:
+    return load_taxonomy(taxonomy_version=version)
+
+
+def get_default_taxonomy(taxonomy_version: str | None = None) -> Taxonomy:
+    """Load and cache the taxonomy bundled in ``config/`` (default ``v1``)."""
+    return _bundled_taxonomy(_resolve_taxonomy_version(taxonomy_version))

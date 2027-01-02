@@ -194,51 +194,54 @@ def _validate_output(result: dict) -> dict:
     return result
 
 
-def estimate_salary_range(
-    offer_or_profile: Mapping[str, Any] | schema.OfferProfile,
+def _usable_endpoints(profile: schema.OfferProfile) -> tuple[float, float] | None:
+    if not features._salary_usable(profile):
+        return None
+    low_raw = (
+        profile.salary_min_eur
+        if profile.salary_min_eur is not None
+        else profile.salary_max_eur
+    )
+    high_raw = (
+        profile.salary_max_eur
+        if profile.salary_max_eur is not None
+        else profile.salary_min_eur
+    )
+    return float(low_raw), float(high_raw)
+
+
+def build_salary_cache(
     offers: Sequence[Mapping[str, Any] | schema.OfferProfile],
     config: Mapping[str, Any] | None = None,
-) -> dict:
-    """Estimate the salary range for an offer segment or abstain explicitly.
+) -> dict[tuple[str, ...], tuple[int, tuple[tuple[float, float], ...]]]:
+    """Precompute per-segment totals/usable salaries for repeated lookups.
 
-    Segment: offers whose configured segment fields equal the target offer's
-    fields (``None``/blank labels become ``features.UNSPECIFIED_SEGMENT``).
-    Usable salary: same rule as ``features._salary_usable``; per offer
-    ``low``/``high`` use the present endpoints (a missing endpoint mirrors the
-    present one) and the offer midpoint is ``(low + high) / 2``. With
-    ``n >= min_offers``: ``min_eur = min(low)``, ``max_eur = max(high)`` and
-    ``median_eur = median(midpoints)`` (hence ``min_eur <= median_eur <= max_eur``).
-    Otherwise the result is ``status="abstained"`` with no figures and reason
-    ``no_salary_data`` (``n == 0``) or ``insufficient_sample`` (``0 < n < min``).
+    The returned mapping depends only on ``offers`` and ``config``; passing it
+    to :func:`estimate_salary_range` produces byte-identical results to
+    recomputing the segment scan each time (available for evaluation context
+    caching without changing metrics or salary outputs).
     """
     cfg = resolve_salary_config(config)
-    target = _coerce_profile(offer_or_profile)
     if isinstance(offers, (str, bytes)) or not isinstance(offers, Sequence):
         raise SalaryError("ofertas inválidas: debe ser una lista de perfiles")
     profiles = [_coerce_profile(item) for item in offers]
-    target_key = tuple(_segment_value(target, field) for field in cfg["segment_fields"])
-    segment = [
-        profile
-        for profile in profiles
-        if tuple(_segment_value(profile, field) for field in cfg["segment_fields"])
-        == target_key
-    ]
-    total = len(segment)
-    usable: list[tuple[float, float]] = []
-    for profile in segment:
-        if not features._salary_usable(profile):
-            continue
-        low_raw = (
-            profile.salary_min_eur
-            if profile.salary_min_eur is not None
-            else profile.salary_max_eur
-        )
-        high_raw = (
-            profile.salary_max_eur
-            if profile.salary_max_eur is not None
-            else profile.salary_min_eur
-        )
-        usable.append((float(low_raw), float(high_raw)))
+    fields = cfg["segment_fields"]
+    grouped: dict[tuple[str, ...], list[tuple[float, float] | None]] = {}
+    for profile in profiles:
+        key = tuple(_segment_value(profile, field) for field in fields)
+        grouped.setdefault(key, []).append(_usable_endpoints(profile))
+    cache: dict[tuple[str, ...], tuple[int, tuple[tuple[float, float], ...]]] = {}
+    for key, entries in grouped.items():
+        usable = tuple(entry for entry in entries if entry is not None)
+        cache[key] = (len(entries), usable)
+    return cache
+
+
+def _range_result(
+    total: int,
+    usable: Sequence[tuple[float, float]],
+    cfg: Mapping[str, Any],
+) -> dict:
     n = len(usable)
     coverage = _round_coverage((float(n) / float(total)) if total > 0 else 0.0)
     if n >= cfg["min_offers"] and n > 0:
@@ -263,3 +266,55 @@ def estimate_salary_range(
         "reason": reason,
     }
     return _validate_output(result)
+
+
+def estimate_salary_range(
+    offer_or_profile: Mapping[str, Any] | schema.OfferProfile,
+    offers: Sequence[Mapping[str, Any] | schema.OfferProfile],
+    config: Mapping[str, Any] | None = None,
+    *,
+    salary_cache: Mapping[Any, Any] | None = None,
+) -> dict:
+    """Estimate the salary range for an offer segment or abstain explicitly.
+
+    Segment: offers whose configured segment fields equal the target offer's
+    fields (``None``/blank labels become ``features.UNSPECIFIED_SEGMENT``).
+    Usable salary: same rule as ``features._salary_usable``; per offer
+    ``low``/``high`` use the present endpoints (a missing endpoint mirrors the
+    present one) and the offer midpoint is ``(low + high) / 2``. With
+    ``n >= min_offers``: ``min_eur = min(low)``, ``max_eur = max(high)`` and
+    ``median_eur = median(midpoints)`` (hence ``min_eur <= median_eur <= max_eur``).
+    Otherwise the result is ``status="abstained"`` with no figures and reason
+    ``no_salary_data`` (``n == 0``) or ``insufficient_sample`` (``0 < n < min``).
+    ``salary_cache`` (built by :func:`build_salary_cache` for the same ``offers``
+    and ``config``) avoids rescanning the corpus and returns identical results.
+    """
+    cfg = resolve_salary_config(config)
+    target = _coerce_profile(offer_or_profile)
+    target_key = tuple(_segment_value(target, field) for field in cfg["segment_fields"])
+    if salary_cache is not None:
+        if not isinstance(salary_cache, Mapping):
+            raise SalaryError("caché de salario inválida: debe ser un objeto JSON")
+        cached = salary_cache.get(target_key)
+        if cached is None:
+            total = 0
+            usable: tuple[tuple[float, float], ...] | list[tuple[float, float]] = ()
+        else:
+            total, usable = cached
+        return _range_result(total, usable, cfg)
+    if isinstance(offers, (str, bytes)) or not isinstance(offers, Sequence):
+        raise SalaryError("ofertas inválidas: debe ser una lista de perfiles")
+    profiles = [_coerce_profile(item) for item in offers]
+    segment = [
+        profile
+        for profile in profiles
+        if tuple(_segment_value(profile, field) for field in cfg["segment_fields"])
+        == target_key
+    ]
+    total = len(segment)
+    usable_list: list[tuple[float, float]] = []
+    for profile in segment:
+        endpoints = _usable_endpoints(profile)
+        if endpoints is not None:
+            usable_list.append(endpoints)
+    return _range_result(total, usable_list, cfg)

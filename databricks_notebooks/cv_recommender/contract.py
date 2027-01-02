@@ -70,6 +70,15 @@ VOCABULARY_MAP_PATHS = frozenset(
 # Declared hex fields whose numeric PII patterns must not flag hex runs.
 _HEX_VALUE_FIELDS = frozenset({"content_sha256", "artifact_sha256", "git_commit"})
 _HEX_VALUE_RE = re.compile(r"^[0-9a-fA-F]{7,64}$")
+# Bounded scanner exemption declared in ``field_value_exemptions``: only the
+# structured ``phone_digits`` pattern may be exempted and only when the value is
+# exactly nine digits (e.g. a numeric job_id). Any other pattern (email,
+# phone_intl, phone_grouped, URL...) still applies to the exempted field.
+_EXEMPTIBLE_VALUE_PATTERNS = frozenset({"phone_digits"})
+# Only structured job identifiers may declare the bounded exemption; other
+# fields (e.g. phone, note, address) can never be exempted.
+_EXEMPTIBLE_FIELD_NAMES = frozenset({"job_id"})
+_PHONE_DIGITS_VALUE_RE = re.compile(r"^\d{9}$")
 
 
 # --- Strict JSON and canonical hashing -------------------------------------
@@ -222,6 +231,58 @@ def validate_config(config):
                 f"{prefix}.vocabulary_key_exemptions: "
                 "debe ser una lista de tokens en minúsculas"
             )
+    if "field_value_exemptions" in config:
+        exemptions = config["field_value_exemptions"]
+        pattern_names = set()
+        if isinstance(config.get("value_patterns"), list):
+            for item in config["value_patterns"]:
+                if isinstance(item, dict) and isinstance(item.get("name"), str):
+                    pattern_names.add(item["name"])
+        if not isinstance(exemptions, dict):
+            errors.append(
+                f"{prefix}.field_value_exemptions: debe ser un objeto JSON"
+            )
+        else:
+            for field_name, patterns in exemptions.items():
+                field_path = f"{prefix}.field_value_exemptions"
+                if not isinstance(field_name, str) or not field_name.strip():
+                    errors.append(
+                        f"{field_path}: los campos deben ser cadenas no vacías"
+                    )
+                    continue
+                if "\n" in field_name or "\r" in field_name:
+                    errors.append(
+                        f"{field_path}.{field_name}: el campo no puede contener saltos de línea"
+                    )
+                    continue
+                if field_name not in _EXEMPTIBLE_FIELD_NAMES:
+                    errors.append(
+                        f"{field_path}.{field_name}: campo no permitido en "
+                        "field_value_exemptions (solo "
+                        + ", ".join(sorted(_EXEMPTIBLE_FIELD_NAMES))
+                        + ")"
+                    )
+                    continue
+                if not isinstance(patterns, list) or not patterns:
+                    errors.append(
+                        f"{field_path}.{field_name}: debe ser una lista de patrones no vacía"
+                    )
+                    continue
+                for index, pattern_name in enumerate(patterns):
+                    pattern_path = f"{field_path}.{field_name}[{index}]"
+                    if not isinstance(pattern_name, str) or not pattern_name:
+                        errors.append(
+                            f"{pattern_path}: debe ser un nombre de patrón no vacío"
+                        )
+                        continue
+                    if pattern_name not in pattern_names:
+                        errors.append(
+                            f"{pattern_path}: patrón desconocido ({pattern_name})"
+                        )
+                    elif pattern_name not in _EXEMPTIBLE_VALUE_PATTERNS:
+                        errors.append(
+                            f"{pattern_path}: el patrón '{pattern_name}' no se puede eximir"
+                        )
     forbidden_keys = config.get("forbidden_keys")
     forbidden_set = (
         {key.lower() for key in forbidden_keys if isinstance(key, str)}
@@ -349,6 +410,7 @@ def _scan_document(document, config, errors, vocab_names=()):
         config.get("vocabulary_key_exemptions", []) if isinstance(config, dict) else []
     )
     exemptions = {item.lower() for item in raw_exemptions if isinstance(item, str)}
+    field_exemptions = field_value_exemptions(config)
     max_length = _limit(config, "max_text_length", 120)
     compiled = _compiled_value_patterns(config)
     canonical_names = frozenset(vocab_names)
@@ -379,6 +441,8 @@ def _scan_document(document, config, errors, vocab_names=()):
         declared_hex = key_name in _HEX_VALUE_FIELDS and bool(_HEX_VALUE_RE.match(value))
         for name, pattern, numeric_only in compiled:
             if numeric_only and declared_hex:
+                continue
+            if value_pattern_exempt(field_exemptions, key_name, name, value):
                 continue
             if pattern.search(value):
                 errors.append(f"{path}: el valor contiene un patrón prohibido ({name})")
@@ -436,6 +500,47 @@ def _model_version_errors(value, path, config):
     if not compiled.fullmatch(value):
         return [f"{path}: no cumple el formato versionado esperado vYYYYMMDD-xxxxxxxx"]
     return []
+
+
+def field_value_exemptions(config):
+    """Return ``{exact_field_name: frozenset(pattern_names)}`` from config."""
+    raw = (
+        config.get("field_value_exemptions", {})
+        if isinstance(config, dict)
+        else {}
+    )
+    if not isinstance(raw, dict):
+        return {}
+    result = {}
+    for field_name, patterns in raw.items():
+        if (
+            isinstance(field_name, str)
+            and field_name in _EXEMPTIBLE_FIELD_NAMES
+            and isinstance(patterns, (list, tuple))
+        ):
+            names = frozenset(
+                item for item in patterns if isinstance(item, str) and item
+            )
+            if names:
+                result[field_name] = names
+    return result
+
+
+def value_pattern_exempt(exemptions, key_name, pattern_name, value):
+    """Whether ``pattern_name`` is exempted for this exact field and value.
+
+    Bounded by design: the field name must match exactly (case-sensitive), be
+    in the ``job_id`` allowlist, the pattern must be the configured
+    ``phone_digits`` pattern and the value must be exactly nine digits
+    (``^\\d{9}$``). Every other pattern and field stays under the scanner.
+    """
+    if not isinstance(key_name, str) or key_name not in exemptions:
+        return False
+    if pattern_name not in exemptions[key_name]:
+        return False
+    if pattern_name not in _EXEMPTIBLE_VALUE_PATTERNS:
+        return False
+    return bool(_PHONE_DIGITS_VALUE_RE.fullmatch(value))
 
 
 def _label_errors(value, path, config, errors):

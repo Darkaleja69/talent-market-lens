@@ -452,6 +452,73 @@ def test_phone_in_text_field_is_still_rejected(config):
         assert _has_error(errors, "skill_aliases.Python", "phone"), (value, errors)
 
 
+def test_field_value_exemptions_allow_only_numeric_job_id_and_stay_bounded(config):
+    assert config["field_value_exemptions"] == {"job_id": ["phone_digits"]}
+    # A numeric 9-digit structured job_id is clean in the artifact offer_index...
+    artifact, meta, raw = _load_valid()
+    artifact["model"]["offer_index"][0]["job_id"] = "123456789"
+    _resign(artifact)
+    raw = contract.canonical_json_bytes(artifact)
+    assert contract.validate_artifact(artifact, config, raw_bytes=raw, today=TODAY) == []
+    # ...and nested at any depth; other fields/patterns are not exempted.
+    assert contract.value_pattern_exempt(
+        contract.field_value_exemptions(config), "job_id", "phone_digits", "123456789"
+    ) is True
+    assert contract.value_pattern_exempt(
+        contract.field_value_exemptions(config), "job_id", "phone_digits", "12345"
+    ) is False
+    assert contract.value_pattern_exempt(
+        contract.field_value_exemptions(config), "phone", "phone_digits", "123456789"
+    ) is False
+    assert contract.value_pattern_exempt(
+        contract.field_value_exemptions(config), "job_id", "email", "123456789"
+    ) is False
+    # The rest of the patterns still apply to job_id.
+    for value, fragment in (
+        ("+34 600 111 222", "phone_intl"),
+        ("123 456 789", "phone_grouped"),
+        ("ana@example.invalid", "email"),
+        ("https://example.invalid/x", "url_scheme"),
+        ("123456789x", "phone_digits"),
+    ):
+        errors = _artifact_errors(
+            config,
+            lambda artifact, value=value: artifact["model"]["offer_index"][0].update(
+                {"job_id": value}
+            ),
+        )
+        assert _has_error(errors, "offer_index[0].job_id", fragment), (value, errors)
+    # Another field with 9 digits is still rejected.
+    errors = _artifact_errors(
+        config,
+        lambda artifact: artifact["model"]["offer_index"][0].update(
+            {"country": "123456789"}
+        ),
+    )
+    assert _has_error(errors, "offer_index[0].country", "phone_digits"), errors
+    # Config validation is strict about keys and pattern names.
+    bad_configs = [
+        {"field_value_exemptions": []},
+        {"field_value_exemptions": {"job_id": "phone_digits"}},
+        {"field_value_exemptions": {"job_id": []}},
+        {"field_value_exemptions": {"": ["phone_digits"]}},
+        {"field_value_exemptions": {"job_id": ["unknown_pattern"]}},
+        {"field_value_exemptions": {"job_id": ["email"]}},
+        {"field_value_exemptions": {"job_id": [123]}},
+        {"field_value_exemptions": {"job\nid": ["phone_digits"]}},
+        {"field_value_exemptions": {"phone": ["phone_digits"]}},
+        {"field_value_exemptions": {"other_id": ["phone_digits"]}},
+        {"field_value_exemptions": {"Job_ID": ["phone_digits"]}},
+    ]
+    for change in bad_configs:
+        payload = copy.deepcopy(config)
+        payload.update(change)
+        assert contract.validate_config(payload), change
+    without = copy.deepcopy(config)
+    without.pop("field_value_exemptions")
+    assert contract.validate_config(without) == []
+
+
 def test_vocabulary_map_keys_allow_catalog_skill_names(config):
     def allow_sas(artifact):
         artifact["model"]["skill_vocab"].append(
